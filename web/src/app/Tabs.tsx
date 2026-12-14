@@ -4,12 +4,9 @@ import { Notice, Skeleton, Tag } from '../ui/bits';
 import { Actions } from './Actions';
 import { useWallet } from './wallet';
 import { useNet } from '../ui/NetContext';
-import { useAccount, useChainStatus, useDrillKey, useOverview, useRescues, useThieves } from '../chain/queries';
+import { useAccount, useCanary, useChainStatus, useDrillKey, useOverview, useRescues, useThieves } from '../chain/queries';
 import { NETWORKS, NAMESPACE, realmPath, realmSourceUrl, realmUrl, type RealmKey } from '../chain/networks';
-import { qrender, RealmNotDeployedError } from '../chain/rpc';
-import { useQuery } from '@tanstack/react-query';
 import { GNO_ADDR_RE, shorten, ugnotToGnot } from '../lib/format';
-import { kvLines } from '../chain/parse';
 import type { VaultInstance } from '../chain/calls';
 import { addressFromPub, pubFromPriv } from '../lib/signing';
 
@@ -95,9 +92,11 @@ export function OverviewTab({ inst, setInst }: { inst: VaultInstance; setInst: (
             <Stat tag="LIVE" label="Trip status" value={ov.tripped === undefined ? 'not in render' : ov.tripped ? 'Tripped' : 'Armed'} note={ov.tripHeight ? `trip height ${ov.tripHeight}` : undefined} />
             <Stat tag="LIVE" label="Held by the vault" value={ov.totalUgnot === undefined ? 'not in render' : `${ugnotToGnot(ov.totalUgnot)} GNOT`} />
             <Stat tag="LIVE" label="Accounts" value={dash(ov.accounts)} />
-            <Stat tag="LIVE" label="Pending requests" value={dash(ov.pending)} />
+            <Stat tag="LIVE" label="Pending outflows" value={ov.pendingUgnot === undefined ? 'not in render' : `${ugnotToGnot(ov.pendingUgnot)} GNOT`} />
             <Stat tag="LIVE" label="Thief attempts" value={dash(ov.thieves)} />
             <Stat tag="LIVE" label="Rescues" value={dash(ov.rescues)} />
+            <Stat tag="LIVE" label="Fully backed" value={ov.backed === undefined ? 'not in render' : ov.backed ? 'Yes' : 'NO'} note={ov.liabilitiesUgnot === undefined ? undefined : `owed ${ugnotToGnot(ov.liabilitiesUgnot)} GNOT`} />
+            <Stat tag="LIVE" label="Timing (blocks)" value={ov.settleDelay === undefined ? 'not in render' : `W ${ov.settleDelay}`} note={ov.commitAge === undefined ? undefined : `commit age ${ov.commitAge}, dispute window ${ov.disputeWindow ?? '?'}`} />
           </div>
           <details className="cm-panel" style={{ marginTop: 18 }} open>
             <summary className="cm-panel__h" style={{ cursor: 'pointer', minHeight: 52 }}>What the realm says <Tag kind="LIVE" /></summary>
@@ -151,7 +150,10 @@ export function AccountTab({ inst, setInst }: { inst: VaultInstance; setInst: (v
               <dl className="cm-kv">
                 <dt>Vault balance</dt><dd className="cm-mono">{view.balanceUgnot === undefined ? 'not in render' : `${ugnotToGnot(view.balanceUgnot)} GNOT`}</dd>
                 <dt>Bound to a rescue</dt><dd>{view.bound === undefined ? 'not in render' : view.bound ? 'Yes' : 'No'}</dd>
-                <dt>Pending requests</dt><dd className="cm-mono">{view.pending ?? 'not in render'}</dd>
+                <dt>Pending requests</dt><dd className="cm-mono">{view.pending === undefined ? 'not in render' : `${view.pending}${view.pendingUgnot !== undefined ? ` (${ugnotToGnot(view.pendingUgnot)} GNOT)` : ''}`}</dd>
+                {view.binding && <><dt>Binding</dt><dd className="cm-mono">{view.binding.kind} proof, {view.binding.final ? 'final' : 'provisional'} until block {view.binding.finalHeight}</dd></>}
+                {view.attempts !== undefined && <><dt>Thief attempts</dt><dd className="cm-mono">{view.attempts} ({view.refusedValid ?? 0} with the valid key, all refused)</dd></>}
+                {view.exists === false && <><dt>Record</dt><dd>No record for this address in this vault.</dd></>}
                 {view.published?.privHex && <><dt>Published key</dt><dd className="cm-mono cm-break">{view.published.privHex}</dd></>}
               </dl>
               <details style={{ marginTop: 14 }}><summary style={{ cursor: 'pointer', minHeight: 32 }}>Raw realm render</summary><pre className="cm-pre">{view.raw}</pre></details>
@@ -177,8 +179,8 @@ export function ThievesTab({ inst, setInst }: { inst: VaultInstance; setInst: (v
       {q.data?.state === 'not-deployed' && <NotDeployed realm={inst} />}
       {q.data?.state === 'ok' && (rows.length === 0
         ? <div className="cm-empty"><h3 className="cm-display cm-h3">No attempts yet.</h3><p className="cm-muted" style={{ margin: 0 }}>Every thief who signs with the published key lands here with a reason. <Link className="cm-link" to="/try">Be the first</Link>.</p></div>
-        : <div className="cm-panel cm-scroll-x"><table className="cm-table"><thead><tr><th>Block</th><th>Caller</th><th>Result</th><th>Tx</th></tr></thead><tbody>
-          {rows.map((t, i) => (<tr key={i}><td>{t.height ?? '--'}</td><td className="cm-break">{shorten(t.caller, 14, 8)}</td><td>{t.reason}</td><td>{t.tx ? shorten(t.tx, 8, 6) : '--'}</td></tr>))}
+        : <div className="cm-panel cm-scroll-x"><table className="cm-table"><thead><tr><th>Block</th><th>Caller</th><th>Result</th><th>Target</th></tr></thead><tbody>
+          {rows.map((t, i) => (<tr key={i}><td>{t.height ?? '--'}</td><td className="cm-break">{shorten(t.caller, 14, 8)}</td><td>{t.reason}</td><td className="cm-break">{t.account ? shorten(t.account, 10, 6) : '--'}</td></tr>))}
         </tbody></table></div>)}
     </>
   );
@@ -196,8 +198,8 @@ export function RescuesTab({ inst, setInst }: { inst: VaultInstance; setInst: (v
       {q.data?.state === 'not-deployed' && <NotDeployed realm={inst} />}
       {q.data?.state === 'ok' && (rows.length === 0
         ? <div className="cm-empty"><h3 className="cm-display cm-h3">No rescues yet.</h3><p className="cm-muted" style={{ margin: 0 }}>A rescue appears here once an owner commits, claims with the xpub reveal, and the account is bound.</p></div>
-        : <div className="cm-panel cm-scroll-x"><table className="cm-table"><thead><tr><th>Block</th><th>Account</th><th>Status</th><th>By</th></tr></thead><tbody>
-          {rows.map((r, i) => (<tr key={i}><td>{r.height ?? '--'}</td><td className="cm-break">{r.account ? shorten(r.account, 14, 8) : '--'}</td><td>{r.status}</td><td className="cm-break">{r.by ? shorten(r.by, 14, 8) : '--'}</td></tr>))}
+        : <div className="cm-panel cm-scroll-x"><table className="cm-table"><thead><tr><th>Block</th><th>Account</th><th>Proof</th><th>Commit block</th><th>Voided</th></tr></thead><tbody>
+          {rows.map((r, i) => (<tr key={i}><td>{r.height ?? '--'}</td><td className="cm-break">{r.account ? shorten(r.account, 14, 8) : '--'}</td><td>{r.status}</td><td>{r.commitHeight ?? '--'}</td><td>{r.voided ?? '--'}</td></tr>))}
         </tbody></table></div>)}
     </>
   );
@@ -205,16 +207,8 @@ export function RescuesTab({ inst, setInst }: { inst: VaultInstance; setInst: (v
 
 export function CanaryTab() {
   const { net } = useNet();
-  const q = useQuery({
-    queryKey: ['canary', net],
-    queryFn: async ({ signal }) => {
-      try { return { state: 'ok' as const, text: await qrender(net, realmPath('canary'), '', signal) }; }
-      catch (e) { if (e instanceof RealmNotDeployedError) return { state: 'not-deployed' as const }; throw e; }
-    },
-    refetchInterval: 15_000, retry: 1,
-  });
-  const kv = q.data?.state === 'ok' ? kvLines(q.data.text) : undefined;
-  const find = (re: RegExp) => { if (!kv) return undefined; for (const [k, v] of kv) if (re.test(k)) return v; };
+  const q = useCanary(net);
+  const c = q.data?.state === 'ok' ? q.data.data : undefined;
   return (
     <>
       <div className="cm-top"><h2 className="cm-display cm-h3" style={{ margin: 0 }}>Canary</h2><Tag kind="LIVE" /></div>
@@ -225,11 +219,11 @@ export function CanaryTab() {
       {q.data?.state === 'ok' && (
         <div className="cm-panel"><div className="cm-panel__b">
           <dl className="cm-kv">
-            <dt>Challenge address</dt><dd className="cm-mono cm-break">{find(/s1|address|account/) ?? 'not in render'}</dd>
-            <dt>Escrow</dt><dd className="cm-mono">{find(/escrow|bounty/) ?? 'not in render'}</dd>
-            <dt>Status</dt><dd>{find(/status|demonstrated|tripped/) ?? 'not in render'}</dd>
+            <dt>Challenge address</dt><dd className="cm-mono cm-break">{c?.address ?? 'not in render'}</dd>
+            <dt>Escrow</dt><dd className="cm-mono">{c?.escrowUgnot === undefined ? 'not in render' : `${ugnotToGnot(c.escrowUgnot)} GNOT`}</dd>
+            <dt>Status</dt><dd>{c?.demonstrated === undefined ? 'not in render' : c.demonstrated ? `Sung at block ${c.tripHeight ?? '?'}: the production vault is tripped` : 'Silent: nobody has signed with S1'}</dd>
           </dl>
-          <details style={{ marginTop: 14 }} open><summary style={{ cursor: 'pointer', minHeight: 32 }}>What the realm says</summary><pre className="cm-pre">{q.data.text}</pre></details>
+          <details style={{ marginTop: 14 }} open><summary style={{ cursor: 'pointer', minHeight: 32 }}>What the realm says</summary><pre className="cm-pre">{q.data.data.raw}</pre></details>
           <p className="cm-note"><a className="cm-link" href={realmSourceUrl(net, 'canary')} target="_blank" rel="noreferrer noopener">Read the canary source</a> · namespace <span className="cm-mono">{shorten(NAMESPACE, 8, 6)}</span></p>
         </div></div>
       )}

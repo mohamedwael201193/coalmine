@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { chainStatus, qrender, RealmNotDeployedError } from './rpc';
 import { NETWORKS, NAMESPACE, REALM_KEYS, realmPath, type NetId } from './networks';
-import { parsePublished } from './parse';
+import { readDrillKey } from './queries';
 import { addressFromPub, pubFromPriv, signWithdraw, verifyWithdraw } from '../lib/signing';
 import { TV1 } from '../lib/artefact';
 import { utf8ToB64 } from '../lib/hex';
@@ -45,10 +45,8 @@ export async function runChecks(net: NetId, signal?: AbortSignal): Promise<Check
   });
   // published drill key -> derived address, and a sign/verify round trip
   try {
-    const text = await qrender(net, realmPath('drillvault'), '', signal);
-    let ai: string | undefined;
-    try { ai = await qrender(net, realmPath('drillvault'), 'ai', signal); } catch { /* optional */ }
-    const k = parsePublished(text, ai);
+    const dk = await readDrillKey(net, signal);
+    const k = dk?.published;
     if (!k?.privHex) {
       out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'pending', detail: 'drillvault renders no private key yet' });
       out.push({ id: 'sig', label: 'Published key signs; signature verifies', status: 'pending', detail: 'waiting for the published key' });
@@ -57,7 +55,7 @@ export async function runChecks(net: NetId, signal?: AbortSignal): Promise<Check
       const addr = addressFromPub(pub);
       const ok = (!k.pubHex || k.pubHex === pub) && (!k.address || k.address === addr);
       out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: ok ? 'pass' : 'fail', detail: `${addr}` });
-      const s = signWithdraw(k.privHex, { chainId: NETWORKS[net].chainId, addr, to: addr, amount: '1', nonce: 'judge' });
+      const s = signWithdraw(k.privHex, { chainId: NETWORKS[net].chainId, addr, to: addr, amount: '1', nonce: '1' });
       out.push({ id: 'sig', label: 'Published key signs; signature verifies', status: verifyWithdraw(pub, s.hashHex, s.sigHex) ? 'pass' : 'fail', detail: `sig ${s.sigHex.slice(0, 16)}\u2026 verified against ${pub.slice(0, 12)}\u2026` });
     }
   } catch (e) {

@@ -3,8 +3,8 @@ import snapshot from '../data/snapshot.json';
 import { chainStatus, qrender, RealmNotDeployedError, type ChainStatus } from './rpc';
 import { realmPath, type NetId, type RealmKey } from './networks';
 import {
-  parseAccount, parseOverview, parsePublished, parseRescues, parseThieves,
-  type AccountView, type Overview, type PublishedKey, type Rescue, type Thief,
+  parseAccount, parseCanary, parseOverview, parsePublished, parseRescues, parseThieves, publishedAddressFromOverview,
+  type AccountView, type CanaryView, type Overview, type PublishedKey, type Rescue, type Thief,
 } from './parse';
 import { liveArtefact, specArtefact, type ArtefactBytes } from '../lib/artefact';
 import { GNO_ADDR_RE } from '../lib/format';
@@ -89,8 +89,9 @@ export function useAccount(net: NetId, realm: RealmKey, address: string | null) 
     enabled: !!address && GNO_ADDR_RE.test(address),
     queryFn: ({ signal }) =>
       guard(async () => {
-        const text = await qrender(net, realmPath(realm), `account/${address}`, signal);
-        return parseAccount(address!, text);
+        const pkg = realmPath(realm);
+        const [text, ai] = await Promise.all([qrender(net, pkg, `account/${address}`, signal), qrender(net, pkg, `ai/account/${address}`, signal).catch(() => undefined)]);
+        return parseAccount(address!, text, ai);
       }),
     refetchInterval: POLL_MS,
     retry: 1,
@@ -102,19 +103,47 @@ export interface DrillKey {
   raw: string;
 }
 
-/** The published drill account: first entry the drillvault reveals. Tries Render("ai"), then Render(""). */
+/**
+ * The first published drill account that shows its private key. Reads Render("ai") (published_accounts[]);
+ * if that is unavailable, reads the markdown overview, finds the first address under "Published keys",
+ * then that account's markdown page ("- private key: `...`"). Returns null when no key is published.
+ */
+export async function readDrillKey(net: NetId, signal?: AbortSignal): Promise<DrillKey | null> {
+  const pkg = realmPath('drillvault');
+  const [text, ai] = await Promise.all([qrender(net, pkg, '', signal), tryAi(net, pkg)]);
+  let published = parsePublished(text, ai);
+  let raw = text;
+  if (!published?.privHex) {
+    const addr = publishedAddressFromOverview(text);
+    if (addr) {
+      const page = await qrender(net, pkg, `account/${addr}`, signal);
+      const p = parsePublished(page);
+      if (p) { published = { ...p, address: p.address ?? addr }; raw = page; }
+    }
+  }
+  if (!published || !published.privHex) return null;
+  return { published, raw };
+}
+
 export function useDrillKey(net: NetId) {
   return useQuery<Loaded<DrillKey | null>>({
     queryKey: ['drillkey', net],
+    queryFn: ({ signal }) => guard(() => readDrillKey(net, signal)),
+    refetchInterval: 60_000,
+    retry: 1,
+  });
+}
+
+export function useCanary(net: NetId) {
+  return useQuery<Loaded<CanaryView>>({
+    queryKey: ['canary', net],
     queryFn: ({ signal }) =>
       guard(async () => {
-        const pkg = realmPath('drillvault');
+        const pkg = realmPath('canary');
         const [text, ai] = await Promise.all([qrender(net, pkg, '', signal), tryAi(net, pkg)]);
-        const published = parsePublished(text, ai);
-        if (!published || !published.privHex) return null;
-        return { published, raw: text };
+        return parseCanary(text, ai);
       }),
-    refetchInterval: 60_000,
+    refetchInterval: POLL_MS,
     retry: 1,
   });
 }

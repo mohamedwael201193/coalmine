@@ -8,12 +8,19 @@ import { useNet } from '../ui/NetContext';
 import { useChainStatus, useDrillKey, useThieves } from '../chain/queries';
 import { NETWORKS, realmPath, txUrl } from '../chain/networks';
 import { RELAYER_URL, submitAttempt } from '../chain/relayer';
+import * as calls from '../chain/calls';
+import { WalletProvider, useWallet } from '../app/wallet';
 import { addressFromPub, freshAddress, pubFromPriv, randomNonce, signWithdraw, verifyWithdraw, type SignedWithdraw } from '../lib/signing';
 import { GNO_ADDR_RE, shorten } from '../lib/format';
 import { markVisitedTry } from '../app/Tabs';
 
 export default function Try() {
+  return <WalletProvider><TryPage /></WalletProvider>;
+}
+
+function TryPage() {
   const { net, setNet } = useNet();
+  const w = useWallet();
   const qc = useQueryClient();
   const status = useChainStatus(net);
   const key = useDrillKey(net);
@@ -54,7 +61,13 @@ export default function Try() {
   }
 
   const submit = useMutation({
-    mutationFn: () => submitAttempt({ net, chainId, account: account!, to, amount, nonce, sig: signed!.sigHex }),
+    // `thief` = the address derived in this tab (the payout address above). The relayer only echoes it
+    // and writes it into the tx memo: on chain, the caller of a relayed Attempt is the relayer.
+    mutationFn: () => submitAttempt({ addr: account!, to, amount, nonce, sig64: signed!.sigHex, thief: to }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['thieves', net, 'drillvault'] }); },
+  });
+  const direct = useMutation({
+    mutationFn: () => w.send(calls.attempt('drillvault', { addr: account!, to, amount, nonce, sig64: signed!.sigHex })),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['thieves', net, 'drillvault'] }); },
   });
 
@@ -130,21 +143,33 @@ export default function Try() {
 
           <Step n={3} title="Submit it to the vault" done={!!result?.ok}>
             <p className="cm-muted" style={{ marginTop: 0 }}>
-              A relayer sends your signature to <span className="cm-mono">drillvault.Attempt</span> and pays the gas. Expected answer: the key is valid, the vault refuses, and you appear in the Hall of Thieves.
+              A relayer sends your signature to <span className="cm-mono">drillvault.Attempt</span> and pays the gas. Expected answer: the key is valid, the vault refuses, and the attempt appears in the Hall of Thieves.
             </p>
+            <Notice>
+              Relayed attempts are recorded on chain under the <strong>relayer's address</strong>, the same for everyone, because the realm records the caller. Your thief address (the payout address above, made in this tab) is only written in the transaction memo. To appear under your own address, submit from your own Adena wallet below.
+            </Notice>
+            <div style={{ height: 12 }} />
             <button type="button" className="cm-btn cm-btn--amber" disabled={!signed || !localOk || !!relayerReason || submit.isPending} onClick={() => submit.mutate()}>
               <span>{submit.isPending ? 'Submitting...' : 'Submit the attempt'}</span><Arrow />
             </button>
+            {' '}
+            {!w.session && w.installed && <button type="button" className="cm-btn" disabled={!signed || !localOk || !deployed} onClick={w.connect}><span>Connect Adena to submit as yourself</span></button>}
+            {w.session && <button type="button" className="cm-btn" disabled={!signed || !localOk || !deployed || direct.isPending} onClick={() => direct.mutate()}><span>{direct.isPending ? 'Waiting for Adena...' : `Submit from my wallet (${shorten(w.session.address, 8, 6)})`}</span></button>}
+            {!w.installed && <p className="cm-muted" style={{ fontSize: 14 }}>No Adena wallet detected in this browser; the relayer is the only submit path here.</p>}
+            {direct.isError && <div style={{ marginTop: 12 }}><Notice tone="err">{(direct.error as Error).message}</Notice></div>}
+            {direct.data && <div style={{ marginTop: 12 }}><Notice tone="ok">Adena sent the call from your own address.{direct.data.hash ? <> Transaction <a className="cm-link cm-mono cm-break" href={txUrl(net, direct.data.hash)} target="_blank" rel="noreferrer noopener">{direct.data.hash}</a>.</> : null}</Notice></div>}
             {relayerReason && <div style={{ marginTop: 12 }}><Notice>{relayerReason}</Notice></div>}
             {!relayerReason && !signed && <p className="cm-muted" style={{ fontSize: 14 }}>Sign first (step 2).</p>}
             {submit.isError && <div style={{ marginTop: 12 }}><Notice tone="err">{(submit.error as Error).message}</Notice></div>}
             {result && !result.ok && <div style={{ marginTop: 12 }}><Notice tone="err">The relayer reported an error: {result.error ?? 'unknown'}.</Notice></div>}
             {result?.ok && (
               <dl className="cm-kv" style={{ marginTop: 18 }}>
-                <dt>Outcome</dt><dd>{result.outcome ?? 'recorded'}</dd>
+                <dt>Outcome</dt><dd>{result.outcome ?? 'recorded (the relayer did not return the verdict; read it in the Hall of Thieves)'}</dd>
+                <dt>Recorded as</dt><dd className="cm-mono cm-break">{result.relayer ?? 'the relayer address'} (shared by every relayed attempt)</dd>
+                {result.thief && <><dt>Your thief address</dt><dd className="cm-mono cm-break">{result.thief} (in the tx memo only)</dd></>}
                 <dt>Transaction</dt>
                 <dd className="cm-mono cm-break">{result.txHash ? <a className="cm-link" href={txUrl(net, result.txHash)} target="_blank" rel="noreferrer noopener">{result.txHash}</a> : 'not returned'}</dd>
-                {result.height && <><dt>Block</dt><dd className="cm-mono">{result.height}</dd></>}
+                {result.height !== undefined && <><dt>Block</dt><dd className="cm-mono">{result.height}</dd></>}
                 <dt>Next</dt><dd><Link className="cm-link" to="/app?tab=thieves">Find your entry in the Hall of Thieves</Link></dd>
               </dl>
             )}

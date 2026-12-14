@@ -11,9 +11,10 @@ interface Row { key: string; kind: string; hash: string; net: NetId; from: 'LIVE
 export function ProofWall() {
   const { net } = useNet();
   const q = useThieves(net, 'drillvault');
-  const live: Row[] = q.data?.state === 'ok'
-    ? q.data.data.filter((t) => t.tx).map((t, i) => ({ key: `l${i}`, kind: t.kind === 'valid-key-refused' ? 'refused' : 'attempt', hash: t.tx!, net, from: 'LIVE' as const }))
-    : [];
+  // The realm's Hall of Thieves records caller, block and verdict but not the transaction hash, so only
+  // hashes someone opened and committed to src/data/proofs.json appear here.
+  const live: Row[] = [];
+  const attempts = q.data?.state === 'ok' ? q.data.data.length : 0;
   const rec: Row[] = PROOFS.map((p, i) => ({ key: `r${i}`, kind: p.kind, hash: p.hash, net: p.net, from: 'RECORDED' as const }));
   const rows = [...live, ...rec];
   const a = rows.filter((_, i) => i % 2 === 0), b = rows.filter((_, i) => i % 2 === 1);
@@ -27,7 +28,7 @@ export function ProofWall() {
       <div className="cm-wrap" style={{ marginBottom: 36 }}>
         <Rise as="h2" className="cm-display cm-h2" text="Every claim is a transaction." />
         <p id="proof-h" className="cm-lead" style={{ marginTop: 16 }}>
-          Refused attempts, rescues and spends link to the chain. Hashes come from the Hall of Thieves read live, plus a committed list the team checked by hand.
+          Refused attempts, rescues and spends link to the chain. Hashes come from a committed list the team opened by hand; the Hall of Thieves is read live on this page but does not store hashes.
         </p>
       </div>
       {rows.length >= 4 ? (
@@ -44,8 +45,8 @@ export function ProofWall() {
             <p className="cm-muted" style={{ margin: 0, maxWidth: '60ch' }}>
               {q.data?.state === 'not-deployed'
                 ? 'The drill vault is not deployed on this network yet, and nothing is faked in its place. '
-                : 'The Hall of Thieves has no entries with a transaction hash yet. '}
-              This wall fills from chain reads the moment attempts land. <Link className="cm-link" to="/try">Be the first thief</Link>.
+                : `The Hall of Thieves shows ${attempts} attempt${attempts === 1 ? '' : 's'} read live, but no verified transaction hash is committed yet. `}
+              <Link className="cm-link" to="/try">Be the first thief</Link>.
             </p>
           </div>
         </div>

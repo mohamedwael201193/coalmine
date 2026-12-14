@@ -8,3 +8,4 @@ tmp/
 .keypass
 web/dist/
 web/node_modules/
+.relayer-home/

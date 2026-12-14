@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { NetId } from './networks';
 
 const env = import.meta.env as Record<string, string | undefined>;
 
@@ -7,27 +6,34 @@ const env = import.meta.env as Record<string, string | undefined>;
 export const RELAYER_URL: string | undefined = env.VITE_RELAYER_URL?.trim() || undefined;
 
 export interface AttemptRequest {
-  net: NetId;
-  chainId: string;
-  account: string;
+  addr: string;
   to: string;
   amount: string;
   nonce: string;
-  /** 64-byte compact ECDSA signature, hex. */
-  sig: string;
+  /** 64-byte compact ECDSA signature r||s, hex. */
+  sig64: string;
+  /** The thief address derived in this browser tab. Echoed by the relayer and written into the tx memo. */
+  thief?: string;
 }
 
 /**
- * Contract the relayer is expected to implement (to be built):
+ * relayer/ (see relayer/README.md):
  *   POST {RELAYER_URL}/attempt  body = AttemptRequest as JSON
- *   200 -> { ok: true, txHash, height?, outcome?: string }   (outcome = the realm's refusal reason)
- *   4xx/5xx -> { ok: false, error: string }
+ *   200 -> { ok: true, txHash, height, outcome, gasUsed, relayer, thief?, note }
+ *   4xx/5xx -> { ok: false, error }
+ * The relayer submits Attempt from ITS OWN address, so the Hall of Thieves records the relayer
+ * address for every relayed attempt. `note` says so; the UI must show it.
  */
 const resp = z.object({
   ok: z.boolean(),
   txHash: z.string().optional(),
   height: z.number().optional(),
   outcome: z.string().optional(),
+  gasUsed: z.number().optional(),
+  relayer: z.string().optional(),
+  thief: z.string().optional(),
+  repeated: z.boolean().optional(),
+  note: z.string().optional(),
   error: z.string().optional(),
 });
 export type AttemptResponse = z.infer<typeof resp>;
