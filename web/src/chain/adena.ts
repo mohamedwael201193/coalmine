@@ -1,0 +1,84 @@
+import { NETWORKS, realmPath, type NetId } from './networks';
+import { gasFeeFor, type CallSpec } from './calls';
+
+interface AdenaResponse<T = unknown> {
+  code: number;
+  status: string;
+  type?: string;
+  message?: string;
+  data?: T;
+}
+
+interface AdenaApi {
+  AddEstablish(name: string): Promise<AdenaResponse>;
+  GetAccount(): Promise<AdenaResponse<{ address: string; chainId?: string; name?: string }>>;
+  SwitchNetwork(chainId: string): Promise<AdenaResponse>;
+  DoContract(req: unknown): Promise<AdenaResponse<{ hash?: string; height?: string }>>;
+}
+
+declare global {
+  interface Window {
+    adena?: AdenaApi;
+  }
+}
+
+export function hasAdena(): boolean {
+  return typeof window !== 'undefined' && !!window.adena;
+}
+
+export interface WalletSession {
+  address: string;
+  chainId?: string;
+}
+
+export async function connectAdena(net: NetId): Promise<WalletSession> {
+  const a = window.adena;
+  if (!a) throw new Error('Adena wallet not found. Install the Adena extension and reload.');
+  const est = await a.AddEstablish('Coalmine');
+  if (est.code !== 0 && est.status !== 'success' && !/already/i.test(est.message ?? '')) {
+    throw new Error(est.message ?? 'Adena refused the connection');
+  }
+  const acc = await a.GetAccount();
+  if (!acc.data?.address) throw new Error(acc.message ?? 'Adena did not return an account');
+  const want = NETWORKS[net].chainId;
+  if (acc.data.chainId && acc.data.chainId !== want) {
+    try { await a.SwitchNetwork(want); } catch { /* user may switch manually; checked again before signing */ }
+  }
+  const again = await a.GetAccount();
+  return { address: again.data?.address ?? acc.data.address, chainId: again.data?.chainId ?? acc.data.chainId };
+}
+
+export interface CallResult {
+  hash?: string;
+  height?: string;
+  message?: string;
+}
+
+export async function doCall(net: NetId, session: WalletSession, spec: CallSpec): Promise<CallResult> {
+  const a = window.adena;
+  if (!a) throw new Error('Adena wallet not found');
+  const want = NETWORKS[net].chainId;
+  if (session.chainId && session.chainId !== want) {
+    throw new Error(`Adena is on ${session.chainId}; this page is on ${want}. Switch network in Adena, then reconnect.`);
+  }
+  const res = await a.DoContract({
+    messages: [
+      {
+        type: '/vm.m_call',
+        value: {
+          caller: session.address,
+          send: spec.sendUgnot ? `${spec.sendUgnot.toString()}ugnot` : '',
+          pkg_path: realmPath(spec.realm),
+          func: spec.func,
+          args: spec.args,
+        },
+      },
+    ],
+    gasFee: gasFeeFor(spec.gasWanted),
+    gasWanted: spec.gasWanted,
+  });
+  if (res.code !== 0 && res.status !== 'success') {
+    throw new Error(res.message ?? `Adena returned ${res.status}`);
+  }
+  return { hash: res.data?.hash, height: res.data?.height, message: res.message };
+}

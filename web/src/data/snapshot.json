@@ -1,0 +1,48 @@
+{
+  "capturedAt": "2026-12-14T23:11:06.195Z",
+  "namespace": "g1ae4tram78uupm0zteed05hdq88f49sg52t5a26",
+  "networks": {
+    "testnet": {
+      "rpc": "https://rpc.onyx.testnets.gno.land:443",
+      "reachable": true,
+      "realms": {
+        "vault": {
+          "deployed": false,
+          "note": "package not found"
+        },
+        "drillvault": {
+          "deployed": false,
+          "note": "package not found"
+        },
+        "canary": {
+          "deployed": false,
+          "note": "package not found"
+        }
+      },
+      "chainId": "onyx-1",
+      "height": 1864942,
+      "blockTime": "2026-12-14T23:10:44.659152652Z"
+    },
+    "mainnet": {
+      "rpc": "https://rpc.gno.land:443",
+      "reachable": true,
+      "realms": {
+        "vault": {
+          "deployed": false,
+          "note": "package not found"
+        },
+        "drillvault": {
+          "deployed": false,
+          "note": "package not found"
+        },
+        "canary": {
+          "deployed": false,
+          "note": "package not found"
+        }
+      },
+      "chainId": "gnoland-1",
+      "height": 2290469,
+      "blockTime": "2026-12-14T23:11:01.130677111Z"
+    }
+  }
+}

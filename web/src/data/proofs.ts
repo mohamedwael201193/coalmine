@@ -1,0 +1,13 @@
+import raw from './proofs.json';
+import { z } from 'zod';
+
+const item = z.object({
+  kind: z.enum(['drain', 'refused', 'rescue', 'spend', 'deploy']),
+  net: z.enum(['testnet', 'mainnet']),
+  hash: z.string().min(8),
+  note: z.string().optional(),
+});
+const file = z.object({ note: z.string().optional(), items: z.array(item) });
+
+export type ProofItem = z.infer<typeof item>;
+export const PROOFS: ProofItem[] = file.parse(raw).items;
