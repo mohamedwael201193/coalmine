@@ -12,7 +12,8 @@ for kn in "$@"; do
   if $B/gnokey query vm/qfile --data "$path" -remote $R >/dev/null 2>&1 && ! $B/gnokey query vm/qfile --data "$path" -remote $R 2>&1 | grep -q "not available\|not found\|rror"; then echo "$(date -u +%H:%M:%S) $path already enabled"; continue; fi
   echo "$(date -u +%H:%M:%S) deploying $path"
   { cat /d/route/gnotools/.keypass; echo; } | $B/gnokey maketx addpkg -pkgpath $path -pkgdir ./$kn -gas-fee 1000000ugnot -gas-wanted 900000000 -max-deposit 15000000ugnot -broadcast -chainid $C -remote $R -home D:/route/gnotools/gnokey-home -insecure-password-stdin tavern-test 2>&1 | grep -v -i password | grep -E "OK|GAS USED|TX HASH|Data:|deposit" | head -4
-  for i in $(seq 1 100); do
+  [ "${NOWAIT:-0}" = 1 ] && continue
+  for i in $(seq 1 ${WAITN:-100}); do
     out=$($B/gnokey query vm/qfile --data "$path" -remote $R 2>&1)
     if ! echo "$out" | grep -q -E "not available|not found|Error"; then echo "$(date -u +%H:%M:%S) ENABLED $path"; break; fi
     sleep 30
