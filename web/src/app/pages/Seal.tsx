@@ -64,7 +64,7 @@ export function GetTool() {
         <>
           <p style={{ margin: 0 }}>Open PowerShell and run these two lines. Next time, only the second line.</p>
           <Code text={win} />
-          <p className="cm-muted" style={{ margin: 0 }}>No Git? Use Code, Download ZIP on <a href={REPO} target="_blank" rel="noreferrer noopener">the repository</a>, unzip it, open tools\\rescue and double-click rescue.exe. If Windows warns about an unknown app, choose More info, then Run anyway.</p>
+          <p className="cm-muted" style={{ margin: 0 }}>No Git? Use Code, Download ZIP on <a href={REPO} target="_blank" rel="noreferrer noopener">the repository</a>, unzip it, open tools\rescue and double-click rescue.exe. If Windows warns about an unknown app, choose More info, then Run anyway.</p>
         </>
       ) : (
         <>
@@ -94,7 +94,7 @@ export function Tooling({ step = 1, what = 'Commit' }: { step?: number; what?: s
 
 export function ToolSteps({ step, what, last }: { step: number; what: string; last: string }) {
   return (
-    <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 6 }}>
+    <ol style={{ margin: 0, paddingLeft: 22, display: 'grid', gap: 6, listStyle: 'decimal' }}>
       <li>Choose <b>{step}</b> ({what}).</li>
       <li>Type or paste your seed phrase. Nothing shows while you type, on purpose.</li>
       <li>Pick the address that Adena shows from the list.</li>
