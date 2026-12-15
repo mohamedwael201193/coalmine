@@ -2,7 +2,6 @@ import { MotionConfig } from 'framer-motion';
 import Lenis from 'lenis';
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { Cursor } from './ui/Cursor';
 
 const Landing = lazy(() => import('./pages/Landing'));
 const Try = lazy(() => import('./pages/Try'));
@@ -12,12 +11,25 @@ const Judges = lazy(() => import('./pages/Judges'));
 function ScrollManager() {
   const { pathname, hash } = useLocation();
   useEffect(() => {
+    if (pathname === '/try' || pathname === '/judges' || pathname.startsWith('/app')) return; // these pages manage their own scroll
     if (hash) {
       const el = document.getElementById(hash.slice(1));
       if (el) { el.scrollIntoView(); return; }
     }
     window.scrollTo(0, 0);
   }, [pathname, hash]);
+  return null;
+}
+
+/** Removes the static first paint from index.html once a real page has rendered (two frames later, so nothing flashes). */
+function BootDone() {
+  useEffect(() => {
+    const el = document.getElementById('boot');
+    if (!el) return;
+    let a = 0, b = 0, t = 0;
+    a = requestAnimationFrame(() => { b = requestAnimationFrame(() => { el.classList.add('is-gone'); t = window.setTimeout(() => el.remove(), 300); }); });
+    return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); clearTimeout(t); };
+  }, []);
   return null;
 }
 
@@ -35,16 +47,16 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <ScrollManager />
-      <Cursor />
-      <Suspense fallback={<div style={{ minHeight: '100svh' }} aria-busy />}>
+      <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/try" element={<Try />} />
-          <Route path="/app" element={<AppPage />} />
+          <Route path="/app/*" element={<AppPage />} />
           <Route path="/judges" element={<Judges />} />
           <Route path="/about" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <BootDone />
       </Suspense>
     </MotionConfig>
   );

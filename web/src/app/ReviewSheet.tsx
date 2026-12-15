@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { CallSpec } from '../chain/calls';
+import { realmPath } from '../chain/networks';
+import { Notice } from '../ui/bits';
 
 export function ReviewSheet({ spec, busy, onConfirm, onCancel }: { spec: CallSpec; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
   const ok = useRef<HTMLButtonElement>(null);
@@ -19,19 +21,20 @@ export function ReviewSheet({ spec, busy, onConfirm, onCancel }: { spec: CallSpe
     document.addEventListener('keydown', key);
     return () => { document.removeEventListener('keydown', key); prev?.focus?.(); };
   }, [onCancel]);
-  const raw = JSON.stringify({ pkg_path: spec.realm, func: spec.func, args: spec.args, send: spec.sendUgnot ? `${spec.sendUgnot}ugnot` : '', gasWanted: spec.gasWanted }, null, 2);
+  const raw = JSON.stringify({ pkg_path: realmPath(spec.realm), func: spec.func, args: spec.args, send: spec.sendUgnot ? `${spec.sendUgnot}ugnot` : '', gasWanted: spec.gasWanted }, null, 2);
   return (
     <div className="cm-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
       <div ref={box} className="cm-dialog" role="dialog" aria-modal="true" aria-labelledby="rs-h">
-        <h2 id="rs-h">{spec.title}</h2>
+        <h2 id="rs-h" className="cm-display cm-h3">{spec.title}</h2>
+        <p className="cm-muted" style={{ margin: '8px 0 18px' }}>Check these values. Adena opens next and asks you to sign exactly this.</p>
         <dl className="cm-kv">
           {spec.review.map((r) => (<div key={r.k} style={{ display: 'contents' }}><dt>{r.k}</dt><dd className={`cm-mono ${r.strong ? 'is-strong' : ''}`}>{r.v}</dd></div>))}
         </dl>
-        {spec.warning && <div style={{ marginTop: 14 }} className="cm-notice">{spec.warning}</div>}
-        <details style={{ marginTop: 14 }}><summary style={{ cursor: 'pointer', minHeight: 32 }}>Exact call payload</summary><pre className="cm-pre">{raw}</pre></details>
-        <div className="cm-dialog__row">
-          <button ref={ok} type="button" className="cm-btn cm-btn--primary" disabled={busy} onClick={onConfirm}><span>{busy ? 'Waiting for Adena...' : 'Sign in Adena'}</span></button>
-          <button type="button" className="cm-btn" onClick={onCancel} disabled={busy}><span>Cancel</span></button>
+        {spec.warning && <div style={{ marginTop: 16 }}><Notice>{spec.warning}</Notice></div>}
+        <details className="cm-raw" style={{ marginTop: 12 }}><summary>The exact call Adena will sign</summary><pre className="cm-code">{raw}</pre></details>
+        <div className="cm-dialog__acts">
+          <button ref={ok} type="button" className="cm-btn cm-btn--primary" disabled={busy} onClick={onConfirm}>{busy ? 'Waiting for Adena' : 'Sign in Adena'}</button>
+          <button type="button" className="cm-btn" onClick={onCancel} disabled={busy}>Cancel</button>
         </div>
       </div>
     </div>

@@ -1,46 +1,48 @@
-import { useScroll } from 'framer-motion';
-import { useRef } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { ByteField } from '../ByteField';
-import { Arrow, Magnetic, Rise, Tag } from '../bits';
 import { useArtefact } from '../../chain/queries';
-import { useNet } from '../NetContext';
-import { useLive } from './useLive';
 import { NETWORKS } from '../../chain/networks';
+import { Count, Rise, Tag } from '../bits';
+import { useNet } from '../NetContext';
+import { KeyPlate } from './KeyPlate';
+import { Backdrop, OptionalArt } from '../fx/Backdrop';
+import { HEX } from '../fx/palette';
+import type { useLive } from './useLive';
 
-export function Hero() {
-  const ref = useRef<HTMLElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] });
+export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
   const { net } = useNet();
   const art = useArtefact(net);
-  const live = useLive(net);
-  const drill = live.drill.data;
-  const drillText = !drill ? 'reading the drill vault' : drill.state === 'not-deployed' ? 'drill vault: not deployed yet' : `drill vault: ${drill.data.tripped ? 'tripped' : 'armed'}`;
+  const d = live.drill.data;
+  const refused = d?.state === 'ok' && d.data.thieves !== undefined
+    ? <Tag kind="LIVE"><Count to={d.data.thieves} /> refused so far</Tag>
+    : d?.state === 'not-deployed'
+      ? <Tag kind="WAIT">Drill vault not on {net === 'testnet' ? 'Testnet' : 'Mainnet'} yet</Tag>
+      : <Tag kind="ILLUSTRATION">How each attempt ends</Tag>;
   return (
-    <section ref={ref} className="cm-hero cm-grain" id="top" aria-labelledby="hero-h">
-      <ByteField art={art} progress={scrollYProgress} />
-      <div className="cm-wrap cm-hero__wrap"><div className="cm-hero__copy">
-        <Rise as="h1" immediate className="cm-display cm-h1" text={"My key is public.\nMy coins are not."} delay={0.15} />
-        <p className="cm-lead" style={{ marginTop: 22 }}>
-          The picture behind this line is a 32-byte private key, printed in full. A vault account holds real coins under it.
-          Sign with that key and the realm refuses. Only the seed behind the key can move the money.
-        </p>
-        <div className="cm-hero__ctas">
-          <Magnetic><Link className="cm-btn cm-btn--primary" to="/try"><span>Try to steal it</span><Arrow /></Link></Magnetic>
-          <a className="cm-btn" href="#story"><span>See how it holds</span></a>
+    <section className="cm-hero" data-dark aria-labelledby="hero-h">
+      <OptionalArt src="/art/hero-shaft.webp" srcSet="/art/hero-shaft-960.webp 960w, /art/hero-shaft.webp 1916w" sizes="100vw" eager className="cm-hero__art" />
+      <Backdrop kind="glitch" className="cm-hero__fx" props={{
+        characters: '0123456789abcdef', glitchColors: [HEX.canary, HEX.onCoal], baseColor: HEX.onCoalMute, baseOpacity: 0.09,
+        fontSize: 15, spacing: 0.7, density: 0.8, glitchAmount: 0.3, speed: 0.55, cursorRadius: 160, clickEffect: 'burst', edgeFade: 0.15,
+      }} />
+      <div className="cm-hero__scrim" aria-hidden />
+      <div className="cm-wrap cm-hero__grid">
+        <div className="cm-hero__copy">
+          <Rise as="h1" id="hero-h" immediate className="cm-display" text={'My key is public.\nMy coins are not.'} />
+          <p className="cm-hero__sub">A Gno.land vault where the private key is published, and signing with it still moves nothing.</p>
+          <div className="cm-hero__doors">
+            <Link className="cm-btn cm-btn--primary" to="/try"><span>Try to steal it (no wallet)</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
+            <Link className="cm-btn" to="/app">Open the app</Link>
+          </div>
+          <div className="cm-hero__status">
+            <Tag kind={live.heightSource} title={live.heightSource === 'RECORDED' ? `Snapshot ${live.snapshotAt}` : 'Read from the RPC just now'} />
+            <span><b>{NETWORKS[net].label}</b>, block {live.height ? <b className="cm-num">{live.height.toLocaleString('en-US')}</b> : '…'}</span>
+          </div>
         </div>
-        <div className="cm-hero__status" role="status">
-          <Tag kind={live.heightSource} title={live.heightSource === 'RECORDED' ? `snapshot captured ${live.snapshotAt}` : 'fetched from the RPC on this visit'} />
-          <span className="cm-mono">{NETWORKS[net].label} · block {live.height.toLocaleString('en-US')}</span>
-          <span aria-hidden>·</span>
-          <span className="cm-mono">{drillText}</span>
+        <div className="cm-hero__visual">
+          <KeyPlate art={art} refused={refused} />
         </div>
-      </div></div>
-      <p className="cm-hero__caption">
-        {art.source === 'live' ? <Tag kind="LIVE" /> : <Tag kind="RECORDED" title="Public BIP-32 test vector 1" />}
-        <span>Bytes shown: {art.label}. Hover to read any byte.</span>
-      </p>
-      <h2 id="hero-h" className="cm-sr">Coalmine hero</h2>
+      </div>
     </section>
   );
 }

@@ -1,65 +1,67 @@
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'framer-motion';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { ArrowRight, Menu, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Brand } from './Brand';
 import { useNet } from './NetContext';
-import { Arrow } from './bits';
-
-export const Mark = ({ size = 28 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
-    <rect width="32" height="32" fill="#14130f" />
-    <path d="M13 5h6v16h-6z" fill="#f3efe5" />
-    <rect x="11" y="23" width="10" height="4" fill="#d98a1f" />
-  </svg>
-);
 
 const LINKS: [string, string][] = [
-  ['Story', '/#story'],
-  ['Proof', '/#proof'],
+  ['How it holds', '/#how'],
+  ['Hall of Thieves', '/#thieves'],
   ['Try it', '/try'],
-  ['Judges', '/judges'],
+  ['For judges', '/judges'],
 ];
 
-export function Nav() {
+/** Site nav. Transparent over the coal hero, a white pill once the page scrolls. */
+export function Nav({ dark = true }: { dark?: boolean }) {
   const { scrollY } = useScroll();
   const [pill, setPill] = useState(false);
   const [open, setOpen] = useState(false);
   const { net, setNet } = useNet();
+  const loc = useLocation();
   useMotionValueEvent(scrollY, 'change', (y) => setPill(y > 40));
+  useEffect(() => { setOpen(false); }, [loc.pathname, loc.hash]);
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [open]);
+  const onDark = dark && !pill;
   return (
     <>
-      <header className={`cm-nav ${pill ? 'is-pill' : ''}`}>
+      <header className={`cm-nav ${pill ? 'is-pill' : ''}`} {...(onDark ? { 'data-dark': true } : {})}>
         <div className="cm-nav__bar">
-          <Link to="/" className="cm-nav__brand" aria-label="Coalmine home"><Mark />Coalmine</Link>
-          <nav className="cm-nav__links" aria-label="Sections">
-            {LINKS.map(([l, h]) => (h.startsWith('/#') ? <a key={h} href={h}>{l}</a> : <Link key={h} to={h}>{l}</Link>))}
+          <Link to="/" className="cm-nav__home" aria-label="Coalmine, home"><Brand /></Link>
+          <nav className="cm-nav__links" aria-label="Site">
+            {LINKS.map(([l, h]) => (h.startsWith('/#') ? <a key={h} href={h}>{l}</a> : <Link key={h} to={h} aria-current={loc.pathname === h ? 'page' : undefined}>{l}</Link>))}
           </nav>
           <div className="cm-nav__end">
-            <button
-              type="button" className="cm-nav__net" aria-label={`Network: ${net}. Switch network`}
-              onClick={() => setNet(net === 'testnet' ? 'mainnet' : 'testnet')}
-              style={{ background: 'none', border: 0, cursor: 'pointer', minHeight: 40 }}
-            >
-              <i className="cm-dot" aria-hidden />{net === 'testnet' ? 'Testnet' : 'Mainnet'}
+            <button type="button" className="cm-nav__net" onClick={() => setNet(net === 'testnet' ? 'mainnet' : 'testnet')} aria-label={`Reading ${net}. Switch to ${net === 'testnet' ? 'mainnet' : 'testnet'}`}>
+              {net === 'testnet' ? 'Testnet' : 'Mainnet'}
             </button>
-            <Link className="cm-btn cm-btn--primary cm-btn--sm" to="/app"><span>Open the app</span><Arrow /></Link>
-            <button type="button" className="cm-nav__menu" aria-expanded={open} aria-label="Menu" onClick={() => setOpen(!open)}><i /><i /></button>
+            <Link className="cm-btn cm-btn--primary cm-btn--sm cm-nav__cta" to="/app"><span>Open the app</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
+            <button type="button" className="cm-nav__menu" aria-expanded={open} aria-controls="cm-menu" aria-label="Menu" onClick={() => setOpen(true)}><Menu size={22} aria-hidden /></button>
           </div>
         </div>
       </header>
       <AnimatePresence>
         {open && (
-          <motion.div className="cm-sheet" data-dark role="dialog" aria-modal="true" aria-label="Menu"
-            initial={{ clipPath: 'circle(0% at 92% 4%)' }} animate={{ clipPath: 'circle(150% at 92% 4%)' }} exit={{ clipPath: 'circle(0% at 92% 4%)' }}
-            transition={{ duration: 0.55, ease: [0.65, 0, 0.35, 1] }}>
-            <button className="cm-sheet__close" onClick={() => setOpen(false)}>Close</button>
-            {LINKS.map(([l, h], i) => (
-              <motion.span key={h} initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.15 + i * 0.06 }}>
-                {h.startsWith('/#')
-                  ? <a className="cm-sheet__link" href={h} onClick={() => setOpen(false)}>{l}</a>
-                  : <Link className="cm-sheet__link" to={h} onClick={() => setOpen(false)}>{l}</Link>}
-              </motion.span>
-            ))}
-            <div style={{ marginTop: 24 }}><Link className="cm-btn cm-btn--light" to="/app" onClick={() => setOpen(false)}>Open the app</Link></div>
+          <motion.div id="cm-menu" className="cm-menu" data-dark role="dialog" aria-modal="true" aria-label="Menu"
+            initial={{ clipPath: 'circle(0% at 94% 4%)' }} animate={{ clipPath: 'circle(150% at 94% 4%)' }} exit={{ clipPath: 'circle(0% at 94% 4%)' }}
+            transition={{ duration: 0.5, ease: [0.65, 0, 0.35, 1] }}>
+            <div className="cm-menu__top">
+              <Brand dark />
+              <button type="button" className="cm-menu__close" onClick={() => setOpen(false)} aria-label="Close menu"><X size={24} aria-hidden /></button>
+            </div>
+            <nav aria-label="Site">
+              {LINKS.map(([l, h], i) => (
+                <motion.div key={h} initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.12 + i * 0.05 }}>
+                  {h.startsWith('/#') ? <a className="cm-menu__link" href={h} onClick={() => setOpen(false)}>{l}</a> : <Link className="cm-menu__link" to={h}>{l}</Link>}
+                </motion.div>
+              ))}
+            </nav>
+            <Link className="cm-btn cm-btn--primary" to="/app">Open the app</Link>
           </motion.div>
         )}
       </AnimatePresence>
