@@ -92,3 +92,29 @@ export function decodeStatus(body: unknown): ChainStatus {
 export async function chainStatus(net: NetId, signal?: AbortSignal): Promise<ChainStatus> {
   return decodeStatus(await post(net, 'status', {}, signal));
 }
+
+/** Hex hash (as Adena returns it) to the base64 the tx RPC wants. */
+export function hexToB64(hex: string): string {
+  const clean = hex.replace(/^0x/i, '');
+  const bytes = clean.match(/../g)?.map((x) => parseInt(x, 16)) ?? [];
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s);
+}
+
+/**
+ * Block height of a committed tx, read from the node. Adena's DoContract answer does not always carry the height,
+ * so the receipt looks it up by hash. Retries briefly because the tx index can lag the commit by a block.
+ */
+export async function txHeight(net: NetId, hash: string, tries = 5, signal?: AbortSignal): Promise<string | undefined> {
+  const h = /^[0-9a-f]+$/i.test(hash.replace(/^0x/i, '')) ? hexToB64(hash) : hash;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const body = (await post(net, 'tx', { hash: h }, signal)) as { result?: { height?: string } };
+      const ht = body?.result?.height;
+      if (ht && /^\d+$/.test(ht)) return ht;
+    } catch { /* not indexed yet */ }
+    await new Promise((r) => setTimeout(r, 1200));
+  }
+  return undefined;
+}

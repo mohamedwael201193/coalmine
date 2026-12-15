@@ -52,3 +52,15 @@ export async function submitAttempt(req: AttemptRequest, signal?: AbortSignal): 
   if (!p.success) throw new Error('relayer returned an unexpected body');
   return p.data;
 }
+
+const statusResp = z.object({ ok: z.boolean().optional(), chainId: z.string().optional(), realm: z.string().optional() }).passthrough();
+export type RelayerStatus = { chainId?: string; realm?: string };
+
+/** GET {RELAYER_URL}/status: which chain and realm the relayer submits to. */
+export async function relayerStatus(signal?: AbortSignal): Promise<RelayerStatus> {
+  if (!RELAYER_URL) throw new Error('no relayer configured');
+  const r = await fetch(`${RELAYER_URL.replace(/\/$/, '')}/status`, { signal });
+  const p = statusResp.safeParse(await r.json());
+  if (!p.success) throw new Error('relayer status has an unexpected body');
+  return { chainId: p.data.chainId, realm: p.data.realm };
+}

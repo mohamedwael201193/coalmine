@@ -7,6 +7,7 @@ import { plainError, useStagedAction, type Stage } from '../ui/theatre/useStaged
 import { useNet } from '../ui/NetContext';
 import { realmPath, txUrl, type NetId } from '../chain/networks';
 import type { CallSpec } from '../chain/calls';
+import { txHeight } from '../chain/rpc';
 import { shorten } from '../lib/format';
 
 const STAGES: readonly Stage[] = [
@@ -54,7 +55,8 @@ export function useTx(done: string, verify?: Verify) {
   const go = useCallback(async (s: CallSpec) => {
     setSpec(null); setActive(s); setRes(null);
     await st.run(async (advance) => {
-      const r = await w.send(s);
+      const sent = await w.send(s);
+      const r = sent.hash && !sent.height ? { ...sent, height: await txHeight(net, sent.hash).catch(() => undefined) } : sent;
       if (!r.hash) return { kind: 'unknown', reason: 'Adena answered without a transaction hash, so the page cannot tell whether it landed.', check: () => { qc.invalidateQueries(); st.reset(); } };
       setRes(r);
       remember({ title: s.title, func: s.func, hash: r.hash, height: r.height, net, at: Date.now() });
