@@ -26,6 +26,9 @@ import (
 
 const wizardAddrs = 5 // how many addresses of the seed to list (Adena account 1 .. 5)
 
+// wizardSearch is how far the tool looks when the user pastes an address that is not in the list.
+const wizardSearch = 100
+
 var (
 	lineIn    *bufio.Reader
 	readSeed  = defaultReadSeed
@@ -170,52 +173,76 @@ func wizard() (err error) {
 
 	var mn string
 	var keys []*Keys
-	for tries := 0; ; tries++ {
-		fmt.Fprintln(stdout)
-		fmt.Fprintln(stdout, "Type or paste your seed phrase (12 or 24 words), then press Enter.")
-		fmt.Fprintln(stdout, "Nothing will appear while you type. That is on purpose.")
-		fmt.Fprint(stdout, "> ")
-		raw, err := readSeed()
-		if err != nil {
-			return err
+	idx := -1
+	for round := 0; idx < 0; round++ {
+		if round == 3 {
+			return errors.New("no account was picked; nothing was made")
 		}
-		mn = normalizeMnemonic(raw)
-		keys = keys[:0]
-		var derr error
-		for i := 0; i < wizardAddrs; i++ {
-			k, e := derive(mn, 0, uint32(i))
-			if e != nil {
-				derr = e
+		for tries := 0; ; tries++ {
+			fmt.Fprintln(stdout)
+			fmt.Fprintln(stdout, "Type or paste your seed phrase (12 or 24 words), then press Enter.")
+			fmt.Fprintln(stdout, "Nothing will appear while you type. That is on purpose.")
+			fmt.Fprint(stdout, "> ")
+			raw, err := readSeed()
+			if err != nil {
+				return err
+			}
+			mn = normalizeMnemonic(raw)
+			keys = keys[:0]
+			var derr error
+			for i := 0; i < wizardAddrs; i++ {
+				k, e := derive(mn, 0, uint32(i))
+				if e != nil {
+					derr = e
+					break
+				}
+				keys = append(keys, k)
+			}
+			if derr == nil {
 				break
 			}
-			keys = append(keys, k)
+			fmt.Fprintf(stdout, "That seed phrase was not accepted (%d words read). Check the spelling and the word order.\n", len(strings.Fields(mn)))
+			if tries == 2 {
+				return errors.New("the seed phrase was not accepted three times; nothing was made")
+			}
 		}
-		if derr == nil {
-			break
-		}
-		fmt.Fprintf(stdout, "That seed phrase was not accepted (%d words read). Check the spelling and the word order.\n", len(strings.Fields(mn)))
-		if tries == 2 {
-			return errors.New("the seed phrase was not accepted three times; nothing was made")
-		}
-	}
 
-	fmt.Fprintln(stdout)
-	fmt.Fprintln(stdout, "Which of these is the Adena account you want to protect? Compare it with the address Adena shows.")
-	for i, k := range keys {
-		label := "your first account"
-		if i > 0 {
-			label = fmt.Sprintf("account added #%d", i)
+		fmt.Fprintln(stdout)
+		fmt.Fprintln(stdout, "Which of these is the Adena account you want to protect? Compare it with the address Adena shows.")
+		for i, k := range keys {
+			label := "your first account"
+			if i > 0 {
+				label = fmt.Sprintf("account added #%d", i)
+			}
+			fmt.Fprintf(stdout, "  %d  %s   (%s)\n", i+1, k.Addr, label)
 		}
-		fmt.Fprintf(stdout, "  %d  %s   (%s)\n", i+1, k.Addr, label)
-	}
-	idx := -1
-	for idx < 0 {
-		a, err := ask(fmt.Sprintf("Type 1 to %d, then press Enter: ", len(keys)))
-		if err != nil {
-			return err
-		}
-		if n, e := strconv.Atoi(a); e == nil && n >= 1 && n <= len(keys) {
-			idx = n - 1
+		fmt.Fprintln(stdout, "Not in the list? Paste the address Adena shows instead, and the tool looks further.")
+		for idx < 0 {
+			a, err := ask(fmt.Sprintf("Type 1 to %d, or paste the address, then press Enter: ", len(keys)))
+			if err != nil {
+				return err
+			}
+			if n, e := strconv.Atoi(a); e == nil && n >= 1 && n <= len(keys) {
+				idx = n - 1
+				break
+			}
+			if !strings.HasPrefix(a, "g1") {
+				continue
+			}
+			found, ferr := findIndex(mn, a, &keys)
+			if ferr != nil {
+				return ferr
+			}
+			if found >= 0 {
+				idx = found
+				fmt.Fprintf(stdout, "Found it: %s (account added #%d).\n", a, found)
+				break
+			}
+			fmt.Fprintln(stdout)
+			fmt.Fprintf(stdout, "%s does not come from this seed phrase (checked its first %d accounts).\n", a, wizardSearch)
+			fmt.Fprintln(stdout, "- If you made it with Create new wallet in Adena, it has its own seed phrase. Type that one next.")
+			fmt.Fprintln(stdout, "- If you added it with Import private key, it has no seed phrase, so it cannot be sealed. Pick an account that came from a seed.")
+			break
 		}
 	}
 	addr := keys[idx].Addr
@@ -307,6 +334,27 @@ func wizard() (err error) {
 }
 
 // findSalt returns the salt saved by step 1 for addr, or asks for it.
+// findIndex looks for addr among the first wizardSearch addresses of the seed, extending keys
+// as it goes so the found index can be used directly. It returns -1 when addr is not there.
+func findIndex(mn, addr string, keys *[]*Keys) (int, error) {
+	for i, k := range *keys {
+		if k.Addr == addr {
+			return i, nil
+		}
+	}
+	for i := len(*keys); i < wizardSearch; i++ {
+		k, err := derive(mn, 0, uint32(i))
+		if err != nil {
+			return -1, err
+		}
+		*keys = append(*keys, k)
+		if k.Addr == addr {
+			return i, nil
+		}
+	}
+	return -1, nil
+}
+
 func findSalt(addr string) (string, error) {
 	if b, rerr := os.ReadFile(saltPath(addr)); rerr == nil {
 		var sf saltFile
