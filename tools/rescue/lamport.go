@@ -73,7 +73,12 @@ func recoverySeed(words string) ([]byte, error) {
 		return nil, errors.New("recovery words must be exactly 24 words (got " + strconv.Itoa(n) + ")")
 	}
 	if !bip39.IsMnemonicValid(words) {
-		return nil, errors.New("not a valid BIP-39 phrase (checksum or word list)")
+		return nil, errors.New("not a valid BIP-39 phrase (a word is not in the list)")
+	}
+	// IsMnemonicValid does not check the checksum. A single mistyped word that is still a real word would
+	// silently give other keys, so the checksum is mandatory here.
+	if _, err := bip39.MnemonicToByteArray(words); err != nil {
+		return nil, errors.New("the checksum of the 24 words does not match: a word is wrong or in the wrong place")
 	}
 	return bip39.NewSeed(words, ""), nil
 }
