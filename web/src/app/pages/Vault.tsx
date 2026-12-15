@@ -1,0 +1,227 @@
+import { useState } from 'react';
+import { Navigate, useParams } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
+import { useTx } from '../useTx';
+import { useWallet } from '../wallet';
+import { DataState, InstanceSwitch, PageHead, SubTabs, notInRender, useInst, useInstSearch } from '../common';
+import { Notice, Tag } from '../../ui/bits';
+import { useNet } from '../../ui/NetContext';
+import { useAccount, useDrillKey, useOverview } from '../../chain/queries';
+import * as calls from '../../chain/calls';
+import { GNO_ADDR_RE, gnotToUgnot, ugnotToGnot } from '../../lib/format';
+import { addressFromPub, pubFromPriv } from '../../lib/signing';
+import { realmPath } from '../../chain/networks';
+
+const TABS = [
+  { id: 'deposit', label: 'Deposit' },
+  { id: 'withdraw', label: 'Withdraw' },
+  { id: 'settle', label: 'Settle' },
+  { id: 'lookup', label: 'Look up an account' },
+];
+
+/** Why the sign button is off, in one line, with the fix next to it. */
+function Gate({ deployed }: { deployed: boolean | undefined }) {
+  const w = useWallet();
+  const [inst] = useInst();
+  if (deployed === false) return <p className="cm-act__blocked">{realmPath(inst)} is not on this network yet, so there is nothing to sign against.</p>;
+  if (!w.session) {
+    return (
+      <p className="cm-act__blocked">
+        Signing needs Adena.{' '}
+        {w.installed
+          ? <button type="button" className="cm-btn cm-btn--quiet cm-btn--sm" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena'}</button>
+          : <a href="https://adena.app" target="_blank" rel="noreferrer noopener">Get the Adena wallet</a>}
+      </p>
+    );
+  }
+  return null;
+}
+
+function useCanSign() {
+  const w = useWallet();
+  const { net } = useNet();
+  const [inst] = useInst();
+  const ov = useOverview(net, inst);
+  const deployed = ov.data ? ov.data.state === 'ok' : undefined;
+  return { ok: !!w.session && deployed !== false, deployed };
+}
+
+function Amount({ id, value, set }: { id: string; value: string; set: (v: string) => void }) {
+  const u = gnotToUgnot(value);
+  const bad = value !== '' && (!u || u <= 0n);
+  return (
+    <div className="cm-field">
+      <label className="cm-label" htmlFor={id}>Amount in GNOT</label>
+      <input id={id} className="cm-input" inputMode="decimal" value={value} onChange={(e) => set(e.target.value.trim())} aria-invalid={bad} aria-describedby={`${id}-h`} />
+      <div className="cm-amounts" role="group" aria-label="Quick amounts">
+        {['1', '5', '10'].map((a) => <button key={a} type="button" className="cm-chip" aria-pressed={value === a} onClick={() => set(a)}>{a} GNOT</button>)}
+      </div>
+      <p id={`${id}-h`} className={`cm-hint ${bad ? 'cm-hint--bad' : ''}`}>{bad ? 'Enter a positive amount, up to 6 decimal places.' : '1 GNOT is 1,000,000 ugnot.'}</p>
+    </div>
+  );
+}
+
+function Deposit() {
+  const [inst] = useInst();
+  const tx = useTx('Deposited');
+  const can = useCanSign();
+  const [v, setV] = useState('1');
+  const u = gnotToUgnot(v);
+  return (
+    <section className="cm-card" aria-labelledby="dep-h">
+      <div className="cm-card__h"><h2 id="dep-h">Deposit GNOT</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>Deposit()</span></div>
+      <div className="cm-card__pad cm-act">
+        <p style={{ margin: 0 }}>The coins are credited to your wallet address inside {realmPath(inst).split('/').pop()}. Sign with your master key; session keys are refused.</p>
+        <Amount id="dep" value={v} set={setV} />
+        <div className="cm-act__go">
+          <button type="button" className="cm-btn cm-btn--primary" disabled={!can.ok || !u || u <= 0n || tx.busy} onClick={() => u && tx.review(calls.deposit(inst, u, ugnotToGnot(u)))}>Review the deposit<ArrowRight size={18} aria-hidden className="cm-go" /></button>
+          <Gate deployed={can.deployed} />
+        </div>
+        {tx.node}
+      </div>
+    </section>
+  );
+}
+
+function Withdraw() {
+  const [inst] = useInst();
+  const w = useWallet();
+  const tx = useTx('Requested');
+  const can = useCanSign();
+  const [to, setTo] = useState('');
+  const [v, setV] = useState('1');
+  const u = gnotToUgnot(v);
+  const badTo = to !== '' && !GNO_ADDR_RE.test(to);
+  return (
+    <section className="cm-card" aria-labelledby="wd-h">
+      <div className="cm-card__h"><h2 id="wd-h">Request a withdrawal</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>Request(to, amount)</span></div>
+      <div className="cm-card__pad cm-act">
+        <p style={{ margin: 0 }}>A request waits out the settle delay before anyone can settle it. If the vault trips or the account is rescued first, the request is voided. Up to 8 can wait per account.</p>
+        <div className="cm-field">
+          <label className="cm-label" htmlFor="wd-to">Pay to</label>
+          <div className="cm-row">
+            <input id="wd-to" className="cm-input" value={to} placeholder="g1..." spellCheck={false} onChange={(e) => setTo(e.target.value.trim())} aria-invalid={badTo} aria-describedby="wd-to-h" />
+            {w.session && <button type="button" className="cm-btn cm-btn--sm" onClick={() => setTo(w.session!.address)}>Use my wallet</button>}
+          </div>
+          <p id="wd-to-h" className={`cm-hint ${badTo ? 'cm-hint--bad' : ''}`}>{badTo ? 'A Gno address starts with g1 and has 40 characters.' : 'Any Gno address.'}</p>
+        </div>
+        <Amount id="wd" value={v} set={setV} />
+        <div className="cm-act__go">
+          <button type="button" className="cm-btn cm-btn--primary" disabled={!can.ok || !GNO_ADDR_RE.test(to) || !u || u <= 0n || tx.busy} onClick={() => u && tx.review(calls.request(inst, to, u, ugnotToGnot(u)))}>Review the request<ArrowRight size={18} aria-hidden className="cm-go" /></button>
+          <Gate deployed={can.deployed} />
+        </div>
+        {tx.node}
+      </div>
+    </section>
+  );
+}
+
+function Settle() {
+  const [inst] = useInst();
+  const { net } = useNet();
+  const w = useWallet();
+  const tx = useTx('Settled');
+  const can = useCanSign();
+  const [id, setId] = useState('');
+  const acc = useAccount(net, inst, w.session?.address ?? null);
+  const ov = useOverview(net, inst);
+  const delay = ov.data?.state === 'ok' ? ov.data.data.settleDelay : undefined;
+  const view = acc.data?.state === 'ok' ? acc.data.data : undefined;
+  const bad = id !== '' && !/^\d+$/.test(id);
+  return (
+    <section className="cm-card" aria-labelledby="st-h">
+      <div className="cm-card__h"><h2 id="st-h">Settle a request</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>Settle(id)</span></div>
+      <div className="cm-card__pad cm-act">
+        <p style={{ margin: 0 }}>Settling pays a request once {delay !== undefined ? `${delay} blocks have` : 'the settle delay has'} passed. If the vault has tripped or the account is bound, settling voids the request instead.</p>
+        {view && <div className="cm-sunk">Your wallet has <b className="cm-num">{view.pending ?? 0}</b> request{view.pending === 1 ? '' : 's'} waiting{view.pendingUgnot !== undefined ? <>, <span className="cm-num">{ugnotToGnot(view.pendingUgnot)}</span> GNOT in total</> : null}. Request ids are in the transaction result and on the account page.</div>}
+        <div className="cm-field">
+          <label className="cm-label" htmlFor="st-id">Request id</label>
+          <input id="st-id" className="cm-input" inputMode="numeric" value={id} onChange={(e) => setId(e.target.value.trim())} aria-invalid={bad} aria-describedby="st-id-h" style={{ maxWidth: '16rem' }} />
+          <p id="st-id-h" className={`cm-hint ${bad ? 'cm-hint--bad' : ''}`}>{bad ? 'The id is a whole number.' : 'The number Request returned.'}</p>
+        </div>
+        <div className="cm-act__go">
+          <button type="button" className="cm-btn cm-btn--primary" disabled={!can.ok || !/^\d+$/.test(id) || tx.busy} onClick={() => tx.review(calls.settle(inst, id))}>Review the settle<ArrowRight size={18} aria-hidden className="cm-go" /></button>
+          <Gate deployed={can.deployed} />
+        </div>
+        {tx.node}
+      </div>
+    </section>
+  );
+}
+
+function Lookup() {
+  const { net } = useNet();
+  const [inst] = useInst();
+  const w = useWallet();
+  const [input, setInput] = useState('');
+  const [addr, setAddr] = useState<string | null>(null);
+  const q = useAccount(net, inst, addr);
+  const key = useDrillKey(net);
+  const pub = key.data?.state === 'ok' ? key.data.data?.published : undefined;
+  const drill = (() => { try { return pub?.privHex ? addressFromPub(pubFromPriv(pub.privHex)) : undefined; } catch { return undefined; } })();
+  const valid = GNO_ADDR_RE.test(input);
+  const g = (v?: bigint) => (v === undefined ? notInRender : `${ugnotToGnot(v)} GNOT`);
+  return (
+    <>
+      <section className="cm-card" aria-labelledby="lk-h">
+        <div className="cm-card__h"><h2 id="lk-h">Look up an account</h2></div>
+        <form className="cm-card__pad cm-act" onSubmit={(e) => { e.preventDefault(); if (valid) setAddr(input); }}>
+          <div className="cm-field">
+            <label className="cm-label" htmlFor="lk">Account address</label>
+            <div className="cm-row">
+              <input id="lk" className="cm-input" value={input} placeholder="g1..." spellCheck={false} onChange={(e) => setInput(e.target.value.trim())} aria-invalid={!!input && !valid} />
+              <button className="cm-btn cm-btn--primary" disabled={!valid}>Look up</button>
+            </div>
+          </div>
+          {(w.session || (drill && inst === 'drillvault')) && (
+            <div className="cm-amounts">
+              {w.session && <button type="button" className="cm-chip" onClick={() => setInput(w.session!.address)}>My wallet</button>}
+              {drill && inst === 'drillvault' && <button type="button" className="cm-chip" onClick={() => setInput(drill)}>The drill account</button>}
+            </div>
+          )}
+        </form>
+      </section>
+      <div className="cm-gap">
+        {!addr && <p className="cm-muted">Balance, waiting requests and rescue binding are read from {realmPath(inst)}.</p>}
+        {addr && (
+          <DataState q={q} realm={inst} rows={1}>
+            {(v) => (
+              <section className="cm-card">
+                <div className="cm-card__h"><h2 className="cm-mono cm-break" style={{ fontSize: 16 }}>{v.address}</h2><Tag kind="LIVE" /></div>
+                <div className="cm-card__pad">
+                  {v.exists === false && <Notice>This vault has no record for this address yet.</Notice>}
+                  <dl className="cm-kv" style={{ marginTop: v.exists === false ? 16 : 0 }}>
+                    <dt>Vault balance</dt><dd className="cm-mono">{g(v.balanceUgnot)}</dd>
+                    <dt>Waiting requests</dt><dd className="cm-mono">{v.pending === undefined ? notInRender : `${v.pending}${v.pendingUgnot !== undefined ? ` (${ugnotToGnot(v.pendingUgnot)} GNOT)` : ''}`}</dd>
+                    <dt>Rescued and bound</dt><dd>{v.bound === undefined ? notInRender : v.bound ? 'Yes' : 'No'}</dd>
+                    {v.binding && <><dt>Binding</dt><dd className="cm-mono">{v.binding.kind} proof, {v.binding.final ? 'final' : 'provisional'} until block {v.binding.finalHeight}</dd></>}
+                    {v.leavesUsed !== undefined && <><dt>Lamport leaves used</dt><dd className="cm-mono">{v.leavesUsed}</dd></>}
+                    {v.attempts !== undefined && <><dt>Thefts refused</dt><dd className="cm-mono">{v.attempts}{v.refusedValid !== undefined ? ` (${v.refusedValid} signed with the real key)` : ''}</dd></>}
+                    {v.published?.privHex && <><dt>Published private key</dt><dd className="cm-mono cm-break">{v.published.privHex}</dd></>}
+                  </dl>
+                  <details className="cm-raw" style={{ marginTop: 14 }}><summary>What the realm says, word for word</summary><pre className="cm-code">{v.raw}</pre></details>
+                </div>
+              </section>
+            )}
+          </DataState>
+        )}
+      </div>
+    </>
+  );
+}
+
+export default function Vault() {
+  const { tab = 'deposit' } = useParams();
+  const s = useInstSearch();
+  if (!TABS.some((t) => t.id === tab)) return <Navigate to={`/app/vault/deposit${s}`} replace />;
+  return (
+    <>
+      <PageHead title="Vault" sub="Put coins in, ask for them back, and settle once the delay has passed." aside={<InstanceSwitch />} />
+      <SubTabs base="/app/vault" tabs={TABS} current={tab} />
+      {tab === 'deposit' && <Deposit />}
+      {tab === 'withdraw' && <Withdraw />}
+      {tab === 'settle' && <Settle />}
+      {tab === 'lookup' && <Lookup />}
+    </>
+  );
+}

@@ -1,214 +1,331 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Nav } from '../ui/Nav';
-import { Footer } from '../ui/landing/Closing';
-import { Arrow, CopyButton, Notice, Skeleton, Tag } from '../ui/bits';
+import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
+import { Brand } from '../ui/Brand';
+import { CopyButton, NetSwitch, Notice, Skeleton, Tag } from '../ui/bits';
 import { useNet } from '../ui/NetContext';
+import { ActionTheatre, Receipt } from '../ui/theatre/ActionTheatre';
+import { useStagedAction, type Stage } from '../ui/theatre/useStagedAction';
+import { ThievesRows } from '../ui/landing/Sections';
+import { WalletProvider, useWallet } from '../app/wallet';
+import { useTx } from '../app/useTx';
 import { useChainStatus, useDrillKey, useThieves } from '../chain/queries';
 import { NETWORKS, realmPath, txUrl } from '../chain/networks';
-import { RELAYER_URL, submitAttempt } from '../chain/relayer';
+import { RELAYER_URL, submitAttempt, type AttemptResponse } from '../chain/relayer';
 import * as calls from '../chain/calls';
-import { WalletProvider, useWallet } from '../app/wallet';
+import { TV1 } from '../lib/artefact';
 import { addressFromPub, freshAddress, pubFromPriv, randomNonce, signWithdraw, verifyWithdraw, type SignedWithdraw } from '../lib/signing';
 import { GNO_ADDR_RE, shorten } from '../lib/format';
-import { markVisitedTry } from '../app/Tabs';
+
+const CH = [
+  { id: 'key', name: 'The key' },
+  { id: 'account', name: 'Whose it is' },
+  { id: 'sign', name: 'Sign it' },
+  { id: 'check', name: 'It is genuine' },
+  { id: 'send', name: 'Send it' },
+  { id: 'verdict', name: 'The verdict' },
+  { id: 'hall', name: 'Hall of Thieves' },
+  { id: 'why', name: 'Why it holds' },
+] as const;
+type ChId = (typeof CH)[number]['id'];
+
+const RELAY: readonly Stage[] = [
+  { key: 'relay', label: 'Sent to the relayer' },
+  { key: 'chain', label: 'Included in a block' },
+  { key: 'read', label: 'Verdict read back' },
+];
 
 export default function Try() {
-  return <WalletProvider><TryPage /></WalletProvider>;
+  return <WalletProvider><Tour /></WalletProvider>;
 }
 
-function TryPage() {
+function Tour() {
   const { net, setNet } = useNet();
-  const w = useWallet();
+  const { hash } = useLocation();
+  const nav = useNavigate();
   const qc = useQueryClient();
+  const w = useWallet();
   const status = useChainStatus(net);
   const key = useDrillKey(net);
-  const thieves = useThieves(net, 'drillvault');
   const chainId = status.data?.chainId || NETWORKS[net].chainId;
+
+  const idx = Math.max(0, CH.findIndex((c) => c.id === hash.slice(1)));
+  const ch = CH[idx];
+  const [seen, setSeen] = useState<Set<number>>(() => new Set([0]));
+  useEffect(() => { setSeen((s) => new Set(s).add(idx)); document.title = `${ch.name} | Try to steal it | Coalmine`; }, [idx, ch.name]);
+  const go = useCallback((i: number) => { if (i >= 0 && i < CH.length) nav(`/try#${CH[i].id}`); }, [nav]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('input, textarea, select, [role="dialog"]') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'ArrowRight') go(idx + 1);
+      if (e.key === 'ArrowLeft') go(idx - 1);
+    };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [idx, go]);
+  useEffect(() => { window.scrollTo(0, 0); }, [idx]);
+
+  // The key: the drill account's published key when the realm answers; otherwise a clearly labelled practice key.
+  const livePriv = key.data?.state === 'ok' ? key.data.data?.published.privHex : undefined;
+  const published = key.data?.state === 'ok' ? key.data.data?.published : undefined;
+  const live = !!livePriv;
+  const priv = livePriv ?? TV1.masterPrivHex;
+  const derived = useMemo(() => { try { const pub = pubFromPriv(priv); return { pub, addr: addressFromPub(pub) }; } catch { return null; } }, [priv]);
+  const account = (live ? published?.address : undefined) ?? derived?.addr;
+  const mismatch = live && !!(derived && published?.address && published.address !== derived.addr);
 
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('1000000');
   const [nonce, setNonce] = useState('');
-  useEffect(() => { setTo(freshAddress()); setNonce(randomNonce()); markVisitedTry(); }, []);
-
-  const priv = key.data?.state === 'ok' ? key.data.data?.published.privHex : undefined;
-  const derived = useMemo(() => {
-    if (!priv) return null;
-    try { const pub = pubFromPriv(priv); return { pub, addr: addressFromPub(pub) }; } catch { return null; }
-  }, [priv]);
-  const published = key.data?.state === 'ok' ? key.data.data?.published : undefined;
-  const account = published?.address ?? derived?.addr;
-  const mismatch = !!(derived && published?.address && published.address !== derived.addr);
-
+  useEffect(() => { setTo(freshAddress()); setNonce(randomNonce()); }, []);
   const [signed, setSigned] = useState<SignedWithdraw | null>(null);
-  const [localOk, setLocalOk] = useState<boolean | null>(null);
+  const [ok, setOk] = useState<boolean | null>(null);
   const [signErr, setSignErr] = useState<string | null>(null);
-  useEffect(() => { setSigned(null); setLocalOk(null); }, [to, amount, nonce, priv, chainId]);
-
-  const toValid = GNO_ADDR_RE.test(to);
-  const amountValid = /^[1-9]\d{0,17}$/.test(amount);
-  const nonceValid = /^[1-9]\d{0,17}$/.test(nonce);
-
-  function sign() {
+  useEffect(() => { setSigned(null); setOk(null); }, [to, amount, nonce, priv, chainId]);
+  const valid = { to: GNO_ADDR_RE.test(to), amount: /^[1-9]\d{0,17}$/.test(amount), nonce: /^[1-9]\d{0,17}$/.test(nonce) };
+  const sign = () => {
     setSignErr(null);
-    if (!priv || !account || !derived) return;
-    try {
-      const s = signWithdraw(priv, { chainId, addr: account, to, amount, nonce });
-      setSigned(s);
-      setLocalOk(verifyWithdraw(derived.pub, s.hashHex, s.sigHex));
-    } catch (e) { setSignErr((e as Error).message); }
-  }
+    if (!account || !derived) return;
+    try { const s = signWithdraw(priv, { chainId, addr: account, to, amount, nonce }); setSigned(s); setOk(verifyWithdraw(derived.pub, s.hashHex, s.sigHex)); }
+    catch (e) { setSignErr((e as Error).message); }
+  };
 
-  const submit = useMutation({
-    // `thief` = the address derived in this tab (the payout address above). The relayer only echoes it
-    // and writes it into the tx memo: on chain, the caller of a relayed Attempt is the relayer.
-    mutationFn: () => submitAttempt({ addr: account!, to, amount, nonce, sig64: signed!.sigHex, thief: to }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['thieves', net, 'drillvault'] }); },
+  // Sending: through the relayer (no wallet) or from the visitor's own Adena wallet.
+  const st = useStagedAction(RELAY);
+  const [res, setRes] = useState<AttemptResponse | null>(null);
+  const send = () => st.run(async (advance) => {
+    setRes(null);
+    const r = await submitAttempt({ addr: account!, to, amount, nonce, sig64: signed!.sigHex, thief: to });
+    if (!r.ok) return { kind: 'bad', word: 'Not sent', reason: `The relayer answered: ${r.error ?? 'no reason given'}.`, next: { label: 'Try again', onClick: () => { st.reset(); } } };
+    setRes(r);
+    if (!r.txHash) return { kind: 'unknown', reason: 'The relayer answered without a transaction hash.', check: () => { qc.invalidateQueries({ queryKey: ['thieves', net, 'drillvault'] }); go(6); } };
+    await advance('chain');
+    await advance('read');
+    await qc.refetchQueries({ queryKey: ['thieves', net, 'drillvault'] }).catch(() => undefined);
+    return { kind: 'held', word: 'Refused', sub: r.outcome ?? 'Nothing moved' };
   });
-  const direct = useMutation({
-    mutationFn: () => w.send(calls.attempt('drillvault', { addr: account!, to, amount, nonce, sig64: signed!.sigHex })),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['thieves', net, 'drillvault'] }); },
-  });
+  const tx = useTx('Recorded');
+  const canSend = live && !!signed && ok === true && !mismatch;
 
-  const deployed = key.data?.state === 'ok';
-  const relayerReason = !RELAYER_URL ? 'Submit is disabled: no relayer is configured for this build (VITE_RELAYER_URL is empty). Signing and local verification above are real and work without it.' : null;
-  const result = submit.data;
-
-  return (
-    <>
-      <Nav />
-      <main className="cm-page cm-wrap" style={{ maxWidth: 980 }}>
-        <div className="cm-top" style={{ marginBottom: 12 }}>
-          <div>
-            <h1 className="cm-display cm-h2">Try to steal it.</h1>
-            <p className="cm-lead" style={{ marginTop: 12 }}>
-              No wallet. The drill account's private key is below, in full. Your browser signs a withdrawal with it, the vault checks the signature on chain and answers.
-            </p>
+  const body: Record<ChId, ReactNode> = {
+    key: (
+      <>
+        <Head kick="Chapter 1" title="Here is the private key." lead={live ? "This is the full secp256k1 private key of a funded vault account. It is printed by the realm itself, for anyone to read and use." : "On chain, the drill vault prints the full private key of a funded account for anyone to read. Until it is deployed here, you practise on a public test key."} />
+        {key.isLoading ? <Skeleton h={120} /> : (
+          <div className="cm-card cm-card__pad" style={{ display: 'grid', gap: 14 }}>
+            <div className="cm-row" style={{ justifyContent: 'space-between' }}>
+              {live ? <Tag kind="LIVE">Live, from {realmPath('drillvault').split('/').slice(-1)[0]}</Tag> : <Tag kind="ILLUSTRATION">Practice key</Tag>}
+              {live && <CopyButton text={priv} label="Copy the key" />}
+            </div>
+            {!live && (
+              <Notice>
+                {key.data?.state === 'not-deployed'
+                  ? <>The drill vault is not on {NETWORKS[net].label} yet, so this walk uses BIP-32 test vector 1, a public practice key. Signing works the same way; sending waits for the realm.</>
+                  : key.isError
+                    ? <>The node did not answer, so this walk uses BIP-32 test vector 1, a public practice key, until it does.</>
+                    : <>The drill vault answers but shows no key yet, so this walk uses BIP-32 test vector 1, a public practice key.</>}
+                {' '}<span style={{ display: 'inline-block', marginTop: 8 }}><NetSwitch net={net} setNet={setNet} /></span>
+              </Notice>
+            )}
+            <div className={`cm-keybytes ${live ? '' : 'cm-keybytes--practice'}`} aria-label={`Private key ${priv}`}>
+              {priv.match(/../g)!.map((b, i) => <span key={i} aria-hidden>{b}</span>)}
+            </div>
           </div>
-          <div className="cm-seg" role="group" aria-label="Network">
-            <button aria-pressed={net === 'testnet'} onClick={() => setNet('testnet')}>Testnet</button>
-            <button aria-pressed={net === 'mainnet'} onClick={() => setNet('mainnet')}>Mainnet</button>
+        )}
+      </>
+    ),
+    account: (
+      <>
+        <Head kick="Chapter 2" title="It really opens that account." lead="Your browser turns the key into its public key and address. If the address matches the account the realm names, the key is the real one." />
+        <div className="cm-card cm-card__pad">
+          {derived ? (
+            <dl className="cm-kv">
+              <dt>Public key</dt><dd className="cm-mono cm-break">{derived.pub}</dd>
+              <dt>Address</dt><dd className="cm-mono cm-break">{derived.addr}</dd>
+              <dt>The realm names</dt><dd className="cm-mono cm-break">{live ? (published?.address ?? 'No address in the render') : 'Practice key: no realm account'}</dd>
+              <dt>Match</dt>
+              <dd>{mismatch
+                ? <span className="cm-verdict cm-verdict--thief">Different addresses</span>
+                : live ? <span className="cm-verdict cm-verdict--held">Same address</span> : <span className="cm-verdict cm-verdict--wait">Checked once the realm is live</span>}</dd>
+            </dl>
+          ) : <Notice tone="err">This key could not be read as a secp256k1 key.</Notice>}
+          {mismatch && <div style={{ marginTop: 14 }}><Notice tone="err">The key does not derive to the address the realm names. Open the realm directly instead of trusting this page.</Notice></div>}
+        </div>
+      </>
+    ),
+    sign: (
+      <>
+        <Head kick="Chapter 3" title="Sign a withdrawal with it." lead="Pick where the coins should go. Your browser signs the exact message the vault checks, with the published key." />
+        <div className="cm-card cm-card__pad" style={{ display: 'grid', gap: 16 }}>
+          <div className="cm-field">
+            <label className="cm-label" htmlFor="t-to">Send the coins to</label>
+            <div className="cm-row">
+              <input id="t-to" className="cm-input" value={to} spellCheck={false} onChange={(e) => setTo(e.target.value.trim())} aria-invalid={!valid.to} aria-describedby="t-to-h" />
+              <button type="button" className="cm-btn cm-btn--sm" onClick={() => setTo(freshAddress())}><RefreshCw size={16} aria-hidden />New address</button>
+            </div>
+            <p id="t-to-h" className={`cm-hint ${valid.to ? '' : 'cm-hint--bad'}`}>{valid.to ? 'A fresh address made in this tab. Its key is thrown away.' : 'A Gno address starts with g1 and has 40 characters.'}</p>
+          </div>
+          <div className="cm-grid cm-grid--2" style={{ gap: 16 }}>
+            <div className="cm-field" style={{ marginTop: 0 }}>
+              <label className="cm-label" htmlFor="t-amt">Amount in ugnot</label>
+              <input id="t-amt" className="cm-input" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.trim())} aria-invalid={!valid.amount} />
+            </div>
+            <div className="cm-field" style={{ marginTop: 0 }}>
+              <label className="cm-label" htmlFor="t-n">Nonce</label>
+              <input id="t-n" className="cm-input" inputMode="numeric" value={nonce} onChange={(e) => setNonce(e.target.value.trim())} aria-invalid={!valid.nonce} />
+            </div>
+          </div>
+          <div className="cm-row">
+            <button type="button" className="cm-btn cm-btn--primary" disabled={!derived || !valid.to || !valid.amount || !valid.nonce} onClick={() => { sign(); }}>{signed ? 'Sign again' : 'Sign with the published key'}</button>
+            {signed && ok && <button type="button" className="cm-btn" onClick={() => go(3)}>See the check<ArrowRight size={18} aria-hidden className="cm-go" /></button>}
+          </div>
+          {signErr && <Notice tone="err">{signErr}</Notice>}
+          {signed && (
+            <div className="cm-sigflow">
+              <div><b>Message</b><code>{signed.message}</code></div>
+              <div><b>sha256</b><code>{signed.hashHex}</code></div>
+              <div><b>Signature</b><code>{signed.sigHex}</code></div>
+            </div>
+          )}
+        </div>
+      </>
+    ),
+    check: (
+      <>
+        <Head kick="Chapter 4" title="The signature is genuine." lead="Your browser verifies the signature against the public key, the same check the realm runs. A normal wallet would accept it and pay." />
+        <div className="cm-card cm-card__pad cm-bigverdict">
+          {!signed ? <><span className="cm-stamp cm-stamp--wait"><span>Not signed yet</span></span><div><p>Sign a withdrawal first.</p><button type="button" className="cm-btn cm-btn--sm" onClick={() => go(2)}>Go to Sign it</button></div></>
+            : ok ? <><span className="cm-stamp cm-stamp--held cm-stamp--in"><span>Valid</span></span><div><p style={{ margin: 0 }}>The signature verifies against <span className="cm-mono">{shorten(derived?.pub ?? '', 8, 6)}</span>. Anyone holding this key could make it.</p></div></>
+              : <><span className="cm-stamp cm-stamp--thief cm-stamp--in"><span>Did not verify</span></span><div><p style={{ margin: 0 }}>This should not happen. Sign again.</p></div></>}
+          {signed && <details className="cm-raw" style={{ gridColumn: '1 / -1' }}><summary>The signature in full</summary><pre className="cm-code">{signed.sigHex}<CopyButton text={signed.sigHex} /></pre></details>}
+        </div>
+      </>
+    ),
+    send: (
+      <>
+        <Head kick="Chapter 5" title="Send it to the vault." lead="The vault runs the same check on chain. Send it through the relayer, which pays the gas, or from your own Adena wallet so the attempt carries your address." />
+        <div className="cm-card cm-card__pad" style={{ display: 'grid', gap: 16 }}>
+          {!live && <Notice>Sending needs the drill vault on {NETWORKS[net].label}. Everything up to here used the practice key, and sending waits for the realm. <span style={{ display: 'inline-block', marginTop: 8 }}><NetSwitch net={net} setNet={setNet} /></span></Notice>}
+          {live && !signed && <Notice>Sign a withdrawal first. <button type="button" className="cm-btn cm-btn--quiet cm-btn--sm" onClick={() => go(2)}>Go to Sign it</button></Notice>}
+          <div className="cm-row">
+            <button type="button" className="cm-btn cm-btn--primary" disabled={!canSend || !RELAYER_URL || st.busy} onClick={send}>Send through the relayer<ArrowRight size={18} aria-hidden className="cm-go" /></button>
+            {w.session
+              ? <button type="button" className="cm-btn" disabled={!canSend || tx.busy} onClick={() => tx.review(calls.attempt('drillvault', { addr: account!, to, amount, nonce, sig64: signed!.sigHex }))}>Send from {shorten(w.session.address, 6, 4)}</button>
+              : w.installed && <button type="button" className="cm-btn" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena to send as yourself'}</button>}
+          </div>
+          <p className="cm-hint" style={{ fontSize: 15 }}>
+            {RELAYER_URL
+              ? 'The relayer records the attempt under its own address and writes your payout address in the memo. The first send after a quiet spell wakes the relayer, which takes about 30 seconds.'
+              : 'This build has no relayer address, so sending goes through your Adena wallet.'}
+          </p>
+          <ActionTheatre
+            title="Your theft attempt" from="Your browser" to="r/drillvault" stages={RELAY} idx={st.idx} outcome={st.outcome} startedAt={st.startedAt}
+            onClose={() => st.reset()}
+            receipt={res?.txHash ? (
+              <Receipt heading="Attempt recorded" lines={[
+                { k: 'Verdict', v: res.outcome ?? 'Refused' },
+                { k: 'Recorded under', v: <span className="cm-mono">{res.relayer ? shorten(res.relayer, 8, 6) : 'The relayer'}</span> },
+                ...(res.thief ? [{ k: 'Your address, in the memo', v: <span className="cm-mono">{shorten(res.thief, 8, 6)}</span> }] : []),
+                { k: 'Block', v: res.height !== undefined ? res.height.toLocaleString('en-US') : 'Not returned' },
+                { k: 'Transaction', v: <a className="cm-mono" href={txUrl(net, res.txHash)} target="_blank" rel="noreferrer noopener">{shorten(res.txHash, 10, 8)}</a> },
+              ]} action={<button type="button" className="cm-btn cm-btn--sm" onClick={() => go(5)}>Read the verdict</button>} />
+            ) : undefined}
+          />
+          {tx.node}
+        </div>
+      </>
+    ),
+    verdict: (
+      <>
+        <Head kick="Chapter 6" title="Valid key. Refused." lead="The vault agreed the signature was made with the real key, and still moved nothing. A published key is treated as a burned key." />
+        <div className="cm-card cm-card__pad cm-bigverdict">
+          <span className={`cm-stamp cm-stamp--held ${res ? 'cm-stamp--in' : ''}`}><span>Refused</span><small>{res ? 'Your attempt' : 'Every attempt'}</small></span>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <p style={{ margin: 0 }}>{res?.outcome ? <>The realm answered: <b>{res.outcome}</b>.</> : 'Signing with a key the realm has published can never move coins. The realm records who tried, and the owner still has a way back in that the key cannot open.'}</p>
+            {res?.note && <p className="cm-muted" style={{ margin: 0 }}>{res.note}</p>}
           </div>
         </div>
+      </>
+    ),
+    hall: (
+      <>
+        <Head kick="Chapter 7" title="Every attempt is on the wall." lead="The Hall of Thieves is the realm's own record of refused attempts, read live from the chain." />
+        <Hall />
+      </>
+    ),
+    why: (
+      <>
+        <Head kick="Chapter 8" title="Why it holds." lead="Three rules turn a leaked key into a loud, harmless event." />
+        <div className="cm-grid cm-grid--2">
+          {[
+            ['Withdrawals wait', 'Every withdrawal waits out a settle delay. Anything that trips the vault in that window voids it.'],
+            ['A published key is burned', 'Once a key is public, signatures made with it are recorded and refused, even when they are valid.'],
+            ['The owner has a second key', 'A rescue binds the account to a Lamport root from the same mnemonic. Only a one-time Lamport signature moves the coins after that.'],
+          ].map(([t, d]) => <div key={t} className="cm-card cm-card__pad"><h3 className="cm-display cm-h3" style={{ marginBottom: 8 }}>{t}</h3><p style={{ margin: 0 }} className="cm-muted">{d}</p></div>)}
+        </div>
+        <div className="cm-row">
+          <Link className="cm-btn cm-btn--primary" to="/app">Open the app<ArrowRight size={18} aria-hidden className="cm-go" /></Link>
+          <Link className="cm-btn" to="/judges">See the evidence</Link>
+        </div>
+      </>
+    ),
+  };
 
-        {key.isLoading && <div className="cm-panel cm-panel__b"><Skeleton h={22} /><div style={{ height: 10 }} /><Skeleton h={22} w="70%" /></div>}
-        {key.isError && <Notice tone="err">Could not read the drill vault from {NETWORKS[net].rpc}. Check your connection; this page retries every minute.</Notice>}
-        {key.data?.state === 'not-deployed' && (
-          <Notice>
-            The drill vault is not deployed on {NETWORKS[net].label} yet ({realmPath('drillvault')}). There is no published key to show, so every step below stays disabled. Nothing here is simulated.
-          </Notice>
-        )}
-        {deployed && !priv && <Notice>The drill vault is deployed, but its render does not show a private key yet. Steps stay disabled until it does.</Notice>}
-
-        <ol style={{ listStyle: 'none', padding: 0, margin: '24px 0 0', display: 'grid', gap: 16 }}>
-          <Step n={1} title="The published key" done={!!priv} tag={priv ? <Tag kind="LIVE" /> : undefined}>
-            {priv && derived ? (
-              <dl className="cm-kv">
-                <dt>Private key</dt><dd className="cm-mono cm-break">{priv}</dd>
-                <dt>Public key</dt><dd className="cm-mono cm-break">{derived.pub}</dd>
-                <dt>Account</dt><dd className="cm-mono cm-break">{account}</dd>
-                <dt>Check</dt>
-                <dd>{mismatch ? <span style={{ color: 'var(--cm-rust)' }}>The address derived from this key differs from the one the realm names. Do not trust this page; open the realm directly.</span> : 'The address derived in your browser from this key matches the account the realm names.'}</dd>
-              </dl>
-            ) : <p className="cm-muted" style={{ margin: 0 }}>Waiting for the drill vault to publish a key.</p>}
-          </Step>
-
-          <Step n={2} title="Sign a withdrawal with it" done={!!signed && localOk === true}>
-            <div className="cm-field"><label htmlFor="to">Send the coins to</label>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <input id="to" className="cm-input" style={{ flex: '1 1 20rem' }} value={to} onChange={(e) => setTo(e.target.value.trim())} spellCheck={false} aria-invalid={!toValid} disabled={!priv} />
-                <button type="button" className="cm-btn cm-btn--sm" onClick={() => setTo(freshAddress())} disabled={!priv}>New address</button>
-              </div>
-              <span className="cm-muted" style={{ fontSize: 13 }}>{toValid ? 'A fresh address generated in this tab. Its key is discarded; nothing moves anyway.' : 'Enter a valid g1... address.'}</span>
-            </div>
-            <div className="cm-field"><label htmlFor="amt">Amount in ugnot</label>
-              <input id="amt" className="cm-input" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.trim())} aria-invalid={!amountValid} disabled={!priv} />
-            </div>
-            <div className="cm-field"><label htmlFor="nonce">Nonce (integer)</label>
-              <input id="nonce" className="cm-input" value={nonce} inputMode="numeric" aria-invalid={!nonceValid} onChange={(e) => setNonce(e.target.value.trim())} disabled={!priv} />
-            </div>
-            <button type="button" className="cm-btn cm-btn--primary" onClick={sign} disabled={!priv || !toValid || !amountValid || !nonceValid}><span>Sign with the published key</span><Arrow /></button>
-            {signErr && <div style={{ marginTop: 12 }}><Notice tone="err">{signErr}</Notice></div>}
-            {signed && (
-              <dl className="cm-kv" style={{ marginTop: 18 }}>
-                <dt>Message</dt><dd className="cm-mono cm-break">{signed.message}</dd>
-                <dt>sha256</dt><dd className="cm-mono cm-break">{signed.hashHex}</dd>
-                <dt>Signature</dt><dd className="cm-mono cm-break">{signed.sigHex} <CopyButton text={signed.sigHex} /></dd>
-                <dt>Local check</dt>
-                <dd>{localOk ? <span style={{ color: 'var(--cm-green)' }}>Valid. This signature verifies against the published public key, in your browser.</span> : <span style={{ color: 'var(--cm-rust)' }}>Did not verify.</span>}</dd>
-              </dl>
-            )}
-          </Step>
-
-          <Step n={3} title="Submit it to the vault" done={!!result?.ok}>
-            <p className="cm-muted" style={{ marginTop: 0 }}>
-              A relayer sends your signature to <span className="cm-mono">drillvault.Attempt</span> and pays the gas. Expected answer: the key is valid, the vault refuses, and the attempt appears in the Hall of Thieves.
-            </p>
-            <Notice>
-              Relayed attempts are recorded on chain under the <strong>relayer's address</strong>, the same for everyone, because the realm records the caller. Your thief address (the payout address above, made in this tab) is only written in the transaction memo. To appear under your own address, submit from your own Adena wallet below.
-            </Notice>
-            <div style={{ height: 12 }} />
-            <button type="button" className="cm-btn cm-btn--amber" disabled={!signed || !localOk || !!relayerReason || submit.isPending} onClick={() => submit.mutate()}>
-              <span>{submit.isPending ? 'Submitting...' : 'Submit the attempt'}</span><Arrow />
-            </button>
-            {' '}
-            {!w.session && w.installed && <button type="button" className="cm-btn" disabled={!signed || !localOk || !deployed} onClick={w.connect}><span>Connect Adena to submit as yourself</span></button>}
-            {w.session && <button type="button" className="cm-btn" disabled={!signed || !localOk || !deployed || direct.isPending} onClick={() => direct.mutate()}><span>{direct.isPending ? 'Waiting for Adena...' : `Submit from my wallet (${shorten(w.session.address, 8, 6)})`}</span></button>}
-            {!w.installed && <p className="cm-muted" style={{ fontSize: 14 }}>No Adena wallet detected in this browser; the relayer is the only submit path here.</p>}
-            {direct.isError && <div style={{ marginTop: 12 }}><Notice tone="err">{(direct.error as Error).message}</Notice></div>}
-            {direct.data && <div style={{ marginTop: 12 }}><Notice tone="ok">Adena sent the call from your own address.{direct.data.hash ? <> Transaction <a className="cm-link cm-mono cm-break" href={txUrl(net, direct.data.hash)} target="_blank" rel="noreferrer noopener">{direct.data.hash}</a>.</> : null}</Notice></div>}
-            {relayerReason && <div style={{ marginTop: 12 }}><Notice>{relayerReason}</Notice></div>}
-            {!relayerReason && !signed && <p className="cm-muted" style={{ fontSize: 14 }}>Sign first (step 2).</p>}
-            {submit.isError && <div style={{ marginTop: 12 }}><Notice tone="err">{(submit.error as Error).message}</Notice></div>}
-            {result && !result.ok && <div style={{ marginTop: 12 }}><Notice tone="err">The relayer reported an error: {result.error ?? 'unknown'}.</Notice></div>}
-            {result?.ok && (
-              <dl className="cm-kv" style={{ marginTop: 18 }}>
-                <dt>Outcome</dt><dd>{result.outcome ?? 'recorded (the relayer did not return the verdict; read it in the Hall of Thieves)'}</dd>
-                <dt>Recorded as</dt><dd className="cm-mono cm-break">{result.relayer ?? 'the relayer address'} (shared by every relayed attempt)</dd>
-                {result.thief && <><dt>Your thief address</dt><dd className="cm-mono cm-break">{result.thief} (in the tx memo only)</dd></>}
-                <dt>Transaction</dt>
-                <dd className="cm-mono cm-break">{result.txHash ? <a className="cm-link" href={txUrl(net, result.txHash)} target="_blank" rel="noreferrer noopener">{result.txHash}</a> : 'not returned'}</dd>
-                {result.height !== undefined && <><dt>Block</dt><dd className="cm-mono">{result.height}</dd></>}
-                <dt>Next</dt><dd><Link className="cm-link" to="/app?tab=thieves">Find your entry in the Hall of Thieves</Link></dd>
-              </dl>
-            )}
-          </Step>
+  return (
+    <div className="cm-tour">
+      <header className="cm-tour__top" data-dark>
+        <Link to="/" aria-label="Coalmine home"><Brand dark /></Link>
+        <Link to="/" className="cm-tour__exit"><ArrowLeft size={18} aria-hidden /><span>Back to site</span></Link>
+        <p className="cm-tour__prog" aria-live="polite"><span>{idx + 1}/{CH.length}</span> · {ch.name}</p>
+        <Link to="/app" className="cm-btn cm-btn--primary cm-btn--sm cm-tour__door">Open the app</Link>
+      </header>
+      <nav className="cm-tour__bar" style={{ '--n': CH.length } as React.CSSProperties} aria-label="Chapters">
+        {CH.map((c, i) => <a key={c.id} href={`#${c.id}`} onClick={(e) => { e.preventDefault(); go(i); }} className={i === idx ? 'is-now' : seen.has(i) ? 'is-seen' : ''} aria-label={`${i + 1}. ${c.name}`} aria-current={i === idx ? 'step' : undefined} />)}
+      </nav>
+      <div className="cm-tour__body">
+        <ol className="cm-rail" aria-label="Chapters">
+          {CH.map((c, i) => (
+            <li key={c.id}><a href={`#${c.id}`} onClick={(e) => { e.preventDefault(); go(i); }} className={seen.has(i) && i !== idx ? 'is-seen' : ''} aria-current={i === idx ? 'step' : undefined}><i>{i + 1}</i>{c.name}</a></li>
+          ))}
         </ol>
-
-        <section style={{ marginTop: 40 }} aria-labelledby="hall-h">
-          <h2 id="hall-h" className="cm-display cm-h3" style={{ marginBottom: 12 }}>Hall of Thieves, latest first</h2>
-          <div className="cm-panel cm-scroll-x">
-            {thieves.data?.state === 'ok' && thieves.data.data.length > 0 ? (
-              <table className="cm-table">
-                <thead><tr><th>Block</th><th>Caller</th><th>Reason</th></tr></thead>
-                <tbody>
-                  {[...thieves.data.data].reverse().slice(0, 12).map((t, i) => (
-                    <tr key={i}><td>{t.height ?? '--'}</td><td>{shorten(t.caller, 12, 8)}</td><td>{t.reason}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : <div className="cm-panel__b cm-muted">{thieves.data?.state === 'not-deployed' ? 'Not deployed yet.' : thieves.isLoading ? 'Reading the chain...' : 'No attempts yet.'}</div>}
-          </div>
-          <p className="cm-note"><Tag kind="LIVE" /> Read from the realm on {NETWORKS[net].label} every 15 seconds.</p>
-        </section>
-      </main>
-      <Footer />
-    </>
+        <main className="cm-ch" id="main" key={ch.id}>{body[ch.id]}</main>
+      </div>
+      <nav className="cm-tour__nav" aria-label="Chapter controls">
+        <button type="button" className="cm-btn cm-btn--sm" onClick={() => go(idx - 1)} disabled={idx === 0}><ArrowLeft size={18} aria-hidden />Back</button>
+        <span className="cm-tour__keys">Arrow keys move between chapters</span>
+        {idx < CH.length - 1
+          ? <button type="button" className="cm-btn cm-btn--primary cm-btn--sm cm-tour__next" onClick={() => go(idx + 1)}>Next: {CH[idx + 1].name}<ArrowRight size={18} aria-hidden className="cm-go" /></button>
+          : <Link className="cm-btn cm-btn--primary cm-btn--sm cm-tour__next" to="/app">Open the app<ArrowRight size={18} aria-hidden className="cm-go" /></Link>}
+      </nav>
+    </div>
   );
 }
 
-function Step({ n, title, done, tag, children }: { n: number; title: string; done: boolean; tag?: React.ReactNode; children: React.ReactNode }) {
+function Head({ kick, title, lead }: { kick: string; title: string; lead: string }) {
   return (
-    <li className="cm-panel">
-      <div className="cm-panel__h">
-        <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span className={`cm-start__n ${done ? '' : ''}`} style={done ? { background: 'var(--cm-ink)', color: 'var(--cm-ground)' } : undefined} aria-hidden>{n}</span>
-          <span>{title}</span>
-        </span>
-        {tag}
-      </div>
-      <div className="cm-panel__b">{children}</div>
-    </li>
+    <header style={{ display: 'grid', gap: 12 }}>
+      <p className="cm-ch__kick">{kick}</p>
+      <h1 className="cm-display">{title}</h1>
+      <p className="cm-ch__lead">{lead}</p>
+    </header>
+  );
+}
+
+function Hall() {
+  const { net } = useNet();
+  const q = useThieves(net, 'drillvault');
+  if (q.isLoading) return <Skeleton h={160} />;
+  if (q.isError && !q.data) return <Notice tone="err">The node did not answer. The page asks again every 15 seconds.</Notice>;
+  if (q.data?.state === 'not-deployed') return <Notice>The Hall of Thieves fills in once the drill vault is on {NETWORKS[net].label}.</Notice>;
+  const rows = q.data?.state === 'ok' ? [...q.data.data].reverse().slice(0, 10) : [];
+  if (!rows.length) return <div className="cm-card cm-empty"><h3 className="cm-display cm-h3">No one has tried yet.</h3><p>Your attempt would be the first entry.</p></div>;
+  return (
+    <section className="cm-card">
+      <div className="cm-card__h"><h2>Latest attempts</h2><Tag kind="LIVE" /></div>
+      <ThievesRows rows={rows} />
+      <div className="cm-card__foot"><Link className="cm-btn cm-btn--sm" to="/app/activity/thieves?vault=drill">See every attempt</Link></div>
+    </section>
   );
 }

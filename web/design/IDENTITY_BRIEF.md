@@ -1,56 +1,41 @@
-# Coalmine: Identity Brief
+# Coalmine identity brief (redesign v2)
 
-Written before any UI. Sources read: `SPEC.md`, `DESIGN_COALMINE_V7.md` (incl. V7.1), the design skill (`SKILL.md`, `patterns.md`, `design-rules`), and the five inspiration frames (cream ground, characters as illustration, hairline frames, serif display + mono).
+## The one idea
+"My key is public. My coins are not." Everything on the site shows a published key being used by a thief, the realm refusing, and the owner rescuing the coins. The visual metaphor is a coal mine: a dark coal face where the dangerous thing (the key) is out in the open, a pale limestone ground where work happens, and the canary that sings while the mine is safe.
 
-- **Core mechanism (verb + noun):** Publish the key. Keep the coins.
-  (A vault account's private key is printed on the page. It cannot move the coins. The seed behind the key can.)
+## Surfaces
+| Role | Token | Value |
+|---|---|---|
+| Coal face (hero, dark bands, sidebar, receipts) | `--cm-coal` | #101214 |
+| Raised coal | `--cm-coal-2` | #1a1d21 |
+| Ground (page) | `--cm-ground` | #e4e8e0 with a 48 px grid (`--cm-ground-grid`) |
+| Cards | `--cm-surface` | #ffffff |
+| Ink | `--cm-ink` | #111315 |
+| Muted ink | `--cm-mute` | #474d46 (7.9:1 on white) |
+| Canary fill (ink text only) | `--cm-canary` | #ffcf33 |
+| Held / refused theft | `--cm-held` on `--cm-held-bg` | #1d7349 on #e1f2e8 |
+| Thief | `--cm-thief` on `--cm-thief-bg` | #b0271e on #fbe5e2 |
+| Waiting | `--cm-wait` on `--cm-wait-bg` | #855600 on #fff0cf |
 
-- **One true object: the bytes of a key.**
-  1. The drill account's published **32-byte private key** (64 hex characters, read from the drillvault realm).
-  2. The **69-byte xpub reveal** the owner submits to rescue (`pub33 || chain32 || index4`).
-  Every picture on the site is made of those real bytes. Before the drill realm is deployed, the artefact uses the public BIP-32 test vector 1 bytes and says so in a `RECORDED` tag. Once the realm answers, the page swaps to the live key in place and the tag turns `LIVE`.
+Every solid colour is a token in `src/styles/base.css`. A few rules use translucent overlays of coal, white or canary (scrims, glows, hover tints); the favicon SVG and the `theme-color` meta carry their own hex values.
 
-- **Signature visual: the shaft.**
-  A mine cross-section drawn in hex characters: rock strata, a diagonal coal seam, a vertical shaft, drifts. The key's 64 characters sit in the head-frame at the top of the shaft; the 138 characters of the xpub reveal sit in the vault chamber at the bottom. Scroll shatters the key block outward. The vault chamber does not move. Hover reads the exact byte under the pointer (`byte 17 of 32 · 0xA3`).
+## Type
+- Display: Archivo Variable, width 112, weight 720. Page titles, hero, big numbers.
+- Body: IBM Plex Sans Variable, 16 px minimum, 1.55 line height.
+- Bytes, addresses, commands: IBM Plex Mono.
+- No tracked capitals, no eyebrows, no middle dots in copy (the tour progress "3/8 · Sign it" is the one specified exception).
 
-- **Audiences and jobs**
-  1. *First-time visitor:* understand in 5 s that a public key does not mean lost coins; press "Try to steal it" with no wallet.
-  2. *Judge / evaluator:* verify each claim: run a test command, open the realm source on gnoweb, open a tx hash, see the live receipt on `/judges`.
-  3. *Returning user:* go straight to `/app`: vault overview, account lookup, Adena actions.
+## Truth tags
+Every number or picture carries one of four tags: Live (read from the chain just now), Recorded (from a past transaction, with its hash), Illustration (a drawing or practice key), Waiting (the realm is not deployed on this network yet). Waiting is never counted as a pass.
 
-- **Brand lock (decided here; the repo has no earlier brand to extract, so no colour is inherited)**
-  | Role | Value | Reason |
-  |---|---|---|
-  | Ground | `#F3EFE5` paper | Editorial calm, from the inspiration frames |
-  | Surface | `#FBF9F3` | Hairline-framed panels |
-  | Ink | `#14130F` | Text, hairlines |
-  | Dark stage | `#0D0C0A` coal | One full-bleed band, "try to steal it" |
-  | Accent (under 8% of any viewport) | `#D98A1F` lamp amber (text on paper: `#8A5208`) | The miner's lamp: where the vault is |
-  | State: key broken | `#B23A22` rust | Only on shattered or drained things |
-  | State: vault holds | `#2F6B52` verdigris | Only on held or refused things |
-  Fonts (self-hosted via fontsource): **Instrument Serif** display, **IBM Plex Sans** body, **IBM Plex Mono** for hashes, addresses, commands, tags. Two display/body weights maximum. `tabular-nums` on every counter.
+## Motion
+- Easing `--cm-ease` (cubic-bezier(0.16, 1, 0.3, 1)); never `transition: all`.
+- Action theatre for every on-chain call and relayer call: named stages driven by real events only, minimum 420 ms per stage, elapsed seconds, a stamp and a receipt, a failure with a next step, and an unknown outcome that offers a check, never a resubmit.
+- Reduced motion: transforms collapse to fades; the mechanism line draws instantly.
+- Boot shell in `index.html` is removed after two animation frames once React has painted.
 
-- **One signature interaction:** scroll past the "plain wallet vs vault" band and the 32 key bytes shatter and drift away while the vault's 64 Lamport leaves stay still. Hover any byte anywhere on the hero to read it.
-
-- **Competitor swap test:** swap "Coalmine" for any other vault or wallet. The hero (a shaft built from a real private key), the "key already published" story, the Hall of Thieves and the drill-key signing page do not survive the swap. Pass.
-
-## Honesty rules in the UI
-- Every number carries `LIVE` (fetched this visit), `RECORDED` (from a committed file or a document, with its source and date) or `ILLUSTRATION`.
-- `snapshot.json` is a real RPC capture (see `scripts/capture-snapshot.mjs`). It paints first, labelled "Recorded snapshot" with the capture time, then upgrades to `LIVE`.
-- A realm that is not deployed shows "not deployed yet". No zero, no spinner pretending.
-- The try-to-steal submit stays disabled, with a plain reason, until a relayer URL is configured. Local signing and local signature verification are real and work without it.
-- Testnet and mainnet are never blended: the network switch changes every read, and the page header always names the network.
-
-## Hard bans carried over
-No purple/blue gradients, glow orbs, three-card glass grids, tracked-caps eyebrows on every heading, one accent word per headline, emoji, hype words, fake logo tickers, tilted cards, scroll-jacked prose.
-
-## Section plan (landing, nine bands, no composition repeated twice in a row)
-1. Artefact hero: shaft canvas, 5-word H1, two CTAs, one live status line.
-2. Live strip: hairline row of counters (block height, thieves refused, settle delay, vault status).
-3. Pinned story: steal, refuse, rescue (sticky call panel + step list).
-4. Threat shatter: plain wallet key scatters, vault leaves hold.
-5. Dark stage: "Try to steal it", live Hall of Thieves log.
-6. Proof wall: real tx hashes (live Hall of Thieves + committed `proofs.json`), honest empty state until they exist.
-7. Judge checklist + receipt: four checks run live in the browser, commands to reproduce.
-8. FAQ: six sceptic questions.
-9. Expanding CTA + footer with scope disclaimer.
+## Layout
+- Landing: hero (H1 on two lines, one sub, exactly two doors: Try to steal it, Open the app), figures, mechanism, two outcomes, Hall of Thieves, canary, proof, FAQ, footer.
+- App: coal sidebar with five sections (Overview, Vault, Rescue, Activity, Canary) and sub-tabs in the URL; tablet rail; phone top bar, drawer and bottom nav; Back to site always present.
+- Try: eight chapters with progress, segmented bar, rail, Back and Next, arrow keys, chapter in the URL hash, Open the app door always visible.
+- Judges: summary first (live receipt of checks run in the browser), three stops, then commands, realms, transactions and measured bounds as tabs in the URL hash.

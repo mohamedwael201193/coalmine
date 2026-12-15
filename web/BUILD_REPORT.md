@@ -6,7 +6,7 @@ Stack: React 18, Vite, TypeScript, Tailwind v4, framer-motion, Lenis, react-quer
 ## Run
 `npm run dev` (port 5180). `npm run snapshot` re-captures `src/data/snapshot.json` from both RPCs. Env in `.env.example`: `VITE_RELAYER_URL`, `VITE_RPC_TESTNET`, `VITE_RPC_MAINNET`, `VITE_NAMESPACE`.
 
-## Routes
+## Routes (before the v2 redesign; see design/FEATURE_LEDGER.md for the current map)
 - `/` landing, 9 bands: shaft hero built from real key bytes, live strip, pinned steal/refuse/rescue story, shatter (plain wallet vs vault), dark stage with live Hall of Thieves, proof wall, judge checklist with live receipt, FAQ, expanding CTA + footer.
 - `/try` no-wallet trial. Reads the published key from drillvault, derives and checks the address, signs `sha256("coalmine:withdraw:"+chainid+":"+addr+":"+to+":"+amount+":"+nonce)` with noble secp256k1, verifies locally, then submits to the relayer. Submit is disabled with a plain reason while `VITE_RELAYER_URL` is empty.
 - `/app` dashboard (`?tab=overview|account|thieves|rescues|canary`), testnet/mainnet switch, Vault/Drill switch, Adena connect, review-before-sign sheet for Deposit / Request / Settle / Commit / Claim. Unavailable realms show "not deployed yet".
@@ -31,4 +31,4 @@ Stack: React 18, Vite, TypeScript, Tailwind v4, framer-motion, Lenis, react-quer
 Real Chrome at 1440x900: landing, /try (shows "not deployed" notice), /app, /judges render with no console errors. Not done: Playwright reduced-motion and 4x CPU throttle passes, 390px mobile screenshots, Lighthouse, wallet flow. The stacked (under 1000px) hero layout and mobile app bottom bar are implemented but not visually reviewed. Hero rock texture is sparser than the inspiration frames; tune density in `src/ui/ByteField.tsx`.
 
 ## Design files
-`design/IDENTITY_BRIEF.md`, `design/IMAGE_PROMPTS.md` (3 text-free prompts; no image is referenced, CSS vars `--cm-img-stage` and `--cm-img-cta` are empty by default). Reference repo cloned to `tmp/refs/payonce` (gitignored).
+`design/IDENTITY_BRIEF.md` and `design/FEATURE_LEDGER.md` (v2 redesign: identity, tokens, and where every feature now lives). Reference repo cloned to `tmp/refs/payonce` (gitignored).

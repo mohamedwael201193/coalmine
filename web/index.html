@@ -2,16 +2,36 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f3efe5" />
-    <meta name="description" content="Coalmine: a Gno.land vault whose account key is published on the page. The key cannot move the coins; the seed behind it can." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#101214" />
+    <meta name="description" content="Coalmine is a Gno.land vault whose account key is published on the page. Signing with it moves nothing; the seed behind it still can." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Coalmine. My key is public. My coins are not.</title>
-    <meta property="og:title" content="Coalmine. My key is public. My coins are not." />
+    <title>Coalmine: my key is public, my coins are not</title>
+    <meta property="og:title" content="Coalmine: my key is public, my coins are not" />
+    <meta property="og:description" content="A Gno.land vault where the private key is published, and signing with it still moves nothing." />
     <meta property="og:image" content="/og.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      html, body { margin: 0; background: #e4e8e0; }
+      #boot { position: fixed; inset: 0; z-index: 100; background: #101214; color: #eef1ec; font: 16px/1.6 system-ui, sans-serif; display: grid; align-content: center; padding: 0 clamp(20px, 6vw, 96px); transition: opacity .25s ease; }
+      #boot.is-app { background: #e4e8e0; align-content: start; padding: 0; }
+      #boot.is-app .b-hero { display: none; }
+      #boot .b-bar { display: none; height: 60px; background: #101214; }
+      #boot.is-app .b-bar { display: block; }
+      #boot h1 { margin: 0; font: 720 clamp(2.6rem, 7vw, 5.6rem)/0.98 'Arial Narrow', system-ui, sans-serif; letter-spacing: -0.025em; max-width: 12ch; }
+      #boot p { margin: 18px 0 0; color: #aab2ab; font-size: 1.15rem; max-width: 36rem; }
+      #boot.is-gone { opacity: 0; pointer-events: none; }
+    </style>
   </head>
   <body>
+    <div id="boot" aria-hidden="true">
+      <div class="b-bar"></div>
+      <div class="b-hero">
+        <h1>My key is public. My coins are not.</h1>
+        <p>A Gno.land vault where the private key is published, and signing with it still moves nothing.</p>
+      </div>
+    </div>
+    <script>if (location.pathname !== '/') document.getElementById('boot').className = 'is-app';</script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
