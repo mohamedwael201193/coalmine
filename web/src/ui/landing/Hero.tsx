@@ -31,9 +31,9 @@ export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
           <Rise as="h1" id="hero-h" immediate className="cm-display" text={'The quantum recovery fork,\nwithout the fork.'} />
           <p className="cm-hero__sub">Seal your gno.land account to its seed today. After the seal, a valid signature from the account's own key moves nothing: the vault refuses it and writes the caller into the Hall of Thieves.</p>
           <div className="cm-hero__doors">
-            <a className="cm-btn cm-btn--primary" href="#first"><span>See a real thief refused</span><ArrowRight size={18} className="cm-go" aria-hidden /></a>
+            <Link className="cm-btn cm-btn--primary" to="/practice"><span>Try it now, no wallet</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
+            <a className="cm-btn" href="#first">See a real thief refused</a>
             <Link className="cm-btn" to="/app/seal/commit">Seal an account</Link>
-            <Link className="cm-btn" to="/try">Try to steal it (no wallet)</Link>
           </div>
           <div className="cm-hero__status">
             <Tag kind={live.heightSource} title={live.heightSource === 'RECORDED' ? `Snapshot ${live.snapshotAt}` : 'Read from the RPC just now'} />

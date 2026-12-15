@@ -180,7 +180,7 @@ export function Thieves({ live }: { live: Live }) {
         <div className="cm-hall__copy">
           <Rise as="h2" id="thieves-h" className="cm-display cm-h2" text="The Hall of Thieves." />
           <p className="cm-lead">Every refused move is written here with the caller and the block: a Request from a sealed account, and a signature made with a published key.</p>
-          <div><Link className="cm-btn cm-btn--primary" to="/try"><span>Try to steal it</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link></div>
+          <div><Link className="cm-btn cm-btn--primary" to="/practice"><span>Run it yourself, no wallet</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link></div>
         </div>
         <div className="cm-ledger">
           <div className="cm-ledger__bar"><span>Latest entries, coalmine3</span>{q.data?.state === 'ok' ? <Tag kind="LIVE" /> : <Tag kind="WAIT">{q.isError ? 'Retrying' : q.data ? 'Not deployed' : 'Checking'}</Tag>}</div>
@@ -335,7 +335,7 @@ export function Footer() {
           <h2 className="cm-display cm-h2" style={{ fontSize: 'clamp(2.1rem, 4.2vw, 3.6rem)', margin: 0 }}>Seal it before you need it.</h2>
           <div className="cm-hero__doors">
             <Link className="cm-btn cm-btn--primary" to="/app/seal/commit"><span>Seal an account</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
-            <Link className="cm-btn" to="/try">Try to steal it</Link>
+            <Link className="cm-btn" to="/practice">Try it now, no wallet</Link>
             <Link className="cm-btn" to="/app">Open the app</Link>
           </div>
         </div>

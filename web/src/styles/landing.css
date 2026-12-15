@@ -3,7 +3,7 @@
 .cm-nav__bar { pointer-events: auto; max-width: 1240px; margin-inline: auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 0 6px 0 14px; border-radius: var(--cm-r-pill); transition: background-color 0.3s var(--cm-ease), box-shadow 0.3s var(--cm-ease); }
 .cm-nav.is-pill .cm-nav__bar { background: rgba(255, 255, 255, 0.94); box-shadow: 0 1px 0 var(--cm-line), 0 10px 30px -14px rgba(17, 19, 21, 0.35); backdrop-filter: blur(10px); }
 .cm-nav__home { text-decoration: none; display: inline-flex; min-height: 44px; align-items: center; }
-.cm-nav__links { display: flex; gap: 4px; }
+.cm-nav__links { display: flex; gap: 4px; white-space: nowrap; }
 .cm-nav__links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: var(--cm-r-pill); text-decoration: none; font-weight: 550; color: var(--cm-ink); }
 .cm-nav__links a:hover, .cm-nav__links a[aria-current='page'] { background: var(--cm-sunken); }
 [data-dark] .cm-nav__links a { color: var(--cm-on-coal); }
