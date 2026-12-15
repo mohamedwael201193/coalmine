@@ -85,12 +85,35 @@ export function realmPath(key: RealmKey): string {
   return `gno.land/r/${NAMESPACE}/${REALM_NAME[key]}`;
 }
 
+/**
+ * The practice drill (coaldrill3) exists on Onyx testnet only and will never be on mainnet (gno/MAINNET.md).
+ * Every drill read, the hero key and the drill's send path are pinned to this network, whatever the switch says.
+ */
+export const DRILL_NET: NetId = 'testnet';
+
+export const DRILL_TESTNET_ONLY = 'The practice drill is on Onyx testnet only. Switch to Testnet to use it.';
+
+/** The network a realm is read from. The drill is always Onyx testnet. */
+export function realmNet(key: RealmKey, net: NetId): NetId {
+  return key === 'drillvault' ? DRILL_NET : net;
+}
+
 export function realmSourceUrl(net: NetId, key: RealmKey): string {
-  return `${NETWORKS[net].gnoweb}/r/${NAMESPACE}/${REALM_NAME[key]}$source`;
+  return `${NETWORKS[realmNet(key, net)].gnoweb}/r/${NAMESPACE}/${REALM_NAME[key]}$source`;
 }
 
 export function realmUrl(net: NetId, key: RealmKey, render = ''): string {
-  return `${NETWORKS[net].gnoweb}/r/${NAMESPACE}/${REALM_NAME[key]}${render ? ':' + render : ''}`;
+  return `${NETWORKS[realmNet(key, net)].gnoweb}/r/${NAMESPACE}/${REALM_NAME[key]}${render ? ':' + render : ''}`;
+}
+
+/**
+ * Why a signed call or a relayed attempt may not go out on this network, or null when it may. Drill calls and the
+ * relayer never run on mainnet; every other realm waits for MAINNET_LIVE.
+ */
+export function sendBlock(net: NetId, key: RealmKey): string | null {
+  if (key === 'drillvault' && net !== DRILL_NET) return DRILL_TESTNET_ONLY;
+  if (!netLive(net)) return 'Mainnet is pending: the v3 realms are not recorded as live on gnoland-1 yet, so this app sends nothing there.';
+  return null;
 }
 
 export function txUrl(net: NetId, hash: string): string {

@@ -4,7 +4,7 @@ import { TV1 } from '../../lib/artefact';
 import { ArrowRight, Plus } from 'lucide-react';
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { NAMESPACE, NETWORKS, realmSourceUrl } from '../../chain/networks';
+import { DRILL_NET, NAMESPACE, NETWORKS, realmSourceUrl } from '../../chain/networks';
 import { useChecks, type Check } from '../../chain/checks';
 import { ugnotToGnot, shorten } from '../../lib/format';
 import { Brand } from '../Brand';
@@ -46,7 +46,7 @@ export function Now({ live }: { live: Live }) {
             <Tag kind={live.realmsKnown ? 'LIVE' : 'WAIT'}>{live.realmsKnown ? 'Live' : 'Checking'}</Tag>
             <span className="cm-fig__n">{live.realmsKnown ? <>{live.deployed}<span className="cm-muted"> / {live.realmCount}</span></> : '…'}</span>
             <span className="cm-fig__k">Realms answering</span>
-            <p className="cm-fig__s">coalqrc, coalmine3, coaldrill3, coalcanary3 and coaltipjar under one namespace</p>
+            <p className="cm-fig__s">{net === DRILL_NET ? 'coalqrc, coalmine3, coaldrill3, coalcanary3 and coaltipjar under one namespace' : 'coalqrc, coalmine3, coalcanary3 and coaltipjar under one namespace. coaldrill3 is Onyx testnet only'}</p>
           </Reveal>
           <Reveal className="cm-card cm-card__pad cm-fig" delay={0.12}>
             {qrc ? <Tag kind="LIVE" /> : <Tag kind={q?.state === 'not-deployed' ? 'PENDING' : 'WAIT'}>{q?.state === 'not-deployed' ? 'Not deployed' : 'Checking'}</Tag>}
@@ -303,11 +303,11 @@ export function Proof() {
 /* 8. FAQ */
 const FAQ: [string, string][] = [
   ['What does a seal do, exactly?', 'It records in coalqrc that the account was bound to its seed: the account xpub that derives the address, plus two roots (SHA-256 and Keccak-256) over 64 Lamport keys. Every vault that asks coalqrc then refuses curve-key withdrawals for that account and pays out only on a one-time Lamport signature.'],
-  ['Why can a thief with my key not seal first?', 'Seal needs the account xpub with its chain code, which a signing key alone cannot produce, and a commit made at least 5 blocks earlier. If two people commit, the earliest valid commit wins. Escalate, with the hardened m/44\'/118\' ancestor, can replace an xpub seal only while that seal is provisional.'],
+  ['Why can a thief with my key not seal first?', 'Seal needs the account xpub with its chain code, which a signing key alone cannot produce, and a commit made at least 5 blocks earlier. If two people commit, the earliest valid commit wins. Escalate, with the hardened m/44\'/118\' ancestor, can replace an xpub seal only while that seal is provisional. This holds while no other account of the same seed is sealed or leaked: see the limits above.'],
   ['What does Escalate cost me?', 'It reveals the m/44\'/118\' private extended key on chain. Anyone can then derive every Cosmos-family account of that seed, so after an Escalate you move everything to a new seed. Seal first whenever you can.'],
   ['Which coins does Coalmine guard?', "Coins deposited into coalmine3 (or held by any realm that asks coalqrc, like coaltipjar), on accounts derived at 44'/118'/a'/0/i. Coins in an ordinary wallet follow ordinary wallet rules."],
   ['What if the 24 words are lost?', 'Then nobody can seal or rescue the account. Coalmine never sees a seed, and the site never asks for one: the rescue tool runs on your own machine and prints only public data.'],
-  ['What would break this?', 'A flaw in the pure-Gno secp256k1, BIP-32 or Lamport code, or a break of both SHA-256 and Keccak-256. The canary realm turns a curve break into a public event: the first valid signature for its account trips the production vault.'],
+  ['What would break this?', 'A leaked seed phrase: the seed is the root of authority, so Coalmine cannot tell you from someone who has it. Also a flaw in the pure-Gno secp256k1, BIP-32 or Lamport code, or a break of both SHA-256 and Keccak-256. The canary realm turns a curve break into a public event: the first valid signature for its account trips the production vault.'],
 ];
 
 export function Faq() {
@@ -359,7 +359,7 @@ export function Footer() {
             <ul>
               <li><a href={realmSourceUrl(net, 'qrc')} target="_blank" rel="noreferrer noopener">coalqrc (the registry)</a></li>
               <li><a href={realmSourceUrl(net, 'vault')} target="_blank" rel="noreferrer noopener">coalmine3 (vault)</a></li>
-              <li><a href={realmSourceUrl(net, 'drillvault')} target="_blank" rel="noreferrer noopener">coaldrill3 (drill)</a></li>
+              <li><a href={realmSourceUrl(net, 'drillvault')} target="_blank" rel="noreferrer noopener">coaldrill3 (drill, Onyx testnet)</a></li>
               <li><a href={realmSourceUrl(net, 'canary')} target="_blank" rel="noreferrer noopener">coalcanary3</a></li>
               <li><a href={realmSourceUrl(net, 'tipjar')} target="_blank" rel="noreferrer noopener">coaltipjar (second consumer)</a></li>
             </ul>

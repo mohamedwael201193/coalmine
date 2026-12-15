@@ -55,7 +55,7 @@ A seed-based recovery fork needs, for every account, a record of what the seed h
 |---|---|---|
 | Sequoia (SLH-DSA identities) | a transaction from the account's current key | whoever registers first is protected, and that can be the thief |
 | RootLatch (Lamport recovery key) | a transaction from the account's current key | whoever registers first is protected, and that can be the thief |
-| **Coalmine (`coalqrc`)** | a proof from the seed: the account xpub, or the hardened `m/44'/118'` ancestor | a key-only thief cannot seal; the earliest valid commit wins; an ancestor proof overrides an xpub seal inside D2 |
+| **Coalmine (`coalqrc`)** | a proof from the seed: the account xpub, or the hardened `m/44'/118'` ancestor | a thief with only this account's key cannot seal; the earliest valid commit wins; an ancestor proof overrides an xpub seal inside D2 |
 
 Priority rules are tested in `gno/p/qrc` (12 tests) and ran on Onyx (step 3h of the live test: Escalate replaced an xpub seal inside D2).
 
@@ -95,6 +95,9 @@ Every step of the live run, with block, gas and tx hash: [gno/V3_LIVE_TEST.md](g
 - **Mainnet is new.** The realms are deployed there, but the full seal and rescue runs recorded here are from Onyx. The practice drill (`coaldrill3`) is testnet only.
 - **A refused Request is not free.** It pays its own gas (10.6M to 12.5M) and about 0.1 GNOT of storage deposit for the Hall row. A key with less than that gets an aborted transaction, not a row.
 - **A sweeper can block your Seal.** Seal must come from the account itself. The fallback is Escalate, with the coin-type-118 exposure above.
+- **Sealing links the accounts of one seed.** `Seal` publishes the account xpub with its chain code. In BIP-32, that plus any one child private key gives the account private key, so every address `m/44'/118'/a'/0/i`. After a seal, one leaked key opens all accounts made from that seed, and the thief could seal them too. Seal an account whose seed has no others, or empty the others first. This matters most after a leak, because the thief already holds one key.
+- **A leaked seed phrase defeats it.** The seed is the root of authority. Coalmine answers a leaked or broken key, not a leaked seed.
+- **It guards coins in vaults that ask `coalqrc`.** Coins left in the wallet itself are not protected.
 - **Key plus xpub.** A thief holding both the curve key and the account xpub can seal first with their own roots. The seed holder wins only with Escalate inside D2, so run a watcher.
 - **Unsealed and unwatched loses.** A thief's Request on an unsealed account pays after W blocks unless the seed holder seals inside the window. Voided funds come back to the free balance on the next `Settle(id)`.
 - **64 leaves, shared, no rotation.** One seal gives 64 one-time keys for all consumers together.

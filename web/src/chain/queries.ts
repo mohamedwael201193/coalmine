@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import snapshot from '../data/snapshot.json';
 import { chainStatus, qrender, RealmNotDeployedError, type ChainStatus } from './rpc';
-import { realmPath, type NetId, type RealmKey } from './networks';
+import { DRILL_NET, realmNet, realmPath, type NetId, type RealmKey } from './networks';
 import {
   parseAccount, parseCanary, parseCommit, parseOverview, parsePublished, parseQrcAccount, parseQrcOverview, parseRescues, parseThieves,
   parseTipJar, parseTipJarAccount, publishedAddressFromOverview,
   type AccountView, type CanaryView, type CommitInfo, type Overview, type PublishedKey, type QrcOverview, type QrcSeal, type Rescue, type Thief,
   type TipJar, type TipJarAccount,
 } from './parse';
-import { liveArtefact, specArtefact, type ArtefactBytes } from '../lib/artefact';
+import { chooseArtefact, type ArtefactBytes } from '../lib/artefact';
 import { GNO_ADDR_RE } from '../lib/format';
 
 export type Loaded<T> =
@@ -44,12 +44,13 @@ export function useChainStatus(net: NetId) {
 }
 
 export function useOverview(net: NetId, realm: RealmKey) {
+  const n = realmNet(realm, net);
   return useQuery<Loaded<Overview>>({
-    queryKey: ['overview', net, realm],
+    queryKey: ['overview', n, realm],
     queryFn: ({ signal }) =>
       guard(async () => {
         const pkg = realmPath(realm);
-        const [text, ai] = await Promise.all([qrender(net, pkg, '', signal), tryAi(net, pkg)]);
+        const [text, ai] = await Promise.all([qrender(n, pkg, '', signal), tryAi(n, pkg)]);
         return parseOverview(text, ai);
       }),
     refetchInterval: POLL_MS,
@@ -58,15 +59,16 @@ export function useOverview(net: NetId, realm: RealmKey) {
 }
 
 export function useThieves(net: NetId, realm: RealmKey) {
+  const n = realmNet(realm, net);
   return useQuery<Loaded<Thief[]>>({
-    queryKey: ['thieves', net, realm],
+    queryKey: ['thieves', n, realm],
     queryFn: ({ signal }) =>
       guard(async () => {
         const pkg = realmPath(realm);
         // Render("ai") carries recent_thieves with full addresses; the markdown table is the fallback.
-        const ai = await tryAi(net, pkg);
+        const ai = await tryAi(n, pkg);
         if (ai && /"recent_thieves"/.test(ai)) return parseThieves('', ai);
-        return parseThieves(await qrender(net, pkg, 'thieves', signal));
+        return parseThieves(await qrender(n, pkg, 'thieves', signal));
       }),
     refetchInterval: POLL_MS,
     retry: 1,
@@ -85,13 +87,14 @@ export function useRescues(net: NetId) {
 }
 
 export function useAccount(net: NetId, realm: RealmKey, address: string | null) {
+  const n = realmNet(realm, net);
   return useQuery<Loaded<AccountView>>({
-    queryKey: ['account', net, realm, address],
+    queryKey: ['account', n, realm, address],
     enabled: !!address && GNO_ADDR_RE.test(address),
     queryFn: ({ signal }) =>
       guard(async () => {
         const pkg = realmPath(realm);
-        const [text, ai] = await Promise.all([qrender(net, pkg, `account/${address}`, signal), qrender(net, pkg, `ai/account/${address}`, signal).catch(() => undefined)]);
+        const [text, ai] = await Promise.all([qrender(n, pkg, `account/${address}`, signal), qrender(n, pkg, `ai/account/${address}`, signal).catch(() => undefined)]);
         return parseAccount(address!, text, ai);
       }),
     refetchInterval: POLL_MS,
@@ -108,8 +111,10 @@ export interface DrillKey {
  * The first published drill account that shows its private key. Reads Render("ai") (published_accounts[]);
  * if that is unavailable, reads the markdown overview, finds the first address under "Published keys",
  * then that account's markdown page ("- private key: `...`"). Returns null when no key is published.
+ * Always read from Onyx testnet: the drill is testnet only.
  */
-export async function readDrillKey(net: NetId, signal?: AbortSignal): Promise<DrillKey | null> {
+export async function readDrillKey(signal?: AbortSignal): Promise<DrillKey | null> {
+  const net = DRILL_NET;
   const pkg = realmPath('drillvault');
   const [text, ai] = await Promise.all([qrender(net, pkg, '', signal), tryAi(net, pkg)]);
   let published = parsePublished(text, ai);
@@ -126,10 +131,11 @@ export async function readDrillKey(net: NetId, signal?: AbortSignal): Promise<Dr
   return { published, raw };
 }
 
-export function useDrillKey(net: NetId) {
+/** The drill key, read from Onyx testnet whatever network the switch shows. */
+export function useDrillKey() {
   return useQuery<Loaded<DrillKey | null>>({
-    queryKey: ['drillkey', net],
-    queryFn: ({ signal }) => guard(() => readDrillKey(net, signal)),
+    queryKey: ['drillkey', DRILL_NET],
+    queryFn: ({ signal }) => guard(() => readDrillKey(signal)),
     refetchInterval: 60_000,
     retry: 1,
   });
@@ -149,14 +155,18 @@ export function useCanary(net: NetId) {
   });
 }
 
-/** Bytes for the hero picture: live drill key if the realm answers, otherwise labelled spec bytes. */
-export function useArtefact(net: NetId): ArtefactBytes {
-  const q = useDrillKey(net);
+/**
+ * Bytes for the hero picture. `null` while the drill key is being read; the live key when the realm answers;
+ * otherwise the recorded test vector (the read failed or the realm shows no key).
+ */
+export function useArtefact(): ArtefactBytes | null {
+  const q = useDrillKey();
   const d = q.data;
-  if (d?.state === 'ok' && d.data?.published.privHex && d.data.published.pubHex) {
-    try { return liveArtefact(d.data.published.privHex, d.data.published.pubHex); } catch { /* fall through */ }
-  }
-  return specArtefact();
+  const p = d?.state === 'ok' ? d.data?.published : undefined;
+  return chooseArtefact({
+    pending: q.isPending,
+    live: p?.privHex && p.pubHex ? { privHex: p.privHex, pubHex: p.pubHex } : null,
+  });
 }
 
 export function useQrcOverview(net: NetId) {

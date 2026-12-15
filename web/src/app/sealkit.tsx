@@ -34,9 +34,11 @@ export function GateLine({ why }: { why: string | null }) {
   if (!why) return null;
   return (
     <p className="cm-act__blocked">{why}{' '}
-      {!w.session && why.startsWith('Signing') && (w.installed
-        ? <button type="button" className="cm-btn cm-btn--quiet cm-btn--sm" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena'}</button>
-        : <a href="https://adena.app" target="_blank" rel="noreferrer noopener">Get the Adena wallet</a>)}
+      {!w.session && why.startsWith('Signing') && (w.restoring
+        ? <span>Checking your wallet</span>
+        : w.installed
+          ? <button type="button" className="cm-btn cm-btn--quiet cm-btn--sm" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena'}</button>
+          : <a href="https://adena.app" target="_blank" rel="noreferrer noopener">Get the Adena wallet</a>)}
     </p>
   );
 }

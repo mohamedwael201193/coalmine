@@ -1,4 +1,4 @@
-import { NETWORKS, realmPath, type NetId } from './networks';
+import { NETWORKS, realmPath, sendBlock, type NetId } from './networks';
 import { gasFeeFor, type CallSpec } from './calls';
 
 interface AdenaResponse<T = unknown> {
@@ -58,6 +58,17 @@ export async function restoreAdena(net: NetId): Promise<WalletSession | null> {
   return { address: acc.data.address, chainId: acc.data.chainId ?? want };
 }
 
+/**
+ * Bounds a silent restore: resolves with the wallet's answer, or with null when it fails or has not answered
+ * after `ms`. A wallet that never answers cannot keep the page in "Checking your wallet".
+ */
+export function restoreWithin(p: Promise<WalletSession | null>, ms: number): Promise<WalletSession | null> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(null), ms);
+    p.then((r) => resolve(r), () => resolve(null)).finally(() => clearTimeout(t));
+  });
+}
+
 export interface CallResult {
   hash?: string;
   height?: string;
@@ -65,6 +76,8 @@ export interface CallResult {
 }
 
 export async function doCall(net: NetId, session: WalletSession, spec: CallSpec): Promise<CallResult> {
+  const blocked = sendBlock(net, spec.realm);
+  if (blocked) throw new Error(blocked);
   const a = window.adena;
   if (!a) throw new Error('Adena wallet not found');
   const want = NETWORKS[net].chainId;

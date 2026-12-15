@@ -156,7 +156,7 @@ export function seal(c: SealInput, D2: number): CallSpec {
       { k: 'Gas requested', v: `${GAS.seal.toLocaleString('en-US')} (measured about 0.55 billion on Onyx)` },
     ],
     warning:
-      'The wallet that signs must be the account itself: coalqrc refuses a Seal sent by anyone else. This publishes the account-level xpub (public data). From the moment it lands, curve-key Requests from this account are refused and logged, and any pending one is voided at Settle.',
+      'The wallet that signs must be the account itself: coalqrc refuses a Seal sent by anyone else. Sealing publishes a value shared by every account made from the same seed phrase. After that, if the key of any one of them leaks, all of them are open. Move coins out of the others first. From the moment it lands, curve-key Requests from this account are refused and logged, and any pending one is voided at Settle.',
   };
 }
 

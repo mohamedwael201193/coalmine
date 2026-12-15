@@ -46,9 +46,11 @@ function Journey() {
             <span className="cm-journey__n" aria-hidden>{x.done ? '✓' : i + 1}</span>
             <div><div className="cm-journey__t">{x.t}{x.done && <span className="cm-sr"> (done)</span>}</div><div className="cm-journey__s">{x.s}</div></div>
             {i === now && (i === 0
-              ? (w.installed
-                ? <button type="button" className="cm-btn cm-btn--primary cm-btn--sm" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena'}</button>
-                : <a className="cm-btn cm-btn--primary cm-btn--sm" href="https://adena.app" target="_blank" rel="noreferrer noopener">Get Adena</a>)
+              ? (w.restoring
+                ? <button type="button" className="cm-btn cm-btn--primary cm-btn--sm" disabled>Checking your wallet</button>
+                : w.installed
+                  ? <button type="button" className="cm-btn cm-btn--primary cm-btn--sm" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena'}</button>
+                  : <a className="cm-btn cm-btn--primary cm-btn--sm" href="https://adena.app" target="_blank" rel="noreferrer noopener">Get Adena</a>)
               : <Link className="cm-btn cm-btn--primary cm-btn--sm" to={x.to!}>{x.cta}<ArrowRight size={18} aria-hidden className="cm-go" /></Link>)}
           </li>
         ))}

@@ -1,12 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { connectAdena, restoreAdena, doCall, hasAdena, type CallResult, type WalletSession } from '../chain/adena';
+import { connectAdena, restoreAdena, restoreWithin, doCall, hasAdena, type CallResult, type WalletSession } from '../chain/adena';
 import type { CallSpec } from '../chain/calls';
 import { useNet } from '../ui/NetContext';
-import { netLive } from '../chain/networks';
+import { sendBlock } from '../chain/networks';
+
+/** How long the page says "Checking your wallet" at most. After this it falls back to the connect button. */
+export const RESTORE_MS = 3000;
+/** How long a late answer from Adena is still accepted. */
+const RESTORE_LATE_MS = 20000;
 
 interface Ctx {
   session: WalletSession | null;
   connecting: boolean;
+  /** True only while a saved session is being looked for, never longer than RESTORE_MS. */
+  restoring: boolean;
   error: string | null;
   connect: () => Promise<void>;
   disconnect: () => void;
@@ -23,17 +30,28 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   // Adena injects window.adena after the page has rendered, so detect it reactively.
   const [installed, setInstalled] = useState<boolean>(hasAdena());
+  // Set once the silent restore has answered, or the RESTORE_MS bound has passed.
+  const [checked, setChecked] = useState(false);
   useEffect(() => {
     if (installed) return;
     const t = setInterval(() => { if (hasAdena()) { setInstalled(true); clearInterval(t); } }, 300);
     const stop = setTimeout(() => clearInterval(t), 15000);
     return () => { clearInterval(t); clearTimeout(stop); };
   }, [installed]);
+  // Bound for the restoring state: without Adena, or with an Adena that never answers, the page stops checking.
+  useEffect(() => {
+    const t = setTimeout(() => setChecked(true), RESTORE_MS);
+    return () => clearTimeout(t);
+  }, []);
   // If the site is already allowed in Adena, pick the account up without a popup.
   useEffect(() => {
     if (!installed || session) return;
     let live = true;
-    restoreAdena(net).then((r) => { if (live && r) setSession(r); }).catch(() => undefined);
+    // A slow wallet may answer after the page stopped saying "Checking"; its session is still used.
+    restoreWithin(restoreAdena(net), RESTORE_LATE_MS)
+      .then((r) => { if (live && r) setSession(r); })
+      .catch(() => undefined)
+      .finally(() => { if (live) setChecked(true); });
     return () => { live = false; };
   }, [installed, net]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -43,12 +61,17 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [net]);
   const disconnect = useCallback(() => setSession(null), []);
   const send = useCallback(async (spec: CallSpec) => {
-    if (!netLive(net)) throw new Error('Mainnet is pending: the v3 realms are not recorded as live on gnoland-1 yet, so this app sends nothing there.');
+    const blocked = sendBlock(net, spec.realm);
+    if (blocked) throw new Error(blocked);
     if (!session) throw new Error('Connect Adena first');
     return doCall(net, session, spec);
   }, [net, session]);
 
-  const v = useMemo(() => ({ session, connecting, error, connect, disconnect, send, installed }), [session, installed, connecting, error, connect, disconnect, send]);
+  const restoring = !checked && !session;
+  const v = useMemo(
+    () => ({ session, connecting, restoring, error, connect, disconnect, send, installed }),
+    [session, installed, connecting, restoring, error, connect, disconnect, send],
+  );
   return <C.Provider value={v}>{children}</C.Provider>;
 }
 

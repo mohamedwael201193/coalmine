@@ -11,7 +11,7 @@ import type { useLive } from './useLive';
 
 export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
   const { net } = useNet();
-  const art = useArtefact(net);
+  const art = useArtefact();
   const d = live.prod.data;
   const refused = d?.state === 'ok' && d.data.thieves !== undefined
     ? <Tag kind="LIVE"><Count to={d.data.thieves} /> in the Hall of Thieves</Tag>
