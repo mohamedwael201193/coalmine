@@ -22,6 +22,12 @@ export class SlidingWindow {
     this.hits.get(key)?.pop();
   }
 
+  /** Hits still allowed in the current window. */
+  remaining(key: string): number {
+    const t = this.now();
+    return Math.max(0, this.limit - (this.hits.get(key) ?? []).filter((x) => t - x < this.windowMs).length);
+  }
+
   retryAfterSec(key: string): number {
     const arr = this.hits.get(key) ?? [];
     if (arr.length === 0) return 0;

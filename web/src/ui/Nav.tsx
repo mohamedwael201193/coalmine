@@ -9,6 +9,7 @@ const LINKS: [string, string][] = [
   ['How it holds', '/#how'],
   ['Hall of Thieves', '/#thieves'],
   ['Try it', '/try'],
+  ['Practise', '/practice'],
   ['For judges', '/judges'],
 ];
 

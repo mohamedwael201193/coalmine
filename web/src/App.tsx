@@ -7,11 +7,12 @@ const Landing = lazy(() => import('./pages/Landing'));
 const Try = lazy(() => import('./pages/Try'));
 const AppPage = lazy(() => import('./pages/AppPage'));
 const Judges = lazy(() => import('./pages/Judges'));
+const Practice = lazy(() => import('./pages/Practice'));
 
 function ScrollManager() {
   const { pathname, hash } = useLocation();
   useEffect(() => {
-    if (pathname === '/try' || pathname === '/judges' || pathname.startsWith('/app')) return; // these pages manage their own scroll
+    if (pathname === '/try' || pathname === '/judges' || pathname === '/practice' || pathname.startsWith('/app')) return; // these pages manage their own scroll
     if (hash) {
       const el = document.getElementById(hash.slice(1));
       if (el) { el.scrollIntoView(); return; }
@@ -53,6 +54,7 @@ export default function App() {
           <Route path="/try" element={<Try />} />
           <Route path="/app/*" element={<AppPage />} />
           <Route path="/judges" element={<Judges />} />
+          <Route path="/practice" element={<Practice />} />
           <Route path="/about" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

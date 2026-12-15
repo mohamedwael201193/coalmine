@@ -17,6 +17,7 @@ func runWizard(t *testing.T, dir, answers string) (string, string) {
 	var copied string
 	lineIn, pauseExit = nil, false
 	saltDir = func() string { return dir }
+	siblingLookup = func(string) (int64, error) { return 0, nil }
 	clipboard = func(s string) bool { copied = s; return true }
 	stdin, stdout, stderr = strings.NewReader(answers), &o, &bytes.Buffer{}
 	if err := run([]string{"wizard"}); err != nil {
@@ -28,7 +29,7 @@ func runWizard(t *testing.T, dir, answers string) (string, string) {
 
 func TestWizardCommitThenSealMatchesCLI(t *testing.T) {
 	dir := t.TempDir()
-	out, copied := runWizard(t, dir, "1\n"+testMnemonic+"\n2\n")
+	out, copied := runWizard(t, dir, "1\n"+testMnemonic+"\n2\nyes\n")
 	if strings.Contains(out+copied, "abandon") {
 		t.Fatal("the wizard must never print or copy the seed")
 	}
@@ -46,7 +47,7 @@ func TestWizardCommitThenSealMatchesCLI(t *testing.T) {
 	}
 
 	// Step 2 finds the salt by itself and gives exactly what `rescue seal --json` gives.
-	_, sealed := runWizard(t, dir, "2\n"+testMnemonic+"\n2\n")
+	_, sealed := runWizard(t, dir, "2\n"+testMnemonic+"\n2\nyes\n")
 	cli, _, err := runCmd(t, testMnemonic, "seal", "--index", "1", "--salt", c["salt"], "--json")
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +62,7 @@ func TestWizardCommitThenSealMatchesCLI(t *testing.T) {
 	}
 
 	// A second commit for the same address asks first and stops on Enter.
-	out, copied = runWizard(t, dir, "1\n"+testMnemonic+"\n2\n\n")
+	out, copied = runWizard(t, dir, "1\n"+testMnemonic+"\n2\nyes\n\n")
 	if copied != "" || !strings.Contains(out, "already made a commit") {
 		t.Fatal("a repeat commit must ask before replacing the salt")
 	}
@@ -76,7 +77,7 @@ func TestWizardRejectsBadSeed(t *testing.T) {
 
 func TestWizardSealAsksForSaltWhenNoFile(t *testing.T) {
 	salt := strings.Repeat("ab", 32)
-	_, copied := runWizard(t, t.TempDir(), "2\n"+testMnemonic+"\n1\nnot-a-salt\n"+salt+"\n")
+	_, copied := runWizard(t, t.TempDir(), "2\n"+testMnemonic+"\n1\nyes\nnot-a-salt\n"+salt+"\n")
 	cli, _, _ := runCmd(t, testMnemonic, "seal", "--salt", salt, "--json")
 	if copied != strings.TrimSpace(cli) {
 		t.Fatal("seal with a typed salt must match the CLI")
@@ -199,7 +200,7 @@ func TestParseGNOT(t *testing.T) {
 
 func TestWizardFindsPastedAddressBeyondTheList(t *testing.T) {
 	want := jsonOut(t, testMnemonic, "derive", "--index", "7")["address"]
-	out, copied := runWizard(t, t.TempDir(), "1\n"+testMnemonic+"\n"+want+"\n")
+	out, copied := runWizard(t, t.TempDir(), "1\n"+testMnemonic+"\n"+want+"\nyes\n")
 	if !strings.Contains(out, "Found it: "+want) {
 		t.Fatalf("pasted address at index 7 not found:\n%s", out)
 	}
@@ -211,11 +212,53 @@ func TestWizardFindsPastedAddressBeyondTheList(t *testing.T) {
 
 func TestWizardExplainsAnAddressFromAnotherSeed(t *testing.T) {
 	// The deployer address is not among this seed's first 100 accounts; the tool explains and asks for the seed again.
-	out, copied := runWizard(t, t.TempDir(), "1\n"+testMnemonic+"\n"+deployer+"\n"+testMnemonic+"\n1\n")
+	out, copied := runWizard(t, t.TempDir(), "1\n"+testMnemonic+"\n"+deployer+"\n"+testMnemonic+"\n1\nyes\n")
 	if !strings.Contains(out, "does not come from this seed phrase") || !strings.Contains(out, "Import private key") {
 		t.Fatalf("no explanation for a foreign address:\n%s", out)
 	}
 	if strings.Count(out, "Type or paste your seed phrase") != 2 || copied == "" {
 		t.Fatalf("expected a second seed prompt and then a commit:\n%s", out)
+	}
+}
+
+func TestWizardWarnsAboutSiblingsAndNeedsYes(t *testing.T) {
+	// Without "yes" nothing is made, whatever else was typed.
+	out, copied := runWizard(t, t.TempDir(), "1\n"+testMnemonic+"\n1\n\n")
+	if copied != "" || !strings.Contains(out, siblingSentence) || !strings.Contains(out, "Stopped. Nothing was made") {
+		t.Fatalf("declining must stop before anything is made:\n%s", out)
+	}
+	// All five addresses are listed and the chosen one is marked.
+	if strings.Count(out, "g1") < 5 || !strings.Contains(out, "<- the one you are sealing") {
+		t.Fatalf("the first five accounts must be listed:\n%s", out)
+	}
+}
+
+func TestWizardFlagsSiblingsThatHoldCoins(t *testing.T) {
+	k0, _ := derive(testMnemonic, 0, 0)
+	k1, _ := derive(testMnemonic, 0, 1)
+	siblingLookup = func(a string) (int64, error) {
+		if a == k0.Addr {
+			return 2_500_000, nil
+		}
+		return 0, nil
+	}
+	defer func() { siblingLookup = func(string) (int64, error) { return 0, nil } }()
+	var o bytes.Buffer
+	stdin, stdout, stderr = strings.NewReader("yes\n"), &o, &bytes.Buffer{}
+	lineIn = nil
+	if ok, err := siblingGuard(testMnemonic, 1); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	out := o.String()
+	if !strings.Contains(out, "hold coins") || !strings.Contains(out, "!!!   "+k0.Addr) || strings.Contains(out, "!!!   "+k1.Addr) {
+		t.Fatalf("a funded sibling must be named, the sealed one not:\n%s", out)
+	}
+	lineIn = nil
+}
+
+func TestWizardEscalateAndMoveSkipTheSiblingPrompt(t *testing.T) {
+	out, _ := runWizard(t, t.TempDir(), "3\n"+testMnemonic+"\n1\nnope\n")
+	if strings.Contains(out, siblingSentence) {
+		t.Fatal("escalate has its own, stronger warning and must not ask the seal question")
 	}
 }

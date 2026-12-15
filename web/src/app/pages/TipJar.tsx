@@ -14,6 +14,7 @@ import { NETWORKS, realmPath, realmUrl, txUrl } from '../../chain/networks';
 import { GNO_ADDR_RE, gnotToUgnot, ugnotToGnot } from '../../lib/format';
 import { GateLine, SealState, useSendGate } from '../sealkit';
 import { GetTool, ToolSteps } from './Seal';
+import { MoveCoins, OfflineGuide } from '../offlineKit';
 
 const IMPORT = `import (
   "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc"
@@ -84,17 +85,17 @@ export default function TipJar() {
         </div>
       </section>
 
+      <OfflineGuide what="Withdraw your tips" tab="Move coins out" />
       <section className="cm-card" aria-labelledby="tw-h">
-        <div className="cm-card__h"><h2 id="tw-h">Withdraw</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>coaltipjar.Withdraw (9 args)</span></div>
+        <div className="cm-card__h"><h2 id="tw-h">Withdraw</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>coaltipjar.Withdraw (8 args)</span></div>
         <div className="cm-card__pad cm-act">
-          <p style={{ margin: 0 }}>Tips wait here until the sealed owner takes them out with a one-time key. Nobody else can, not even with the account's old key.</p>
-          <ToolSteps step={4} what="Move coins out, then 3 for the tip jar" last="Say where the coins go and how many. The tool finds your next unused one-time key on chain, shows the fee, and sends only after you type send." />
-          <details className="cm-raw cm-card cm-card__pad"><summary className="cm-label" style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>Get the rescue tool</summary><div style={{ marginTop: 14 }}><GetTool /></div></details>
-          <div className="cm-act__go">
-            <button type="button" className="cm-btn" disabled aria-describedby="tw-why">Withdraw from this page</button>
-            <span id="tw-why" className="cm-act__blocked">A wallet popup cannot carry the 34 KB proof, so the rescue tool sends the withdrawal from your computer.</span>
-          </div>
-          <details className="cm-raw cm-card cm-card__pad"><summary className="cm-label" style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>With gnokey instead</summary><div className="cm-act" style={{ marginTop: 14 }}><Code text={`./rescue spend --account 0 --index 0 --consumer coaltipjar --to <g1 address> --amount <ugnot> --leaf <0..63> --out tx.json${net === 'mainnet' ? ' --chain-id gnoland-1' : ''}`} /></div></details>
+          <p style={{ margin: 0 }}>Tips wait here until the sealed owner takes them out with a one-time key. Nobody else can, not even with the account's old key. Make the request code here, sign it on the offline page, and the site sends the result.</p>
+          <MoveCoins consumer="coaltipjar" from={w.session?.address} />
+          <details className="cm-raw cm-card cm-card__pad"><summary className="cm-label" style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>Prefer a command line?</summary><div className="cm-act" style={{ marginTop: 14 }}>
+            <ToolSteps step={4} what="Move coins out, then 3 for the tip jar" last="Say where the coins go and how many. The tool finds your next unused one-time key on chain, shows the fee, and sends only after you type send." />
+            <GetTool />
+            <Code text={`./rescue spend --account 0 --index 0 --consumer coaltipjar --to <g1 address> --amount <ugnot> --leaf <0..63> --out tx.json${net === 'mainnet' ? ' --chain-id gnoland-1' : ''}`} />
+          </div></details>
           <p className="cm-muted" style={{ margin: 0 }}>Recorded on Onyx: a <a href={txUrl('testnet', 'rezyvyNBC1d6J2w9MIgxq2TwPDDCT9w6AdEuR3aq8yE=')} target="_blank" rel="noreferrer noopener">0.6 GNOT withdrawal</a>, its <a href={txUrl('testnet', 'tEVF9ac/OsKaZRPoHsGXwZmIv9iSyvNWr8d6Wl6oZHU=')} target="_blank" rel="noreferrer noopener">replay refused</a>, and a <a href={txUrl('testnet', '1MylvELrTSGOVbFSfpKgTHPYCk7b6It+cRKJsf/c4fg=')} target="_blank" rel="noreferrer noopener">tip to an unsealed account refused</a>. <Tag kind="RECORDED" /></p>
         </div>
       </section>

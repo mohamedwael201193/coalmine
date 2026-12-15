@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Bird, ClipboardCheck, Coins, KeyRound, LayoutGrid, LifeBuoy, Menu, ScrollText, Stamp, Vault as VaultIcon, Wallet } from 'lucide-react';
+import { ArrowLeft, Bird, FlaskConical, ClipboardCheck, Coins, KeyRound, LayoutGrid, LifeBuoy, Menu, ScrollText, Stamp, Vault as VaultIcon, Wallet } from 'lucide-react';
 import { WalletProvider, useWallet } from '../app/wallet';
 import { useInst, useInstSearch } from '../app/common';
 import { Brand } from '../ui/Brand';
@@ -113,6 +113,7 @@ function Side({ onGo, onWallet }: { onGo?: () => void; onWallet?: () => void }) 
       </nav>
       <div className="cm-side__sep" />
       <nav className="cm-side__group" aria-label="More">
+        <NavLink to="/practice" className="cm-navlink cm-navlink--quiet" onClick={onGo} title="Practise with test coins"><FlaskConical aria-hidden /><span>Practise (testnet)</span></NavLink>
         <NavLink to="/try" className="cm-navlink cm-navlink--quiet" onClick={onGo} title="Try to steal it"><KeyRound aria-hidden /><span>Try to steal it</span></NavLink>
         <NavLink to="/judges" className="cm-navlink cm-navlink--quiet" onClick={onGo} title="For judges"><ClipboardCheck aria-hidden /><span>For judges</span></NavLink>
       </nav>
