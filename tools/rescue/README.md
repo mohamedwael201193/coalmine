@@ -23,12 +23,27 @@ sh coalmine/tools/rescue/start.sh
 Ready builds are included for Windows x64, Apple Silicon, Intel Macs and Linux x64 (`bin/`, with
 `bin/SHA256SUMS.txt`). Anything else: install Go and run `go run .` in this folder.
 
+The builds are reproducible, so you can check that they come from this source. With Go 1.27.5, in
+this folder:
+
+```
+CGO_ENABLED=0 GOOS=linux  GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o bin/rescue-linux-x64 .
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o bin/rescue-macos-apple .
+CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o bin/rescue-macos-intel .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o rescue.exe .
+```
+
+The SHA-256 of each file then matches `bin/SHA256SUMS.txt`.
+
 ## What it asks
 
 1. **What to do**: 1 Commit, 2 Seal, 3 Escalate, 4 Move coins out.
 2. **Your seed phrase**, with echo off. It is never printed, saved or sent.
 3. **Which address**: it lists the first five addresses of the seed (Adena's first account, then each
    "Add account"), so you match the one Adena shows instead of knowing about derivation indexes.
+   Not in the list? Paste the address Adena shows and the tool checks the seed's first 100 accounts.
+   If it is not there, the tool says so: an account made with "Create new wallet" has its own seed
+   phrase, and one added with "Import private key" has none, so it cannot be sealed.
 
 Then:
 

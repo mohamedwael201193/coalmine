@@ -196,3 +196,26 @@ func TestParseGNOT(t *testing.T) {
 		}
 	}
 }
+
+func TestWizardFindsPastedAddressBeyondTheList(t *testing.T) {
+	want := jsonOut(t, testMnemonic, "derive", "--index", "7")["address"]
+	out, copied := runWizard(t, t.TempDir(), "1\n"+testMnemonic+"\n"+want+"\n")
+	if !strings.Contains(out, "Found it: "+want) {
+		t.Fatalf("pasted address at index 7 not found:\n%s", out)
+	}
+	c := map[string]string{}
+	if err := json.Unmarshal([]byte(copied), &c); err != nil || c["address"] != want {
+		t.Fatalf("commit made for %v, want %s", c, want)
+	}
+}
+
+func TestWizardExplainsAnAddressFromAnotherSeed(t *testing.T) {
+	// The deployer address is not among this seed's first 100 accounts; the tool explains and asks for the seed again.
+	out, copied := runWizard(t, t.TempDir(), "1\n"+testMnemonic+"\n"+deployer+"\n"+testMnemonic+"\n1\n")
+	if !strings.Contains(out, "does not come from this seed phrase") || !strings.Contains(out, "Import private key") {
+		t.Fatalf("no explanation for a foreign address:\n%s", out)
+	}
+	if strings.Count(out, "Type or paste your seed phrase") != 2 || copied == "" {
+		t.Fatalf("expected a second seed prompt and then a commit:\n%s", out)
+	}
+}
