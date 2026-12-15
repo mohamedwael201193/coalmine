@@ -1,10 +1,11 @@
 import { Nav } from '../ui/Nav';
 import { useNet } from '../ui/NetContext';
 import { Hero } from '../ui/landing/Hero';
-import { Canary, Faq, Footer, Mechanism, Now, Proof, Thieves, TwoOutcomes } from '../ui/landing/Sections';
+import { Canary, Faq, Footer, Now, Proof, Thieves } from '../ui/landing/Sections';
+import { FirstProof, Import, KeyVsSeed, Limits, Tracks, WhyNow } from '../ui/landing/Story';
 import { useLive } from '../ui/landing/useLive';
 
-/** Nine sections: hero, live figures, mechanism, two outcomes, Hall of Thieves, canary, proof, FAQ, footer. */
+/** The judge reads the refused thief first, then why it matters, then how, then the limits. */
 export default function Landing() {
   const { net } = useNet();
   const live = useLive(net);
@@ -13,12 +14,16 @@ export default function Landing() {
       <Nav />
       <main>
         <Hero live={live} />
+        <FirstProof />
+        <WhyNow />
+        <Tracks />
         <Now live={live} />
-        <Mechanism />
-        <TwoOutcomes />
+        <KeyVsSeed />
         <Thieves live={live} />
+        <Import />
         <Canary live={live} />
         <Proof />
+        <Limits />
         <Faq />
       </main>
       <Footer />

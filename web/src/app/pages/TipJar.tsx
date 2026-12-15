@@ -70,7 +70,7 @@ export default function TipJar() {
             <div className="cm-field" style={{ marginTop: 0 }}>
               <label className="cm-label" htmlFor="t-amt">Amount (GNOT)</label>
               <input id="t-amt" className="cm-input" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.trim())} aria-invalid={!amtOk} aria-describedby="t-amt-h" />
-              <p id="t-amt-h" className={`cm-hint ${!amtOk ? 'cm-hint--bad' : ''}`}>{amtOk ? 'Sent with the call. The fee is small (about 0.1 GNOT of gas).' : 'A positive amount, up to 6 decimals.'}</p>
+              <p id="t-amt-h" className={`cm-hint ${!amtOk ? 'cm-hint--bad' : ''}`}>{amtOk ? 'Sent with the call. A tip used about 7.5 million gas on Onyx.' : 'A positive amount, up to 6 decimals.'}</p>
             </div>
           </div>
           {toOk && <SealState address={to} compact />}

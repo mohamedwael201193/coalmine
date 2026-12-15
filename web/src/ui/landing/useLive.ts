@@ -1,19 +1,21 @@
-import { useCanary, useChainStatus, useOverview, useThieves, snapshot } from '../../chain/queries';
-import type { NetId } from '../../chain/networks';
+import { useCanary, useChainStatus, useOverview, useQrcOverview, useThieves, useTipJar, snapshot } from '../../chain/queries';
+import { CHAIN_PARAMS, type NetId } from '../../chain/networks';
 
-/** Settle delay per network from SPEC.md (vault constants). Shown as Recorded until a realm answers. */
-export const SPEC_SETTLE: Record<NetId, number> = { testnet: 30, mainnet: 1200 };
+/** Settle delay per network (coalcore3 parameter W). Shown as Recorded until a realm answers. */
+export const SPEC_SETTLE: Record<NetId, number> = { testnet: CHAIN_PARAMS.testnet.W, mainnet: CHAIN_PARAMS.mainnet.W };
 
 /** Everything the landing needs, each figure with its honest source. */
 export function useLive(net: NetId) {
   const st = useChainStatus(net);
-  const drill = useOverview(net, 'drillvault');
   const prod = useOverview(net, 'vault');
+  const drill = useOverview(net, 'drillvault');
   const canary = useCanary(net);
-  const thieves = useThieves(net, 'drillvault');
+  const qrc = useQrcOverview(net);
+  const tipjar = useTipJar(net);
+  const thieves = useThieves(net, 'vault');
   const snap = snapshot.networks[net];
   const live = !!st.data && !st.isPlaceholderData && !st.isError;
-  const realmStates = [prod, drill, canary].map((q) => (q.data ? q.data.state : q.isError ? 'error' : 'loading'));
+  const realmStates = [qrc, prod, drill, canary, tipjar].map((q) => (q.data ? q.data.state : q.isError ? 'error' : 'loading'));
   const deployed = realmStates.filter((s) => s === 'ok').length;
   const realmsKnown = realmStates.every((s) => s === 'ok' || s === 'not-deployed');
   return {
@@ -21,7 +23,7 @@ export function useLive(net: NetId) {
     chainId: st.data?.chainId ?? snap.chainId ?? '',
     heightSource: (live ? 'LIVE' : 'RECORDED') as 'LIVE' | 'RECORDED',
     snapshotAt: snapshot.capturedAt,
-    deployed, realmsKnown,
-    drill, prod, canary, thieves,
+    deployed, realmsKnown, realmCount: realmStates.length,
+    drill, prod, canary, qrc, tipjar, thieves,
   };
 }

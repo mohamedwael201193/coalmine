@@ -118,7 +118,7 @@ function SealStep({ seed }: { seed: { salt?: string; addr?: string } }) {
         }} />
         <Fields prefix="s" defs={DEFS} value={f} set={setF} />
         {h && <><p className="cm-muted" style={{ margin: 0 }}>These values hash to commit <span className="cm-mono">{h.slice(0, 16)}…</span>. coalqrc needs that exact commit.</p><CommitState h={h} /></>}
-        <Notice>The seal publishes the account-level xpub, which is public data, and asks for about 0.55 billion gas, so the fee is higher than a normal call (about 1.1 GNOT on Onyx, about 0.55 GNOT of gas on mainnet).</Notice>
+        <Notice>The seal publishes the account-level xpub, which is public data. It used about 0.55 billion gas on Onyx (0.55 GNOT at 1 ugnot per 1,000 gas), far more than a normal call. The review shows the exact fee before you sign.</Notice>
         <div className="cm-act__go">
           <button type="button" className="cm-btn cm-btn--primary" disabled={!!why || !ready || tx.busy} onClick={() => tx.review(calls.seal({ ...f, pub33: strip(f.pub33), chain32: strip(f.chain32), rootSha: strip(f.rootSha), rootKec: strip(f.rootKec), salt32: strip(f.salt32) }, D2))}>Review the seal<ArrowRight size={18} aria-hidden className="cm-go" /></button>
           <GateLine why={why} />

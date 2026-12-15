@@ -82,7 +82,7 @@ function Escalate() {
           <ul className="cm-steps-list">
             <li>Any funded wallet may send it: the proof is the authority, not the sender.</li>
             <li>It replaces an xpub seal only while that seal is provisional. After D2 blocks nothing changes a seal.</li>
-            <li>About 0.8 billion gas, so about 1.6 GNOT of fee on Onyx.</li>
+            <li>It used about 0.8 billion gas on Onyx. The review shows the exact fee before you sign.</li>
           </ul>
           <Code text={`./rescue escalate --account 0 --index 0 --salt <salt from step 1> --json${net === 'mainnet' ? ' --chain-id gnoland-1' : ''}`} />
           <PasteBox id="e-paste" label="Paste the output of rescue escalate --json" expectFn="Escalate" hint="The eight Escalate arguments fill in below." onValue={(p) => {

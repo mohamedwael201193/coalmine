@@ -14,12 +14,14 @@ import { PROOFS } from '../data/proofs';
 import { shorten } from '../lib/format';
 
 const BOUNDS: [string, string, string][] = [
-  ['Lamport verify gas', '6.0M with a SHA-256 root, 7.4M with a Keccak-256 root', 'DESIGN_COALMINE_V7.md, probe3'],
-  ['Lamport spend transaction', 'About 16.6 KB', 'DESIGN_COALMINE_V7.md'],
-  ['HMAC-SHA512 on chain', '12.1M gas', 'DESIGN_COALMINE_V7.md, probe8'],
-  ['xpub claim, full on-chain path', '757M to 815M gas', 'DESIGN_COALMINE_V7.md, probe8'],
-  ['Settle delay W', '30 blocks on testnet, 1200 on mainnet', 'SPEC.md'],
-  ['Commit age N, dispute window D2, pending cap', '5 blocks, 20 blocks, 8 per account', 'SPEC.md'],
+  ['Commit (coalqrc)', '6.7M gas', 'gno/V3_LIVE_TEST.md, Onyx'],
+  ['Seal with the account xpub', '541M to 552M gas', 'gno/V3_LIVE_TEST.md, Onyx'],
+  ['Escalate with the m/44\'/118\' ancestor', '804M gas', 'gno/V3_LIVE_TEST.md, Onyx'],
+  ['Lamport spend (SpendLamport, tip jar Withdraw)', '277M to 282M gas, about 34 KB of arguments', 'gno/V3_LIVE_TEST.md, Onyx'],
+  ['Refused Request on a sealed account', '10.6M to 12.5M gas, plus about 0.1 GNOT storage deposit', 'gno/V3_LIVE_TEST.md, Onyx'],
+  ['Published-key Attempt (first / repeated)', '1.50B gas / 5.4M gas', 'gno/V3_LIVE_TEST.md, Onyx'],
+  ['Settle delay W, dispute window D2, commit age N', 'testnet 30 / 20 / 5 blocks, mainnet 1200 / 1200 / 5 blocks', 'gno/BUILD_V3.md'],
+  ['Lamport leaves per account, pending cap', '64, shared by every consumer of coalqrc; 8 pending outflows', 'gno/BUILD_V3.md'],
 ];
 
 const TABS = [
@@ -30,9 +32,9 @@ const TABS = [
 ] as const;
 
 const STOPS: [string, string, string, string][] = [
-  ['Read the realm yourself', 'One command returns the drill vault render straight from the node.', 'Commands', '#commands'],
-  ['Match the key to the account', 'Derive the address from the published key and compare it with the one the realm names.', 'Try it', '/try#account'],
-  ['Sign with it and watch it fail', 'Sign a withdrawal, send it, and find the attempt in the Hall of Thieves.', 'Try it', '/try#sign'],
+  ['A sealed account\'s own key, refused', 'Request of 1.5 GNOT from a sealed account at block 1,870,965: the transaction succeeds, the vault returns 0 and logs "account sealed".', 'Open the transaction', 'tx:Oq8ss4Jmy+QBrHrCsMQftOkA1UbaDVnH41ZoujHohpo='],
+  ['A thief\'s request, voided by a late seal', 'The seed holder sealed after the thief asked. Settle(2) at block 1,871,017 voided it, 12 blocks before it would have paid.', 'Open the transaction', 'tx:yCYUz4iAknh19x4DK1vjI0JONZR77+YjRteK2apCBQM='],
+  ['Read both from the node yourself', 'One command returns the coalmine3 Hall of Thieves, another the coalqrc seal list. The tests run from the repository root.', 'Commands', '#commands'],
 ];
 
 function RealmRow({ k }: { k: (typeof REALM_KEYS)[number] }) {
@@ -66,7 +68,7 @@ export default function Judges() {
           <div className="cm-wrap cm-proof" style={{ alignItems: 'center' }}>
             <div style={{ display: 'grid', gap: 18 }}>
               <h1 id="j-h" className="cm-display cm-h1" style={{ fontSize: 'clamp(2.5rem, 5vw, 4.4rem)' }}>Verify it yourself.</h1>
-              <p className="cm-lead">Every claim on this site has a check that runs in your browser, a command, a source file, or a transaction to open.</p>
+              <p className="cm-lead">Two Onyx transactions carry the whole idea: a valid key refused after a seal, and a thief's request voided by a late seal. Every other claim has a check in your browser, a command, a source file, or a transaction to open.</p>
               <div className="cm-row"><NetSwitch net={net} setNet={setNet} /><span className="cm-muted">Reading {NETWORKS[net].label}</span></div>
             </div>
             <LiveReceipt />
@@ -81,7 +83,9 @@ export default function Judges() {
                   <span className="cm-mech__dot" style={{ width: 36, height: 36, fontSize: 17, borderWidth: 2 }} aria-hidden>{i + 1}</span>
                   <h2 style={{ margin: 0, font: '650 19px/1.3 var(--cm-body)' }}>{h}</h2>
                   <p className="cm-muted" style={{ margin: 0 }}>{p}</p>
-                  {to.startsWith('#')
+                  {to.startsWith('tx:')
+                    ? <a className="cm-btn cm-btn--sm" style={{ justifySelf: 'start', marginTop: 6 }} href={txUrl('testnet', to.slice(3))} target="_blank" rel="noreferrer noopener">{l}<ExternalLink size={16} aria-hidden /></a>
+                    : to.startsWith('#')
                     ? <a className="cm-btn cm-btn--sm" style={{ justifySelf: 'start', marginTop: 6 }} href={to} onClick={(e) => { e.preventDefault(); navi(`/judges${to}`, { replace: true }); document.getElementById('j-tabs')?.scrollIntoView({ behavior: 'smooth' }); }}>{l}</a>
                     : <Link className="cm-btn cm-btn--sm" style={{ justifySelf: 'start', marginTop: 6 }} to={to}>{l}<ArrowRight size={18} aria-hidden className="cm-go" /></Link>}
                 </li>
@@ -95,7 +99,7 @@ export default function Judges() {
 
               {tab === 'commands' && (
                 <section className="cm-card cm-card__pad" style={{ display: 'grid', gap: 22 }} aria-label="Commands">
-                  {([['Read the drill vault from the node with gnokey', cmd.gnokey], ['The same read with curl', cmd.curl], ['Run the realm and package tests from the repository root', cmd.test]] as const).map(([l, c]) => (
+                  {([['Read the coalmine3 Hall of Thieves with gnokey', cmd.gnokey], ['The same read with curl', cmd.curl], ['Read the coalqrc seal and rescue list', cmd.qrc], ['Run the realm and package tests from the repository root', cmd.test]] as const).map(([l, c]) => (
                     <div key={l} style={{ display: 'grid', gap: 8 }}><h3 style={{ margin: 0, font: '600 16px var(--cm-body)' }}>{l}</h3><Code text={c} /></div>
                   ))}
                 </section>
@@ -128,12 +132,12 @@ export default function Judges() {
 
               {tab === 'bounds' && (
                 <section className="cm-card" aria-label="Measured bounds">
-                  <div className="cm-card__h"><h2>Recorded measurements and constants</h2><Tag kind="RECORDED" /></div>
+                  <div className="cm-card__h"><h2>Measured on Onyx, and the chain constants</h2><Tag kind="RECORDED" /></div>
                   <div className="cm-scroll-x"><table className="cm-table">
                     <thead><tr><th scope="col">Quantity</th><th scope="col">Value</th><th scope="col">Where it comes from</th></tr></thead>
                     <tbody>{BOUNDS.map(([a, b, c]) => (<tr key={a}><th scope="row" style={{ fontWeight: 500 }}>{a}</th><td className="cm-num">{b}</td><td className="cm-muted">{c}</td></tr>))}</tbody>
                   </table></div>
-                  <div className="cm-card__foot"><span className="cm-muted">These come from the design documents in the repository. The live checks above are the ones this page runs.</span></div>
+                  <div className="cm-card__foot"><span className="cm-muted">Gas figures were measured on Onyx and are recorded in the repository. Onyx charged 1 ugnot per 1,000 gas. The live checks above are the ones this page runs.</span></div>
                 </section>
               )}
             </div>
