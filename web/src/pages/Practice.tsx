@@ -235,6 +235,7 @@ export default function Practice() {
                   </Notice>
                 )}
                 <div className="cm-act__go">
+                  {!done && ph?.kind === 'idle' && !r.isRunning && <button type="button" className="cm-btn cm-btn--primary" onClick={() => void r.run()}>Continue where you stopped<ArrowRight size={18} aria-hidden className="cm-go" /></button>}
                   <button type="button" className="cm-btn" onClick={() => { r.reset(); setShowSeed(false); runner.current = null; tick(); }}>{done ? 'Practise again with a new account' : 'Start over with a new account'}</button>
                   {!done && <span className="cm-muted">The old throwaway account and its test coins are left behind.</span>}
                 </div>

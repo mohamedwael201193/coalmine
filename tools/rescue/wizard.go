@@ -157,7 +157,7 @@ func wizard() (err error) {
 	}()
 
 	fmt.Fprintln(stdout, "Coalmine rescue")
-	fmt.Fprintln(stdout, "This tool works offline. Your seed phrase stays on this computer and is never shown or saved.")
+	fmt.Fprintln(stdout, "Your seed phrase stays on this computer and is never shown or saved. The tool reads only public data from the chain, and only to warn you.")
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, "What do you want to do?")
 	fmt.Fprintln(stdout, "  1  Seal step 1: Commit   (makes a fingerprint to paste into the Commit box on the site)")
@@ -247,6 +247,16 @@ func wizard() (err error) {
 	}
 	addr := keys[idx].Addr
 	base := []string{"--account", "0", "--index", strconv.Itoa(idx), "--json"}
+	if step == "1" || step == "2" {
+		ok, gerr := siblingGuard(mn, idx)
+		if gerr != nil {
+			return gerr
+		}
+		if !ok {
+			fmt.Fprintln(stdout, "Stopped. Nothing was made. Move the coins out of the other accounts, or use a new account, then run this tool again.")
+			return nil
+		}
+	}
 
 	var out map[string]string
 	var text string
@@ -331,6 +341,59 @@ func wizard() (err error) {
 		fmt.Fprintln(stdout, "Any funded wallet can send it. Clear your clipboard afterwards: it holds the coin-level key.")
 	}
 	return nil
+}
+
+// siblingSentence is what sealing does to the other accounts of the same seed phrase. Seal publishes the account-level
+// xpub with its chain code; with it and ONE leaked child key anybody can compute every other child key of that account.
+const siblingSentence = "Sealing publishes a value shared by every account made from this seed phrase. After that, if the key of any one of them leaks, all of them are open. Move coins out of the other accounts first, or use a new account."
+
+// siblingLookup returns the ugnot an address holds on chain. A test replaces it.
+var siblingLookup = func(addr string) (int64, error) {
+	a, err := openChain(defaultRemote).account(addr)
+	if err != nil && strings.Contains(err.Error(), "never received") {
+		return 0, nil
+	}
+	return a.ugnot, err
+}
+
+// siblingGuard prints the warning, lists the first five accounts of the seed with what each holds on chain, and only
+// continues when the person types yes. It returns false when they decline.
+func siblingGuard(mn string, idx int) (bool, error) {
+	fmt.Fprintln(stdout)
+	fmt.Fprintln(stdout, "!!! "+siblingSentence)
+	fmt.Fprintln(stdout, "The first five accounts of this seed phrase (all of them share that value):")
+	var holding []string
+	for i := 0; i < wizardAddrs; i++ {
+		k, err := derive(mn, 0, uint32(i))
+		if err != nil {
+			return false, err
+		}
+		mark := ""
+		if i == idx {
+			mark = "   <- the one you are sealing"
+		}
+		held := "could not read the chain"
+		if u, lerr := siblingLookup(k.Addr); lerr == nil {
+			held = gnot(u) + " GNOT"
+			if u > 0 && i != idx {
+				holding = append(holding, k.Addr)
+			}
+		}
+		fmt.Fprintf(stdout, "  %d  %s   %s%s\n", i+1, k.Addr, held, mark)
+	}
+	if len(holding) > 0 {
+		fmt.Fprintln(stdout, "!!! These other accounts of the same seed hold coins. Move them to a different seed first:")
+		for _, a := range holding {
+			fmt.Fprintln(stdout, "!!!   "+a)
+		}
+	} else {
+		fmt.Fprintln(stdout, "(Only public data was read from the chain. Accounts beyond the first five are not checked: look at them in Adena too.)")
+	}
+	a, err := ask("Type yes if the other accounts are empty or you accept the risk, or press Enter to stop: ")
+	if err != nil {
+		return false, err
+	}
+	return strings.EqualFold(a, "yes"), nil
 }
 
 // findSalt returns the salt saved by step 1 for addr, or asks for it.

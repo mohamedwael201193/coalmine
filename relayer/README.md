@@ -11,10 +11,16 @@ Tx building and signing use the official `@gnolang/tm2-js-client` and `@gnolang/
 | `GET /health` | `{ok:true}` |
 | `GET /status` | relayer address, balance (ugnot), chain height, counters, limits |
 | `POST /attempt` | body `{addr, to, amount, nonce, sig64, thief?}` (all strings; `amount` ugnot) |
+| `POST /fund` | body `{addr}`: sends `RELAYER_FUND_UGNOT` test GNOT to one brand-new address (used by the site's `/practice` page) |
 
 `/attempt` success: `{ok:true, txHash, height, outcome, gasUsed, relayer, thief, note}`. `outcome` is the verdict the realm returned (`valid key, refused` for a published key). Errors: `{ok:false, error}` with 400 (shape), 422 (account not published, signature does not verify, realm aborted), 429 (rate limit, `Retry-After`), 502 (chain), 503 (relayer out of GNOT).
 
 Not spent on: malformed bodies, unpublished accounts (checked with `Render("ai/account/<addr>")`), signatures that do not verify against the published key, repeated identical requests (answered from a 10 minute memory).
+
+### POST /fund
+Gives a browser tab a throwaway account to practise with. `{ok:true, txHash, height, amountUgnot, relayer, note}` on success. Refusals are `{ok:false, error}`: 400 (bad body or an address whose bech32 checksum is wrong), 409 (the address already holds GNOT), 429 (more than `RELAYER_FUND_IP_PER_HOUR` per client IP per hour, or `RELAYER_FUND_PER_DAY` grants today for everyone; `Retry-After` is set), 503 (balance too low: after the grant the relayer must still hold `RELAYER_MIN_BALANCE_UGNOT`; the message says so), 502 (chain error; the rate-limit slot is given back). One grant per address: asking again returns the first answer with `repeated:true` and sends nothing. Testnet only (the process refuses to start on gnoland-1). `GET /status` has a `fund` block: `amountUgnot`, `perIpPerHour`, `perDay`, `grantedTotal`, `remainingToday`, `remainingByBalance` (grants the balance can still pay).
+
+Measured on Onyx (see the site's /practice page): one full run costs about 3.03 GNOT (fees 0.96, the rest is storage deposits kept by the realms; about 0.17 GNOT comes back at the end), so the default grant is 3.2 GNOT.
 
 ### Shared address, stated plainly
 `Attempt` records the transaction CALLER as the thief. Relayed attempts therefore all appear on chain under the relayer address. The browser's own derived thief address is only echoed in the response (`thief`) and written to the tx memo (`coalmine relay thief=g1...`). Every response carries a `note` saying this; the UI must show it. Wallet users (Adena) call `Attempt` themselves and appear under their own address. The deployed realm was not changed.
@@ -35,6 +41,9 @@ Not spent on: malformed bodies, unpublished accounts (checked with `Render("ai/a
 | `RELAYER_TRUST_HOPS` | `2` | proxies in front of the app; client IP = that many entries from the right of `X-Forwarded-For` (Render: leave at 2, check `/status` behaviour after deploy) |
 | `RELAYER_ALLOWED_ORIGINS` | `*` | comma list of allowed CORS origins; set to the Vercel URL |
 | `RELAYER_MIN_BALANCE_UGNOT` | `3000000` | below this the relayer answers 503 |
+| `RELAYER_FUND_UGNOT` | `3200000` | ugnot sent by `/fund` (1 to 50,000,000) |
+| `RELAYER_FUND_IP_PER_HOUR` | `3` | grants per client IP per hour |
+| `RELAYER_FUND_PER_DAY` | `60` | grants per day, all clients |
 | `PORT` | `8787` | Render injects `PORT` |
 
 Cost note: Onyx charges the declared fee (`gas_wanted / 1000 * price`), so an `Attempt` of about 1.5 billion gas costs about 1.5 to 1.8 GNOT. The relayer key currently holds 30 GNOT, so roughly 15 attempts. Top up from the deployer when needed: `gnokey maketx send -send 30000000ugnot -to <RELAYER_ADDRESS> ... tavern-test`.
@@ -53,7 +62,7 @@ Cost note: Onyx charges the declared fee (`gas_wanted / 1000 * price`), so an `A
 ```
 cd relayer
 npm install
-npm test                         # 13 tests, fake chain, no network
+npm test                         # 22 tests, fake chain, no network
 npm run build
 set -a; . ../.env; set +a        # RELAYER_* from the gitignored root .env
 npm run dev

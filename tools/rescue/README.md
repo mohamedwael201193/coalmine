@@ -23,7 +23,7 @@ sh coalmine/tools/rescue/start.sh
 Ready builds are included for Windows x64, Apple Silicon, Intel Macs and Linux x64 (`bin/`, with
 `bin/SHA256SUMS.txt`). Anything else: install Go and run `go run .` in this folder.
 
-The builds are reproducible, so you can check that they come from this source. With Go 1.27.5, in
+The builds are reproducible, so you can check that they come from this source. With Go 1.26.5 (the version these were built with), in
 this folder:
 
 ```
@@ -34,6 +34,10 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o r
 ```
 
 The SHA-256 of each file then matches `bin/SHA256SUMS.txt`.
+
+## Seal warning (siblings)
+
+Before it makes a Commit or a Seal the tool prints: "Sealing publishes a value shared by every account made from this seed phrase. After that, if the key of any one of them leaks, all of them are open. Move coins out of the other accounts first, or use a new account." It lists the first five accounts of the seed, reads what each holds from the chain (public data only), names any other account that holds coins, and goes on only when you type yes. The no-install path is `web/public/coalmine-offline.html` (see the site's Seal page); this tool is the command-line alternative.
 
 ## What it asks
 

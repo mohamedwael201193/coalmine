@@ -111,12 +111,4 @@ export function lamportVerify(msg: Uint8Array, leaf: number, s: LamportSig, root
   return bytesToHex(hs) === bytesToHex(rootSha) && bytesToHex(hk) === bytesToHex(rootKec);
 }
 
-/** qrc.AuthMessage: the text whose Lamport digest a leaf signs. */
-export function authMessage(chainId: string, registry: string, consumer: string, addr: string, leaf: number, payload: string): string {
-  return `coalqrc:authorize:v1:${chainId}:${registry}:${consumer}:${addr}:${leaf}:${payload}`;
-}
-
-/** coalmine:withdraw message of the drill Attempt. */
-export function attemptMessage(chainId: string, addr: string, to: string, amount: bigint | number | string, nonce: bigint | number | string): string {
-  return `coalmine:withdraw:${chainId}:${addr}:${to}:${BigInt(amount)}:${BigInt(nonce)}`;
-}
+export { authMessage, attemptMessage } from './adapter';
