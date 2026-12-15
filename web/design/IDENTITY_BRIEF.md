@@ -39,3 +39,9 @@ Every number or picture carries one of four tags: Live (read from the chain just
 - App: coal sidebar with five sections (Overview, Vault, Rescue, Activity, Canary) and sub-tabs in the URL; tablet rail; phone top bar, drawer and bottom nav; Back to site always present.
 - Try: eight chapters with progress, segmented bar, rail, Back and Next, arrow keys, chapter in the URL hash, Open the app door always visible.
 - Judges: summary first (live receipt of checks run in the browser), three stops, then commands, realms, transactions and measured bounds as tabs in the URL hash.
+
+## Figures, art and backgrounds (second pass)
+
+- Figures are hairline isometric plates: one ink stroke weight, flat faces, captions in the corners, a live readout bottom right. Every key drawn in a figure does something real or says plainly that it is drawn.
+- Generated art sits only on coal bands and behind a scrim, never under body text without one. Canary yellow stays the one accent.
+- WebGL backgrounds mount when their band is near the viewport and the browser is idle, and never with reduced motion. Without them the band keeps its coal texture.

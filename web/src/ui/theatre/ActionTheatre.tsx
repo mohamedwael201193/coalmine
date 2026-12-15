@@ -106,20 +106,44 @@ export function ActionTheatre({ title, from, to, stages, idx, outcome, startedAt
 }
 
 /** A printed receipt: every line is a real value from the response. */
-export function Receipt({ heading, lines, action }: { heading: string; lines: { k: string; v: ReactNode }[]; action?: ReactNode }) {
+/** A thermal printer: the status screen says what it is doing, and the paper feeds out line by line once `ready`. */
+export function Printer({ status, done, ready = true, children, className = '' }: { status: ReactNode; done: ReactNode; ready?: boolean; children: ReactNode; className?: string }) {
   const still = useReducedMotion();
+  const [printed, setPrinted] = useState(!!still && ready);
+  useEffect(() => {
+    if (!ready) { setPrinted(false); return; }
+    if (still) { setPrinted(true); return; }
+    const t = window.setTimeout(() => setPrinted(true), 2100);
+    return () => window.clearTimeout(t);
+  }, [still, ready]);
   return (
-    <div className="cm-rcpt">
-      <div className="cm-rcpt__slot" aria-hidden />
-      <div className="cm-rcpt__clip">
-        <motion.div className="cm-rcpt__paper" initial={still ? false : { y: '-102%' }} animate={{ y: '0%' }} transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1], delay: 0.35 }}>
-          <p className="cm-rcpt__h">{heading}</p>
-          <dl>
-            {lines.map((l) => <div key={l.k}><dt>{l.k}</dt><dd>{l.v}</dd></div>)}
-          </dl>
-          {action && <div className="cm-rcpt__act">{action}</div>}
-        </motion.div>
+    <div className={`cm-printer ${printed ? 'is-done' : 'is-printing'} ${className}`}>
+      <div className="cm-printer__body">
+        <div className="cm-printer__screen" role="status">
+          {printed
+            ? <svg className="cm-printer__ico is-ok" viewBox="0 0 16 16" aria-hidden><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg>
+            : <svg className="cm-printer__ico" viewBox="0 0 16 16" aria-hidden><circle cx="8" cy="8" r="5.5" /></svg>}
+          <span>{printed ? done : status}</span>
+        </div>
+        <div className="cm-printer__slot" aria-hidden />
+      </div>
+      <div className="cm-printer__clip">
+        {ready && <div className="cm-printer__paper">{children}</div>}
       </div>
     </div>
+  );
+}
+
+export function Receipt({ heading, lines, action, status = 'Printing the receipt', done = 'Receipt printed' }: {
+  heading: string; lines: { k: string; v: ReactNode }[]; action?: ReactNode; status?: string; done?: string;
+}) {
+  return (
+    <Printer status={status} done={done}>
+      <p className="cm-rcpt__h">{heading}</p>
+      <dl>
+        {lines.map((l) => <div key={l.k}><dt>{l.k}</dt><dd>{l.v}</dd></div>)}
+      </dl>
+      {action && <div className="cm-rcpt__act">{action}</div>}
+    </Printer>
   );
 }

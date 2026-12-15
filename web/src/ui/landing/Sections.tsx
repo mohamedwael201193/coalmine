@@ -1,3 +1,4 @@
+import { Printer } from '../theatre/ActionTheatre';
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { TV1 } from '../../lib/artefact';
 import { ArrowRight, Plus } from 'lucide-react';
@@ -11,6 +12,10 @@ import { Count, Reveal, Rise, Skeleton, SvgCheck, Tag } from '../bits';
 import { useNet } from '../NetContext';
 import { SPEC_SETTLE, type useLive } from './useLive';
 import type { Thief } from '../../chain/parse';
+import { Backdrop, OptionalArt } from '../fx/Backdrop';
+import { HEX } from '../fx/palette';
+import { VaultFig } from '../figures/VaultFig';
+import { CanaryFig } from '../figures/CanaryFig';
 
 type Live = ReturnType<typeof useLive>;
 
@@ -94,6 +99,7 @@ export function Mechanism() {
             </Reveal>
           ))}
         </div>
+        <Reveal className="cm-mech__fig"><VaultFig n={1} /></Reveal>
       </div>
     </section>
   );
@@ -165,7 +171,8 @@ export function Thieves({ live }: { live: Live }) {
   const q = live.thieves;
   const rows = q.data?.state === 'ok' ? [...q.data.data].reverse().slice(0, 8) : [];
   return (
-    <section className="cm-sec cm-sec--dark" id="thieves" data-dark aria-labelledby="thieves-h">
+    <section className="cm-sec cm-sec--dark cm-sec--coal" id="thieves" data-dark aria-labelledby="thieves-h">
+      <Backdrop kind="topo" className="cm-sec__fx" props={{ color: HEX.canary, opacity: 0.32, lineCount: 22, speed: 0.35, intro: false, glow: 0.2, brightness: 0.9 }} />
       <div className="cm-wrap cm-hall">
         <div className="cm-hall__copy">
           <Rise as="h2" id="thieves-h" className="cm-display cm-h2" text="The Hall of Thieves." />
@@ -193,25 +200,19 @@ export function Canary({ live }: { live: Live }) {
   return (
     <section className="cm-sec" id="canary" aria-labelledby="canary-h">
       <div className="cm-wrap">
-        <div className="cm-sec__head">
-          <Rise as="h2" id="canary-h" className="cm-display cm-h2" text="If the curve breaks, the canary goes first." />
-          <p className="cm-lead">A bounty sits on an account nobody holds a key for. Whoever signs for it takes the bounty and trips the production vault, so a break is public on the same block.</p>
+        <div className="cm-sec__head cm-sec__head--split cm-canary__head">
+          <div className="cm-canary__copy">
+            <Rise as="h2" id="canary-h" className="cm-display cm-h2" text="If the curve breaks, the canary goes first." />
+            <p className="cm-lead">A bounty sits on an account nobody holds a key for. Whoever signs for it takes the bounty and trips the production vault, so a break is public on the same block.</p>
+          </div>
+          <div className="cm-canary__photo" aria-hidden>
+            <OptionalArt src="/art/canary-cage.webp" width={487} height={720} />
+          </div>
         </div>
         <div className="cm-canary">
-          <Reveal className="cm-card cm-canary__art" >
-            <div style={{ marginBottom: 8 }}><Tag kind="ILLUSTRATION" /></div>
-            <svg viewBox="0 0 460 220" role="img" aria-label="The canary account holds the bounty; a signature for it trips the vault">
-              <rect className="cm-cy-ink" x="20" y="90" width="130" height="80" rx="14" />
-              <circle className="cm-cy-fill" cx="85" cy="118" r="14" />
-              <text className="cm-cy-text" x="85" y="152" textAnchor="middle">Canary account</text>
-              <text className="cm-cy-sub" x="85" y="190" textAnchor="middle">no known key</text>
-              <path className="cm-cy-mute" d="M150 130 H300" />
-              <path className="cm-cy-thief" d="M220 112 l16 36 M236 112 l-16 36" />
-              <text className="cm-cy-sub" x="228" y="100" textAnchor="middle">a valid signature</text>
-              <rect className="cm-cy-ink" x="300" y="90" width="140" height="80" rx="14" />
-              <text className="cm-cy-text" x="370" y="126" textAnchor="middle">Production vault</text>
-              <text className="cm-cy-sub" x="370" y="148" textAnchor="middle">trips, voids payouts</text>
-            </svg>
+          <Reveal className="cm-canary__fig">
+            <CanaryFig n={2} tag={<Tag kind="ILLUSTRATION" />}
+              status={v ? (v.demonstrated ? `Signed for at block ${v.tripHeight}` : 'Never signed for, read from chain') : 'Nobody holds this key'} />
           </Reveal>
           <Reveal className="cm-card cm-card__pad" delay={0.08}>
             <div className="cm-out__top" style={{ marginBottom: 18 }}><h3 className="cm-display cm-h3">The canary realm</h3>{v ? <Tag kind="LIVE" /> : <Tag kind="WAIT">{c?.state === 'not-deployed' ? 'Not deployed' : 'Checking'}</Tag>}</div>
@@ -255,12 +256,13 @@ export function LiveReceipt() {
   const q = useChecks(net);
   const pass = q.data?.filter((c) => c.status === 'pass').length ?? 0;
   return (
-    <div className="cm-card cm-card__pad cm-receipt" data-dark role="region" aria-label="Checks run in your browser">
-      <div className="cm-receipt__bar"><b>Run in your browser just now</b>{q.data ? <Tag kind="LIVE">{pass} of {q.data.length} pass</Tag> : <Tag kind="WAIT">Running</Tag>}</div>
-      {q.isLoading && <><Skeleton h={16} /><Skeleton h={16} w="70%" /></>}
-      {q.isError && <p style={{ margin: 0 }}>The checks could not reach the RPC. They run again every minute.</p>}
-      {q.data && <CheckList checks={q.data} />}
-      <p className="cm-muted" style={{ margin: 0, fontSize: 15 }}>Waiting means a realm is not deployed yet. It is never counted as a pass.</p>
+    <div className="cm-receipt" role="region" aria-label="Checks run in your browser">
+      <Printer ready={!!q.data || q.isError} status="Running the checks in your browser" done={q.data ? `${pass} of ${q.data.length} pass, just now` : 'The RPC did not answer'}>
+        <div className="cm-receipt__bar"><b>Checks, {NETWORKS[net].label}</b>{q.data ? <Tag kind="LIVE">{pass} of {q.data.length} pass</Tag> : <Tag kind="WAIT">Retrying</Tag>}</div>
+        {q.isError && <p style={{ margin: 0 }}>The checks could not reach the RPC. They run again every minute.</p>}
+        {q.data && <CheckList checks={q.data} />}
+        <p className="cm-receipt__foot">Waiting means a realm is not deployed yet. It is never counted as a pass.</p>
+      </Printer>
     </div>
   );
 }
@@ -324,7 +326,7 @@ export function Faq() {
 export function Footer() {
   const { net } = useNet();
   return (
-    <footer className="cm-foot" data-dark>
+    <footer className="cm-foot cm-sec--coal" data-dark>
       <div className="cm-wrap">
         <div className="cm-foot__close">
           <h2 className="cm-display cm-h2" style={{ fontSize: 'clamp(2.1rem, 4.2vw, 3.6rem)', margin: 0 }}>The key is on the page.</h2>

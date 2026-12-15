@@ -219,6 +219,6 @@ img, svg { display: block; }
 /* Single-column grids: let long unbroken text (realm paths, hashes) wrap instead of widening the page. */
 .cm-side__group, .cm-side__foot, .cm-wallet, .cm-grid:not([class*='cm-grid--']), .cm-stat, .cm-journey__steps, .cm-act, .cm-steps-list, .cm-empty,
 .cm-field, .cm-sec__head, .cm-hero__copy, .cm-fig, .cm-mech__step, .cm-out, .cm-hall__copy, .cm-ledger__empty, .cm-stops, .cm-checks, .cm-receipt, .cm-faq,
-.cm-th, .cm-th__why, .cm-rcpt__paper dl, .cm-ch, .cm-attempt { grid-template-columns: minmax(0, 1fr); }
+.cm-th, .cm-th__why, .cm-printer__paper dl, .cm-ch, .cm-attempt { grid-template-columns: minmax(0, 1fr); }
 .cm-wrap[style*='grid'] { grid-template-columns: minmax(0, 1fr); }
 .cm-hint, .cm-act__blocked, .cm-muted, .cm-kv dd { overflow-wrap: anywhere; }

@@ -5,6 +5,8 @@ import { NETWORKS } from '../../chain/networks';
 import { Count, Rise, Tag } from '../bits';
 import { useNet } from '../NetContext';
 import { KeyPlate } from './KeyPlate';
+import { Backdrop, OptionalArt } from '../fx/Backdrop';
+import { HEX } from '../fx/palette';
 import type { useLive } from './useLive';
 
 export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
@@ -18,6 +20,12 @@ export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
       : <Tag kind="ILLUSTRATION">How each attempt ends</Tag>;
   return (
     <section className="cm-hero" data-dark aria-labelledby="hero-h">
+      <OptionalArt src="/art/hero-shaft.webp" srcSet="/art/hero-shaft-960.webp 960w, /art/hero-shaft.webp 1916w" sizes="100vw" eager className="cm-hero__art" />
+      <Backdrop kind="glitch" className="cm-hero__fx" props={{
+        characters: '0123456789abcdef', glitchColors: [HEX.canary, HEX.onCoal], baseColor: HEX.onCoalMute, baseOpacity: 0.09,
+        fontSize: 15, spacing: 0.7, density: 0.8, glitchAmount: 0.3, speed: 0.55, cursorRadius: 160, clickEffect: 'burst', edgeFade: 0.15,
+      }} />
+      <div className="cm-hero__scrim" aria-hidden />
       <div className="cm-wrap cm-hero__grid">
         <div className="cm-hero__copy">
           <Rise as="h1" id="hero-h" immediate className="cm-display" text={'My key is public.\nMy coins are not.'} />

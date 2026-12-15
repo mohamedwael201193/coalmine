@@ -37,14 +37,29 @@
 @media (prefers-reduced-motion: reduce) { .cm-th__token { transition: none; animation: none; } .cm-th__spin { animation: none; stroke-dasharray: none; } }
 
 /* receipt printer: the end of every successful action */
-.cm-rcpt { width: min(100%, 380px); }
-.cm-rcpt__slot { height: 22px; border-radius: 12px 12px 6px 6px; background: var(--cm-coal); position: relative; }
-.cm-rcpt__slot::after { content: ''; position: absolute; left: 8%; right: 8%; bottom: 7px; height: 5px; border-radius: 3px; background: var(--cm-coal); }
-.cm-rcpt__clip { overflow: hidden; margin: -3px 14px 0; padding-bottom: 10px; }
-.cm-rcpt__paper { background: var(--cm-surface); border: 1px solid var(--cm-line); border-top: 0; padding: 16px 16px 18px; font: 500 14px/1.45 var(--cm-mono); box-shadow: 0 10px 22px rgba(17, 19, 21, 0.1); }
+.cm-printer { width: min(100%, 384px); --feed: 1.75s; }
+.cm-printer__body { position: relative; z-index: 2; padding: 14px 14px 0; border-radius: 22px 22px 14px 14px; background-color: var(--cm-coal-2);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 -10px 18px rgba(0, 0, 0, 0.35), 0 14px 30px -16px rgba(17, 19, 21, 0.6); }
+.cm-printer__screen { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 14px; border-radius: 12px; background: var(--cm-coal); color: var(--cm-on-coal); font: 500 14px var(--cm-mono); box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.7); }
+.cm-printer__ico { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--cm-canary); stroke-width: 2; stroke-dasharray: 22 12; stroke-linecap: round; animation: cm-spin 0.9s linear infinite; transform-origin: 50% 50%; }
+.cm-printer__ico.is-ok { stroke: var(--cm-held-on-coal); stroke-dasharray: none; animation: cm-ok 0.3s var(--cm-ease) both; }
+@keyframes cm-spin { to { transform: rotate(360deg); } }
+@keyframes cm-ok { from { transform: scale(0.4); opacity: 0; } }
+.cm-printer__slot { position: relative; height: 26px; }
+.cm-printer__slot::after { content: ''; position: absolute; left: 7%; right: 7%; bottom: 8px; height: 6px; border-radius: 4px; background: var(--cm-coal); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8) inset; }
+.cm-printer__clip { position: relative; z-index: 1; overflow: hidden; margin: -16px 30px 0; padding-bottom: 14px; }
+.cm-printer__clip::before { content: ''; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: 14px; background: linear-gradient(rgba(16, 18, 20, 0.35), transparent); }
+.cm-printer__paper { position: relative; padding: 24px 16px 30px; font: 500 14px/1.45 var(--cm-mono); color: var(--cm-ink); background-color: var(--cm-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .3 0 0 0 0 .25 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23p)'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 8px 10px rgba(17, 19, 21, 0.16));
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), 97.5% 100%, 95% calc(100% - 5px), 92.5% 100%, 90% calc(100% - 5px), 87.5% 100%, 85% calc(100% - 5px), 82.5% 100%, 80% calc(100% - 5px), 77.5% 100%, 75% calc(100% - 5px), 72.5% 100%, 70% calc(100% - 5px), 67.5% 100%, 65% calc(100% - 5px), 62.5% 100%, 60% calc(100% - 5px), 57.5% 100%, 55% calc(100% - 5px), 52.5% 100%, 50% calc(100% - 5px), 47.5% 100%, 45% calc(100% - 5px), 42.5% 100%, 40% calc(100% - 5px), 37.5% 100%, 35% calc(100% - 5px), 32.5% 100%, 30% calc(100% - 5px), 27.5% 100%, 25% calc(100% - 5px), 22.5% 100%, 20% calc(100% - 5px), 17.5% 100%, 15% calc(100% - 5px), 12.5% 100%, 10% calc(100% - 5px), 7.5% 100%, 5% calc(100% - 5px), 2.5% 100%, 0 calc(100% - 5px));
+  animation: cm-feed var(--feed) steps(10, end) 0.25s both; }
+@keyframes cm-feed { from { transform: translateY(-100%); } to { transform: translateY(0); } }
 .cm-rcpt__h { margin: 0 0 10px; font: 700 15px var(--cm-body); }
-.cm-rcpt__paper dl { margin: 0; display: grid; gap: 6px; }
-.cm-rcpt__paper dl > div { display: flex; justify-content: space-between; gap: 14px; border-bottom: 1px dashed var(--cm-line); padding-bottom: 6px; }
-.cm-rcpt__paper dt { color: var(--cm-mute); font-family: var(--cm-body); }
-.cm-rcpt__paper dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.cm-printer__paper dl { margin: 0; display: grid; gap: 6px; }
+.cm-printer__paper dl > div { display: flex; justify-content: space-between; gap: 14px; border-bottom: 1px dashed var(--cm-line); padding-bottom: 6px; }
+.cm-printer__paper dt { color: var(--cm-mute); font-family: var(--cm-body); }
+.cm-printer__paper dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }
 .cm-rcpt__act { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) { .cm-printer__paper { animation: none; } .cm-printer__ico { animation: none; } }

@@ -1,0 +1,69 @@
+/* ---------- hairline figures (isometric plates) */
+.fg { --fg-body: var(--cm-surface); --fg-deck: var(--cm-sunken); --fg-line: var(--cm-ink); --fg-detail: var(--cm-line-strong); --fg-live: var(--cm-canary);
+  margin: 0; display: grid; grid-template-rows: auto 1fr auto; gap: 8px; padding: 18px 20px; border-radius: var(--cm-r-card); background: var(--cm-sunken); border: 1px solid var(--cm-line); }
+.fg--dark { --fg-body: var(--cm-coal-2); --fg-deck: var(--cm-coal); --fg-line: var(--cm-on-coal-mute); --fg-detail: var(--cm-coal-line); background: var(--cm-coal); border-color: var(--cm-coal-line); color: var(--cm-on-coal); }
+.fg__cap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 16px; font: 500 14px/1.4 var(--cm-mono); color: var(--cm-mute); }
+.fg--dark .fg__cap { color: var(--cm-on-coal-mute); }
+.fg__cap output { color: var(--cm-ink); font-weight: 600; }
+.fg--dark .fg__cap output { color: var(--cm-on-coal); }
+.fg__stage { min-height: 0; display: grid; place-items: center; }
+.fg__svg { width: 100%; max-height: 520px; overflow: visible; }
+.fg-face { fill: var(--fg-body); stroke: var(--fg-line); stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.fg-face--top { fill: var(--fg-deck); }
+.fg-face--side { fill: color-mix(in srgb, var(--fg-body) 88%, var(--fg-line)); }
+.fg-plinth .fg-face { stroke: var(--fg-detail); }
+.fg-detail { fill: none; stroke: var(--fg-line); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.75; }
+.fg-bar { stroke: var(--fg-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fg-door { transition: stroke 0.25s var(--cm-ease); }
+.fg-door.is-thief { stroke: var(--cm-thief); opacity: 1; stroke-width: 2.2; }
+.fg-door.is-held { stroke: var(--cm-held); opacity: 1; stroke-width: 2.2; }
+.fg--dark .fg-door.is-thief { stroke: var(--cm-thief-on-coal); }
+.fg-tag { fill: var(--cm-canary); stroke: var(--fg-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fg-hole { fill: var(--fg-body); stroke: var(--fg-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fg-byte { font: 500 8px var(--cm-mono); fill: var(--cm-ink); }
+.fg-small { font: 500 10px var(--cm-mono); fill: var(--fg-line); }
+.fg-leaf { fill: none; stroke: var(--fg-line); stroke-width: 0.8; vector-effect: non-scaling-stroke; transition: fill 0.3s var(--cm-ease); }
+.fg-leaf.is-used { fill: var(--cm-held); stroke: var(--cm-held); }
+.fg-lamp { fill: var(--cm-canary); stroke: var(--fg-line); stroke-width: 1; vector-effect: non-scaling-stroke; animation: fg-lamp 2.4s ease-in-out infinite; }
+.fg-lamp.is-thief { fill: var(--cm-thief); }
+@keyframes fg-lamp { 50% { opacity: 0.55; } }
+.fg-glass { fill: var(--cm-coal); stroke: var(--fg-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fg-screen { font: 500 9px var(--cm-mono); fill: var(--cm-held-on-coal); }
+.fg-screen.is-thief { fill: var(--cm-thief-on-coal); }
+.fg-press { cursor: pointer; outline: none; transition: transform 0.06s ease-out; }
+.fg-press.is-down { transform: translateY(4px); }
+.fg-press.is-down .fg-face, .fg-press:focus-visible .fg-face { stroke: var(--cm-canary-deep); stroke-width: 2; }
+.fg--dark .fg-press.is-down .fg-face, .fg--dark .fg-press:focus-visible .fg-face { stroke: var(--cm-canary); }
+.fg-key--go .fg-face--top { fill: var(--cm-canary); }
+.fg-keytext { font: 650 11px var(--cm-body); fill: var(--cm-ink); pointer-events: none; }
+.fg--dark .fg-key:not(.fg-key--go) .fg-keytext { fill: var(--cm-on-coal); }
+.fg-safe.is-shake-a, .fg-safe.is-shake-b { animation: fg-shake 0.42s var(--cm-ease-io); }
+.fg-safe.is-shake-b { animation-name: fg-shake-b; }
+@keyframes fg-shake { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+@keyframes fg-shake-b { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.fg-birdbody { fill: var(--cm-canary); stroke: var(--fg-line); stroke-width: 1.1; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.fg-beak { fill: var(--cm-canary-deep); }
+.fg-eye { fill: var(--cm-ink); }
+.fg-bird { transform-box: fill-box; transform-origin: 50% 100%; }
+.fg-notes text { font: 600 14px var(--cm-body); fill: var(--fg-line); opacity: 0; }
+.fg-bird.is-sing-a, .fg-bird.is-sing-b { animation: fg-hop 0.6s var(--cm-ease); }
+.fg-bird.is-sing-b { animation-name: fg-hop-b; }
+.fg-bird.is-sing-a .fg-notes text, .fg-bird.is-sing-b .fg-notes text { animation: fg-note 1.6s var(--cm-ease) both; }
+.fg-bird.is-sing-b .fg-notes text { animation-name: fg-note-b; }
+.fg-notes text:nth-child(2) { animation-delay: 0.15s !important; }
+.fg-notes text:nth-child(3) { animation-delay: 0.3s !important; }
+@keyframes fg-hop { 40% { transform: translateY(-6px) rotate(-4deg); } }
+@keyframes fg-hop-b { 40% { transform: translateY(-6px) rotate(-4deg); } }
+@keyframes fg-note { 0% { opacity: 0; transform: translateY(6px); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateY(-18px); } }
+@keyframes fg-note-b { 0% { opacity: 0; transform: translateY(6px); } 25% { opacity: 1; } 100% { opacity: 0; transform: translateY(-18px); } }
+@media (prefers-reduced-motion: reduce) {
+  .fg-lamp, .fg-safe.is-shake-a, .fg-safe.is-shake-b, .fg-bird.is-sing-a, .fg-bird.is-sing-b { animation: none; }
+  .fg-bird.is-sing-a .fg-notes text, .fg-bird.is-sing-b .fg-notes text { animation: none; opacity: 1; }
+  .fg-press { transition: none; }
+}
+
+/* ---------- WebGL backgrounds (vendored React Bits) */
+.cm-backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.cm-backdrop > * { width: 100%; height: 100%; }
+.fg__acts { display: none; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 640px) { .fg__acts { display: flex; } .fg { padding: 14px; } }

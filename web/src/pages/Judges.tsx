@@ -1,3 +1,5 @@
+import { Backdrop } from '../ui/fx/Backdrop';
+import { HEX } from '../ui/fx/palette';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, ExternalLink } from 'lucide-react';
 import { useEffect } from 'react';
@@ -59,7 +61,8 @@ export default function Judges() {
     <>
       <Nav />
       <main>
-        <section className="cm-sec cm-sec--dark" data-dark style={{ paddingTop: 'calc(var(--cm-nav-h) + 56px)', paddingBottom: 72 }} aria-labelledby="j-h">
+        <section className="cm-sec cm-sec--dark cm-sec--coal" data-dark style={{ paddingTop: 'calc(var(--cm-nav-h) + 56px)', paddingBottom: 72 }} aria-labelledby="j-h">
+          <Backdrop kind="dots" className="cm-sec__fx" props={{ baseColor: HEX.coalLine, activeColor: HEX.canary, gap: 30, dotSize: 3, proximity: 140, opacity: 0.8, intro: false }} />
           <div className="cm-wrap cm-proof" style={{ alignItems: 'center' }}>
             <div style={{ display: 'grid', gap: 18 }}>
               <h1 id="j-h" className="cm-display cm-h1" style={{ fontSize: 'clamp(2.5rem, 5vw, 4.4rem)' }}>Verify it yourself.</h1>
