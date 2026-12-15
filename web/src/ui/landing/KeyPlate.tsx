@@ -27,8 +27,8 @@ export function KeyPlate({ art, refused }: { art: ArtefactBytes; refused: React.
         </div>
         <p className="cm-tagplate__foot">
           {art.source === 'live'
-            ? 'Read from the drillvault realm just now. Anyone may sign with it.'
-            : 'BIP-32 test vector 1, public spec data. The drill key takes its place once the drillvault realm answers.'}
+            ? 'Read from the coaldrill realm just now. Anyone may sign with it.'
+            : 'BIP-32 test vector 1, public spec data. The drill key takes its place once the coaldrill realm answers.'}
         </p>
       </figure>
       <div className="cm-attempt">

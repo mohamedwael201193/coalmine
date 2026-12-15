@@ -70,7 +70,7 @@ export function freshAddress(): string {
   return addressFromPub(bytesToHex(secp256k1.getPublicKey(priv, true)));
 }
 
-/** Realm nonce is an int64 in decimal (vaultcore.AttemptMessage). 48 random bits stay far below 2^53. */
+/** Realm nonce is an int64 in decimal (coalcore.AttemptMessage). 48 random bits stay far below 2^53. */
 export function randomNonce(): string {
   const b = crypto.getRandomValues(new Uint8Array(6));
   let n = 0;

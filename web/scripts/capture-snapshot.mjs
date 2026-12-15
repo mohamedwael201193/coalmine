@@ -10,6 +10,7 @@ const NETS = {
   mainnet: process.env.VITE_RPC_MAINNET || 'https://rpc.gno.land:443',
 };
 const REALMS = ['vault', 'drillvault', 'canary'];
+const REALM_NAME = { vault: 'coalmine', drillvault: 'coaldrill', canary: 'coalcanary' }; // v2 on-chain names (gno/DEPLOY_V2.md)
 
 async function rpc(url, method, params) {
   const r = await fetch(url, {
@@ -39,7 +40,7 @@ for (const [name, url] of Object.entries(NETS)) {
     entry.height = Number(st.result.sync_info.latest_block_height);
     entry.blockTime = st.result.sync_info.latest_block_time;
     entry.reachable = true;
-    for (const r of REALMS) entry.realms[r] = await probe(url, `gno.land/r/${NS}/${r}`);
+    for (const r of REALMS) entry.realms[r] = await probe(url, `gno.land/r/${NS}/${REALM_NAME[r]}`);
   } catch (e) {
     entry.error = String(e?.message ?? e);
   }

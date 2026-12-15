@@ -1,8 +1,8 @@
 # Coalmine relayer
 
-Small Node 20 + TypeScript service that lets a browser with no wallet submit a `drillvault.Attempt` on Onyx (testnet). It validates the request, checks the signature locally against the key the realm publishes, and only then pays gas for the transaction. Testnet only: it refuses to start with `RELAYER_CHAIN_ID=gnoland-1`.
+Small Node 20 + TypeScript service that lets a browser with no wallet submit a `coaldrill.Attempt` (the drill realm) on Onyx (testnet). It validates the request, checks the signature locally against the key the realm publishes, and only then pays gas for the transaction. Testnet only: it refuses to start with `RELAYER_CHAIN_ID=gnoland-1`.
 
-Tx building and signing use the official `@gnolang/tm2-js-client` and `@gnolang/gno-js-client`. Verified against Onyx: a self-send committed (signing and `broadcast_tx_commit`), and a signed MsgCall reaches the VM in `.app/simulate`. Not yet exercised end to end: the realms are waiting for the testnet package-approval bot. Once `drillvault` answers, run `npm run probe -- --attempt` (see below).
+Tx building and signing use the official `@gnolang/tm2-js-client` and `@gnolang/gno-js-client`. Verified against Onyx: a self-send committed (signing and `broadcast_tx_commit`), and a signed MsgCall reaches the VM in `.app/simulate`. Not yet exercised end to end: the realms are waiting for the testnet package-approval bot. Once `coaldrill` answers, run `npm run probe -- --attempt` (see below).
 
 ## Endpoints
 
@@ -26,7 +26,7 @@ Not spent on: malformed bodies, unpublished accounts (checked with `Render("ai/a
 | `RELAYER_MNEMONIC` | required | BIP-39 mnemonic of the throwaway relayer key (Onyx only, never fund on mainnet) |
 | `RELAYER_RPC` | `https://rpc.onyx.testnets.gno.land:443` | RPC endpoint |
 | `RELAYER_CHAIN_ID` | `onyx-1` | also signed into the withdraw message; `gnoland-1` is refused |
-| `RELAYER_REALM` | `gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/drillvault` | realm to call |
+| `RELAYER_REALM` | `gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill` | realm to call |
 | `RELAYER_GAS_WANTED` | `2500000000` | gas limit when simulation is off or fails to give a number; hard cap 2,900,000,000 |
 | `RELAYER_SIMULATE` | `1` | simulate first, then set gas_wanted = used * 1.2 (cap 2.9G); `0` uses `RELAYER_GAS_WANTED` |
 | `RELAYER_GAS_PRICE_PER_1000` | `1` | ugnot per 1000 gas (Onyx minimum is 1) |
@@ -59,4 +59,4 @@ set -a; . ../.env; set +a        # RELAYER_* from the gitignored root .env
 npm run dev
 ```
 
-After `drillvault` is live and publishes a key, sign an attempt with `tools/rescue attempt ... --json` (prints the `relayer_body`), then `curl -X POST localhost:8787/attempt -H 'content-type: application/json' -d '<relayer_body>'`. `npm run probe` prints relayer balance and whether the realm answers; `npm run probe -- --attempt` (with `PROBE_TO/AMOUNT/NONCE/SIG`) sends one real attempt.
+After `coaldrill` is live and publishes a key, sign an attempt with `tools/rescue attempt ... --json` (prints the `relayer_body`), then `curl -X POST localhost:8787/attempt -H 'content-type: application/json' -d '<relayer_body>'`. `npm run probe` prints relayer balance and whether the realm answers; `npm run probe -- --attempt` (with `PROBE_TO/AMOUNT/NONCE/SIG`) sends one real attempt.

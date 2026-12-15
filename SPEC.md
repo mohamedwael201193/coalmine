@@ -6,14 +6,14 @@ Toolchain: D:\route\gnotools\bin\gno.exe / gnokey.exe (v1.8.1-rc.1). Mainnet run
 Owner address (deployer, testnet + mainnet): g1ae4tram78uupm0zteed05hdq88f49sg52t5a26 (gnokey key `tavern-test`, home D:\route\gnotools\gnokey-home, password file D:\route\gnotools\.keypass — pass via stdin, NEVER print).
 
 ## Package paths (A = g1ae4tram78uupm0zteed05hdq88f49sg52t5a26)
-- gno.land/p/A/keyproof — sha512, hmac, secp256k1 (w=4 window table), BIP-32, ECDSA verify
+- gno.land/p/A/bip32proof — sha512, hmac, secp256k1 (signed w=4 window table, compact base64 constant), BIP-32, ECDSA verify
 - gno.land/p/A/lamport — dual-root Lamport (SHA-256 + Keccak-256), 64 leaves
-- gno.land/r/A/canary — challenge keys (S1 NUMS secp256k1 account + escrowed bounty)
-- gno.land/r/A/vault — production vault (trip = canary)
-- gno.land/r/A/drillvault — same code, labelled DRILL, tripped from deploy height
-Repo layout: gno/p/keyproof, gno/p/lamport, gno/r/canary, gno/r/vault, gno/r/drillvault (vault code shared by copy-generation script or a common p/ package `gno/p/vaultcore` imported by both realms — preferred: p/A/vaultcore holds pure state-machine logic, realms hold coins and state).
+- gno.land/r/A/coalcanary — challenge keys (S1 NUMS secp256k1 account + escrowed bounty)
+- gno.land/r/A/coalmine — production vault (trip = coalcanary)
+- gno.land/r/A/coaldrill — same code, labelled DRILL, tripped from deploy height
+Repo layout: gno/p/bip32proof, gno/p/lamport, gno/r/coalcanary, gno/r/coalmine, gno/r/coaldrill (vault code shared by copy-generation script or a common p/ package `gno/p/coalcore` imported by both realms — preferred: p/A/coalcore holds pure state-machine logic, realms hold coins and state).
 
-## keyproof API (pure, deterministic; return bool/error, never panic on bad input)
+## bip32proof API (pure, deterministic; return bool/error, never panic on bad input)
 - `VerifyXpub(pub33, chain32 []byte, index uint32, addr address) error` — CKDpub /0/index from the ACCOUNT-level xpub, compare address.
 - `VerifyAncestor(k32, c32 []byte, account, index uint32, addr address) error` — coin-level m/44'/118' xprv → hardened account' → /0 → /index → address.
 - `AccountXpubFromAncestor(k32, c32 []byte, account uint32) (pub33, chain32 []byte, err error)` — so an ancestor reveal can be matched to an xpub claim.
@@ -29,7 +29,7 @@ Tests: official BIP-32 test vectors 1 and 2 (public derivation parts), NIST SHA-
 - `Deposit(cur realm)` payable ugnot → credit caller. Rejects session-signed calls (runtime.GetSessionInfo isSession).
 - `Request(cur realm, to address, amount int64) id` — caller's own funds; status Pending until height ≥ req+W.
 - `Settle(cur realm, id)` — anyone; pays `to` if Pending, not void, account not Bound, and (not tripped OR request height < trip height... no: trip voids ALL unsettled) → if tripped, void instead.
-- Trip: vault reads tripHeight (0 = none). Production: copies `canary.TripHeight()` (stored int read). Drill: tripHeight = deploy height.
+- Trip: vault reads tripHeight (0 = none). Production: copies `coalcanary.TripHeight()` (stored int read). Drill: tripHeight = deploy height.
 - `Commit(cur realm, h [32]byte)` — h = sha256(addr || root32 || salt32 || secretDigest32) where secretDigest = sha256(pub33||chain32) for xpub claims (the ancestor escalation uses the same digest computed from AccountXpubFromAncestor). Records (h → committer, height). Anyone may commit.
 - `Claim(cur realm, addr, pub33, chain32, index, root32, salt32)` — needs a commit ≥ N blocks old matching h; VerifyXpub; pre-trip: caller must be addr (two-factor) and not a session; post-trip: anyone. Effect: account Bound(root) provisionally, final after D2; all Pending of addr voided. If a claim already exists with a different root: the one whose commit is EARLIER wins; ties → the existing.
 - `Escalate(cur realm, addr, k32, c32, account, index, root32, salt32)` — during D2 only, VerifyAncestor; beats any xpub-only claim regardless of commit order (requires its own commit ≥ N old).

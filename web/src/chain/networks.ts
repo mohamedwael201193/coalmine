@@ -37,16 +37,27 @@ export type RealmKey = 'vault' | 'drillvault' | 'canary';
 
 export const REALM_KEYS: RealmKey[] = ['vault', 'drillvault', 'canary'];
 
+/**
+ * On-chain realm name per app key. v2 deploy (gno/DEPLOY_V2.md): the v1 paths
+ * vault/drillvault/canary are stuck parked on Onyx, so the realms live at
+ * coalmine (production), coaldrill (drill) and coalcanary.
+ */
+export const REALM_NAME: Record<RealmKey, string> = {
+  vault: 'coalmine',
+  drillvault: 'coaldrill',
+  canary: 'coalcanary',
+};
+
 export function realmPath(key: RealmKey): string {
-  return `gno.land/r/${NAMESPACE}/${key}`;
+  return `gno.land/r/${NAMESPACE}/${REALM_NAME[key]}`;
 }
 
 export function realmSourceUrl(net: NetId, key: RealmKey): string {
-  return `${NETWORKS[net].gnoweb}/r/${NAMESPACE}/${key}$source`;
+  return `${NETWORKS[net].gnoweb}/r/${NAMESPACE}/${REALM_NAME[key]}$source`;
 }
 
 export function realmUrl(net: NetId, key: RealmKey, render = ''): string {
-  return `${NETWORKS[net].gnoweb}/r/${NAMESPACE}/${key}${render ? ':' + render : ''}`;
+  return `${NETWORKS[net].gnoweb}/r/${NAMESPACE}/${REALM_NAME[key]}${render ? ':' + render : ''}`;
 }
 
 export function txUrl(net: NetId, hash: string): string {

@@ -44,7 +44,7 @@ export function Now({ live }: { live: Live }) {
             <Tag kind={live.realmsKnown ? 'LIVE' : 'WAIT'}>{live.realmsKnown ? 'Live' : 'Checking'}</Tag>
             <span className="cm-fig__n">{live.realmsKnown ? <>{live.deployed}<span className="cm-muted"> / 3</span></> : '…'}</span>
             <span className="cm-fig__k">Realms answering</span>
-            <p className="cm-fig__s">vault, drillvault and canary under one namespace</p>
+            <p className="cm-fig__s">coalmine, coaldrill and coalcanary under one namespace</p>
           </Reveal>
           <Reveal className="cm-card cm-card__pad cm-fig" delay={0.12}>
             {drillOk ? <Tag kind="LIVE" /> : <Tag kind="WAIT">{d?.state === 'not-deployed' ? 'Not deployed' : 'Checking'}</Tag>}
@@ -351,9 +351,9 @@ export function Footer() {
           <div>
             <h2>Read the source</h2>
             <ul>
-              <li><a href={realmSourceUrl(net, 'vault')} target="_blank" rel="noreferrer noopener">vault realm</a></li>
-              <li><a href={realmSourceUrl(net, 'drillvault')} target="_blank" rel="noreferrer noopener">drillvault realm</a></li>
-              <li><a href={realmSourceUrl(net, 'canary')} target="_blank" rel="noreferrer noopener">canary realm</a></li>
+              <li><a href={realmSourceUrl(net, 'vault')} target="_blank" rel="noreferrer noopener">coalmine realm (production)</a></li>
+              <li><a href={realmSourceUrl(net, 'drillvault')} target="_blank" rel="noreferrer noopener">coaldrill realm (drill)</a></li>
+              <li><a href={realmSourceUrl(net, 'canary')} target="_blank" rel="noreferrer noopener">coalcanary realm</a></li>
             </ul>
           </div>
         </div>

@@ -1,4 +1,4 @@
-// Test-vector generator for gno/p/vaultcore and the vault/drillvault/canary
+// Test-vector generator for gno/p/coalcore and the coalmine/coaldrill/coalcanary
 // realms (offline, deterministic). Uses gno's own tm2 crypto as reference.
 //
 //	cd tools/vaultgen && GOFLAGS=-mod=mod GOPROXY=off go run .
@@ -163,10 +163,10 @@ func main() {
 
 	body := sb.String()
 	for _, out := range []struct{ pkg, path string }{
-		{"vaultcore", "../../gno/p/vaultcore/vectors_test.gno"},
-		{"vault", "../../gno/r/vault/vectors_test.gno"},
-		{"drillvault", "../../gno/r/drillvault/vectors_test.gno"},
-		{"canary", "../../gno/r/canary/vectors_test.gno"},
+		{"coalcore", "../../gno/p/coalcore/vectors_test.gno"},
+		{"coalmine", "../../gno/r/coalmine/vectors_test.gno"},
+		{"coaldrill", "../../gno/r/coaldrill/vectors_test.gno"},
+		{"coalcanary", "../../gno/r/coalcanary/vectors_test.gno"},
 	} {
 		must(os.WriteFile(out.path, []byte("package "+out.pkg+"\n\n"+body), 0o644))
 	}

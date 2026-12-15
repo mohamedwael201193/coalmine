@@ -25,16 +25,16 @@ import (
 
 const usage = `rescue <command> [flags]   (mnemonic on stdin for every command except attempt)
 
-  derive           --account N --index I [--ancestor]   address, account xpub; coin-level key only with --ancestor
+  derive           --account N --index I [--ancestor] [--leaf-priv]   address, account xpub; coin key with --ancestor; leaf key with --leaf-priv (drill only)
   lamport-keygen   --account N --index I                Lamport roots and the bound root32
   commit           --account N --index I [--salt HEX]   commit hash h (random salt printed if omitted)
   claim            --account N --index I --salt HEX     args for Claim (xpub reveal)
   escalate         --account N --index I --salt HEX     args for Escalate (ancestor reveal, secret!)
   spend            --account N --index I --to ADDR --amount UGNOT --leaf L --out FILE
-                   [--realm drillvault|vault] [--chain-id onyx-1] [--caller ADDR]
+                   [--realm coaldrill|coalmine] [--chain-id onyx-1] [--caller ADDR]
   attempt          --addr ADDR --to ADDR --amount N --nonce N --priv HEX   sign a withdraw message
 
-common: --realm (default drillvault) --owner (default ` + deployer + `) --chain-id (default onyx-1)
+common: --realm (default coaldrill) --owner (default ` + deployer + `) --chain-id (default onyx-1)
         --json (machine output)  --out FILE (write a gnokey unsigned tx; claim/escalate/commit/spend)
 `
 
@@ -62,7 +62,7 @@ func (c *common) flags(name string) *flag.FlagSet {
 	fs.SetOutput(stderr)
 	fs.UintVar(&c.account, "account", 0, "account number (m/44'/118'/N')")
 	fs.UintVar(&c.index, "index", 0, "address index (.../0/I)")
-	fs.StringVar(&c.realm, "realm", "drillvault", "vault or drillvault")
+	fs.StringVar(&c.realm, "realm", "coaldrill", "coalmine (production) or coaldrill (drill)")
 	fs.StringVar(&c.owner, "owner", deployer, "realm namespace address")
 	fs.StringVar(&c.chainID, "chain-id", "onyx-1", "chain id signed into messages")
 	fs.StringVar(&c.salt, "salt", "", "32-byte hex salt")
@@ -132,6 +132,7 @@ func cmdDerive(args []string) error {
 	var c common
 	fs := c.flags("derive")
 	ancestor := fs.Bool("ancestor", false, "ALSO print the coin-level key m/44'/118' (dangerous)")
+	leafPriv := fs.Bool("leaf-priv", false, "ALSO print the leaf private key (only for a throwaway DRILL key you will Publish)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -145,6 +146,10 @@ func cmdDerive(args []string) error {
 		{"pub33", hx(k.PubLeaf)},
 		{"xpub_pub33", hx(k.XPub)},
 		{"xpub_chain32", hx(k.XChain)},
+	}
+	if *leafPriv {
+		fmt.Fprintln(stderr, "!!! --leaf-priv prints the leaf private key. Only for a throwaway DRILL key that is published on purpose.")
+		kv = append(kv, [2]string{"priv32", hx(k.Leaf.k[:])})
 	}
 	if *ancestor {
 		fmt.Fprintln(stderr, "!!! WARNING: --ancestor prints the COIN-LEVEL key m/44'/118' (k32, c32).")

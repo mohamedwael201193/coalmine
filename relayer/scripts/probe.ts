@@ -14,7 +14,7 @@ try {
   console.log('published() ->', (e as Error).message.slice(0, 160));
 }
 if (process.argv.includes('--attempt')) {
-  // needs a live drillvault and a real published key + signature in PROBE_* env
+  // needs a live coaldrill and a real published key + signature in PROBE_* env
   const r = await chain.attempt(
     { addr, to: process.env.PROBE_TO!, amount: process.env.PROBE_AMOUNT!, nonce: process.env.PROBE_NONCE!, sig64: process.env.PROBE_SIG!, thief: undefined },
     'coalmine probe',

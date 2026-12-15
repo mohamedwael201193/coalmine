@@ -221,7 +221,7 @@ function Tour() {
               : 'This build has no relayer address, so sending goes through your Adena wallet.'}
           </p>
           <ActionTheatre
-            title="Your theft attempt" from="Your browser" to="r/drillvault" stages={RELAY} idx={st.idx} outcome={st.outcome} startedAt={st.startedAt}
+            title="Your theft attempt" from="Your browser" to="r/coaldrill" stages={RELAY} idx={st.idx} outcome={st.outcome} startedAt={st.startedAt}
             onClose={() => st.reset()}
             receipt={res?.txHash ? (
               <Receipt heading="Attempt recorded" lines={[

@@ -1,6 +1,6 @@
 /**
  * Parsers for the Render output of the Coalmine realms, written against the exact formats in
- * gno/r/BUILD_REPORT.md (gno/p/vaultcore/render.gno):
+ * gno/r/BUILD_REPORT.md (gno/p/coalcore/render.gno):
  *   Render("ai")               JSON overview (preferred for the overview and the published key)
  *   Render("ai/account/<a>")   JSON account
  *   Render("thieves")          markdown table  | # | block | caller | target | amount | verdict |   (newest first)

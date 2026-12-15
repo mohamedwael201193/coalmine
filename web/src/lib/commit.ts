@@ -2,9 +2,9 @@ import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, hexToBytes } from './hex';
 
 /**
- * Commit hash exactly as p/vaultcore computes it:
+ * Commit hash exactly as p/coalcore computes it:
  *   h = sha256( addr_ascii || root32 || salt32 || sha256(pub33 || chain32) )
- * where addr_ascii is the bech32 string "g1..." as bytes (vaultcore.CommitHash, XpubDigest).
+ * where addr_ascii is the bech32 string "g1..." as bytes (coalcore.CommitHash, XpubDigest).
  */
 export function commitHash(addr: string, root32Hex: string, salt32Hex: string, pub33Hex: string, chain32Hex: string): string {
   const root = hexToBytes(root32Hex), salt = hexToBytes(salt32Hex), pub = hexToBytes(pub33Hex), chain = hexToBytes(chain32Hex);

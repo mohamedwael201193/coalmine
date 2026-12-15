@@ -6,7 +6,7 @@ const B = 'g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5';
 const PRIV = 'a'.repeat(64);
 const PUB = '024f4e2ad99c34d60b9ba6283c9431a8418af8673212961f97a77b6377fcd05b62';
 
-// Fixtures follow gno/p/vaultcore/render.gno byte for byte (JSON keys, table columns, label text).
+// Fixtures follow gno/p/coalcore/render.gno byte for byte (JSON keys, table columns, label text).
 // They are test inputs only and are never shown in the UI.
 const accountJson = (over: Record<string, unknown> = {}) => ({
   addr: A, exists: true, balance: 5_000_000, pending_sum: 0, deposited: 5_000_000, settled: 0, lamport_spent: 0, leaves_used: 0, leaf_mask: 0,
@@ -14,7 +14,7 @@ const accountJson = (over: Record<string, unknown> = {}) => ({
 });
 
 const AI = JSON.stringify({
-  realm: 'gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/drillvault', label: 'DRILL', network: 'TESTNET (onyx-1)', chain_id: 'onyx-1', height: 1865100, data: 'LIVE',
+  realm: 'gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill', label: 'DRILL', network: 'TESTNET (onyx-1)', chain_id: 'onyx-1', height: 1865100, data: 'LIVE',
   trip: { height: 1865000, tripped: true, pending_source_height: 0, source: 'tripped at deploy' },
   params: { W: 30, N: 5, D2: 20, max_pending: 8, lamport_leaves: 64 },
   totals: { bank_ugnot: 5_000_000, liabilities: 5_000_000, balances: 4_000_000, pending: 1_000_000, deposited: 5_000_000, paid_out: 0, backed: true, accounts: 2, bound: 1, outflows: 1, commits: 3, thieves: 9, rescues: 1, published: 1 },
@@ -98,8 +98,8 @@ describe('hall of thieves', () => {
 describe('rescues', () => {
   const md = [
     '| # | block | account | proof | root | commit | replaced | voided |', '|---|---|---|---|---|---|---|---|',
-    `| 2 | 1865200 | [g19rl4cm…a3773](/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/drillvault:account/${A}) | ancestor | \`aaaaaaaa…bbbbbb\` | 1865190 | xpub cccccccc…dddddd | 1 |`,
-    `| 1 | 1865100 | [g1jg8mtu…vsqf5](/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/drillvault:account/${B}) | xpub | \`eeeeeeee…ffffff\` | 1865090 | - | 0 |`,
+    `| 2 | 1865200 | [g19rl4cm…a3773](/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill:account/${A}) | ancestor | \`aaaaaaaa…bbbbbb\` | 1865190 | xpub cccccccc…dddddd | 1 |`,
+    `| 1 | 1865100 | [g1jg8mtu…vsqf5](/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill:account/${B}) | xpub | \`eeeeeeee…ffffff\` | 1865090 | - | 0 |`,
   ].join('\n');
   it('parses the markdown table, oldest first, with full addresses from the links', () => {
     const r = parseRescues(md);

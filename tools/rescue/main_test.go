@@ -43,7 +43,7 @@ func TestDeriveMatchesGnokeyVectors(t *testing.T) {
 		t.Fatal("pub33")
 	}
 	if m["xpub_pub33"] != "03e2e96c56f8029cb363056ed543a801f75cfb4526667d4c4c5374a20257a771af" {
-		t.Fatal("account xpub differs from the keyproof vector acct0Pub")
+		t.Fatal("account xpub differs from the bip32proof vector acct0Pub")
 	}
 	if _, ok := m["ancestor_k32"]; ok {
 		t.Fatal("ancestor printed without --ancestor")
@@ -139,7 +139,7 @@ func TestLamportSignVerifyAndTamper(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := newLamport(k.lamportSeed)
-	msg := []byte(spendMessage("onyx-1", "gno.land/r/x/drillvault", k.Addr, "g1to", 1000, 3))
+	msg := []byte(spendMessage("onyx-1", "gno.land/r/x/coaldrill", k.Addr, "g1to", 1000, 3))
 	s, _ := l.Sign(3, msg)
 	if !lamportVerify(msg, 3, s, l.RootSha, l.RootKec) {
 		t.Fatal("valid signature rejected")
@@ -223,7 +223,7 @@ func TestSpendTxFile(t *testing.T) {
 	if msg.Type != "/vm.m_call" || msg.Func != "SpendLamport" || len(msg.Args) != 10 || msg.Caller != "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773" {
 		t.Fatalf("bad msg %+v", msg)
 	}
-	if msg.PkgPath != "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/drillvault" {
+	if msg.PkgPath != "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill" {
 		t.Fatal(msg.PkgPath)
 	}
 	// verify the embedded signature against the embedded roots with the independent verifier

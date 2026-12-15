@@ -41,14 +41,14 @@ export async function runChecks(net: NetId, signal?: AbortSignal): Promise<Check
   out.push({
     id: 'realms', label: 'Realms deployed',
     status: missing.length === 0 ? 'pass' : 'pending',
-    detail: missing.length === 0 ? `vault, drillvault, canary at ${NAMESPACE.slice(0, 10)}\u2026` : `not deployed yet: ${missing.join(', ')}`,
+    detail: missing.length === 0 ? `coalmine, coaldrill, coalcanary at ${NAMESPACE.slice(0, 10)}\u2026` : `not deployed yet: ${missing.join(', ')}`,
   });
   // published drill key -> derived address, and a sign/verify round trip
   try {
     const dk = await readDrillKey(net, signal);
     const k = dk?.published;
     if (!k?.privHex) {
-      out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'pending', detail: 'drillvault renders no private key yet' });
+      out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'pending', detail: 'coaldrill renders no private key yet' });
       out.push({ id: 'sig', label: 'Published key signs; signature verifies', status: 'pending', detail: 'waiting for the published key' });
     } else {
       const pub = pubFromPriv(k.privHex);
@@ -60,8 +60,8 @@ export async function runChecks(net: NetId, signal?: AbortSignal): Promise<Check
     }
   } catch (e) {
     if (e instanceof RealmNotDeployedError) {
-      out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'pending', detail: 'drillvault not deployed yet' });
-      out.push({ id: 'sig', label: 'Published key signs; signature verifies', status: 'pending', detail: 'drillvault not deployed yet' });
+      out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'pending', detail: 'coaldrill not deployed yet' });
+      out.push({ id: 'sig', label: 'Published key signs; signature verifies', status: 'pending', detail: 'coaldrill not deployed yet' });
     } else {
       out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'fail', detail: String((e as Error).message) });
     }
@@ -80,6 +80,6 @@ export function readCommands(net: NetId) {
   return {
     gnokey: `gnokey query vm/qrender -data "${pkg}:" -remote ${rpc}`,
     curl: `curl -s -X POST ${rpc} -H "content-type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"abci_query","params":{"path":"vm/qrender","data":"${utf8ToB64(pkg + ':')}"}}'`,
-    test: 'gno test -v ./gno/p/keyproof/... ./gno/p/lamport/... ./gno/r/...',
+    test: 'gno test -v ./gno/p/bip32proof/... ./gno/p/lamport/... ./gno/r/...',
   };
 }

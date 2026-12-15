@@ -46,6 +46,6 @@ export function liveArtefact(privHex: string, pubHex: string): ArtefactBytes {
     chamber: hexToBytes(pubHex),
     chamberLabel: 'the 33-byte public key of the drill account',
     source: 'live',
-    label: 'the drill account key, read from the drillvault realm',
+    label: 'the drill account key, read from the coaldrill realm',
   };
 }
