@@ -75,8 +75,23 @@ const num = (o: Record<string, unknown>, k: string, max = Number.MAX_SAFE_INTEGE
 
 // ---------------------------------------------------------------- seal
 
-export function encodeSeal(b: SealBundle): string {
-  return P_SEAL + jsonB64({ v: 1, ...b });
+/** Extra, public context the offline page adds to a seal text. It is not part of the commit hash. */
+export interface SealExtra {
+  /** The first five addresses of the same seed phrase (account 0, index 0..4): they all share the published xpub. */
+  siblings?: string[];
+  /** True when the offline page made the seed phrase itself for sealing (a new account with no siblings in use). */
+  fresh?: boolean;
+}
+
+export function encodeSeal(b: SealBundle, extra: SealExtra = {}): string {
+  return P_SEAL + jsonB64({ v: 1, ...b, ...extra });
+}
+
+export function decodeSealText(text: string): { bundle: SealBundle; extra: SealExtra } {
+  const bundle = decodeSeal(text);
+  const o = openJson(text, P_SEAL, 'text from the offline page (seal)');
+  const sib = Array.isArray(o.siblings) ? (o.siblings as unknown[]).filter((x): x is string => typeof x === 'string' && isAddress(x)).slice(0, 8) : undefined;
+  return { bundle, extra: { siblings: sib, fresh: o.fresh === true } };
 }
 
 export function decodeSeal(text: string): SealBundle {

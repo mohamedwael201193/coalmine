@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/build-offline.mjs && tsc -b && vite build",
     "preview": "vite preview --port 4173",
     "test": "vitest run",
-    "snapshot": "node scripts/capture-snapshot.mjs"
+    "snapshot": "node scripts/capture-snapshot.mjs",
+    "build:offline": "node scripts/build-offline.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
