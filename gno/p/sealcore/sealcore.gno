@@ -1,0 +1,799 @@
+// Package sealcore is the registry logic of Coalmine v4: tiered, seed-anchored
+// seals of an account to two Lamport Merkle roots (SHA-256 and Keccak-256),
+// the replacement rules, rotation, and Authorize.
+//
+// One click seals; the seed is the court of appeal. A normal seal is one
+// transaction from the wallet and reveals nothing about the seed. Only when a
+// thief sealed first does the owner prove the seed, and that proof overturns
+// the hostile seal.
+//
+// Tiers (evidence, who may send it, window until the seal is final):
+//
+//	0 key       the account itself, master key only        K blocks
+//	1 xpub      the account itself, account xpub + commit  D2 blocks
+//	2 ancestor  any caller, hardened m/44'/118' key+commit D2 blocks
+//
+// Rules, as tested:
+//
+//	R1 SealWithKey works only when the account has no binding.
+//	R2 A tier 1 or 2 proof replaces any lower tier while that binding is not final.
+//	R3 Within tier 1 and within tier 2 the strictly earlier commit wins; a lower
+//	   tier never replaces a higher one.
+//	R4 Every replacement restarts the window of the new tier.
+//	R5 After a binding is final nothing replaces it, the seed included.
+//	R6 Rotate needs a one-time signature under the current FINAL roots; the new
+//	   roots are final at once, the leaf map is cleared, tier and original
+//	   heights are kept.
+//	R7 A provisional binding blocks curve-key withdrawals (the vault checks
+//	   IsBound) but cannot be used to Authorize: Authorize needs a final one.
+//	R8 Every signed message names the chain, the registry, the consumer realm,
+//	   the address, the current rootSha, the rotation epoch and the leaf.
+//
+// The registry holds no coins. Never hand the *Registry to another realm.
+package sealcore
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"strconv"
+	"strings"
+
+	"gno.land/p/nt/avl/v0"
+
+	"gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/bip32proof"
+	"gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/lamport2"
+)
+
+// Leaves is the number of one-time keys under one root pair.
+const Leaves = lamport2.Leaves
+
+// Seal tiers.
+const (
+	TierKey      = 0
+	TierXpub     = 1
+	TierAncestor = 2
+)
+
+// Kind names of the tiers.
+const (
+	KindKey      = "key"
+	KindXpub     = "xpub"
+	KindAncestor = "ancestor"
+)
+
+// MaxPayload is the longest payload Authorize accepts, in bytes.
+const MaxPayload = 1024
+
+// EscalateWarning must be shown wherever Escalate is offered.
+const EscalateWarning = "Escalate reveals the hardened coin-type-118 key m/44'/118' of this seed: every Cosmos-family " +
+	"account of the same seed (Cosmos Hub, Osmosis, ...) is exposed. Use it only to beat a hostile seal, then migrate those accounts."
+
+// KindName returns the kind of a tier ("" for an unknown tier).
+func KindName(tier int) string {
+	switch tier {
+	case TierKey:
+		return KindKey
+	case TierXpub:
+		return KindXpub
+	case TierAncestor:
+		return KindAncestor
+	}
+	return ""
+}
+
+// Params are the per-chain timing parameters, in blocks.
+type Params struct {
+	K  int64 // window of a tier 0 (key) seal
+	D2 int64 // window of a tier 1 or 2 seal
+	W  int64 // vault settle delay
+}
+
+// testnetIDs are the only chain ids that get the short windows. EVERY other
+// id (gnoland-1, anything new) gets the long mainnet windows: the safe failure.
+var testnetIDs = []string{"onyx-1", "dev", "test", "test3", "test4", "test5", "staging", "portal-loop", "tendermint_test"}
+
+// IsTestnet reports whether chainID is a known test or local chain.
+func IsTestnet(chainID string) bool {
+	for _, id := range testnetIDs {
+		if id == chainID {
+			return true
+		}
+	}
+	return false
+}
+
+// ChainParams: test and local chains K=40, D2=20, W=30; every other chain id,
+// mainnet included, K=21600 (about 24 h), D2=1200 (about 80 min), W=1200.
+func ChainParams(chainID string) Params {
+	if IsTestnet(chainID) {
+		return Params{K: 40, D2: 20, W: 30}
+	}
+	return Params{K: 21600, D2: 1200, W: 1200}
+}
+
+// Config is the registry configuration.
+type Config struct {
+	Instance string // realm path of the registry, bound into every message
+	ChainID  string // bound into every message
+	N        int64  // minimum commit age before a reveal (blocks)
+	K        int64  // tier 0 window
+	D2       int64  // tier 1 and 2 window
+}
+
+type binding struct {
+	rootSha      string // hex of the SHA-256 Merkle root
+	rootKec      string // hex of the Keccak-256 Merkle root
+	tier         int
+	commitHex    string // "" for tier 0
+	commitHeight int64  // 0 for tier 0
+	bindHeight   int64  // start of the current window
+	claimer      address
+	overrides    int    // replacements of this binding
+	epoch        int    // rotations done; part of every signed message
+	leaves       uint64 // used one-time leaves under the current roots
+}
+
+type commitRec struct {
+	hHex      string
+	committer address
+	height    int64
+}
+
+type eventRec struct {
+	seq          uint64
+	height       int64
+	addr         address
+	kind         string // "key" | "xpub" | "ancestor" | "rotate"
+	rootSha      string
+	commitHeight int64
+	claimer      address
+	replacedKind string
+	replacedRoot string
+}
+
+// Registry is the state. Create with New; keep unexported in the realm.
+type Registry struct {
+	cfg       Config
+	commits   *avl.Tree // hex(h) -> *commitRec
+	binds     *avl.Tree // addr -> *binding
+	events    *avl.Tree // idKey(seq) -> *eventRec
+	nextEvent uint64
+	nUsed     int // leaves burned by Authorize
+	nRotate   int
+}
+
+// New validates cfg and returns an empty registry.
+func New(cfg Config) (*Registry, error) {
+	if cfg.N < 1 || cfg.K < 1 || cfg.D2 < 1 {
+		return nil, errors.New("N, K and D2 must be >= 1")
+	}
+	if cfg.Instance == "" || cfg.ChainID == "" {
+		return nil, errors.New("instance and chain id required")
+	}
+	return &Registry{cfg: cfg, commits: avl.NewTree(), binds: avl.NewTree(), events: avl.NewTree()}, nil
+}
+
+// Config returns a copy of the configuration.
+func (r *Registry) Config() Config { return r.cfg }
+
+// ---------------------------------------------------------------- views
+
+// BindingView is a value copy of a binding.
+type BindingView struct {
+	Bound        bool
+	Final        bool
+	Tier         int
+	Kind         string
+	RootShaHex   string
+	RootKecHex   string
+	CommitHex    string
+	CommitHeight int64
+	BindHeight   int64
+	FinalHeight  int64
+	Claimer      address
+	Overrides    int
+	Epoch        int
+	LeafMask     uint64
+	LeavesUsed   int
+}
+
+// CommitView is a value copy of a commit.
+type CommitView struct {
+	Found     bool
+	HHex      string
+	Committer address
+	Height    int64
+}
+
+// EventView is a value copy of a seal event.
+type EventView struct {
+	Seq          uint64
+	Height       int64
+	Addr         address
+	Kind         string
+	RootShaHex   string
+	CommitHeight int64
+	Claimer      address
+	ReplacedKind string
+	ReplacedRoot string
+}
+
+// Totals are the aggregate counters.
+type Totals struct {
+	Sealed     int // addresses with a binding (provisional or final)
+	Commits    int
+	Events     int
+	LeavesUsed int
+	Rotations  int
+}
+
+// ---------------------------------------------------------------- commit
+
+// CommitHash h = sha256("coalseal:commit:v4:" || addr_ascii || rootSha32 ||
+// rootKec32 || salt32 || digest32).
+func CommitHash(addr address, rootSha, rootKec, salt32, digest32 []byte) []byte {
+	buf := make([]byte, 0, len(addr)+190)
+	buf = append(buf, []byte("coalseal:commit:v4:")...)
+	buf = append(buf, []byte(string(addr))...)
+	buf = append(buf, rootSha...)
+	buf = append(buf, rootKec...)
+	buf = append(buf, salt32...)
+	buf = append(buf, digest32...)
+	s := sha256.Sum256(buf)
+	return s[:]
+}
+
+// XpubDigest = sha256(pub33 || chain32) of the ACCOUNT-level xpub m/44'/118'/a'.
+// An ancestor reveal uses the digest of AccountXpubFromAncestor(k, c, a), so
+// one commit serves either path.
+func XpubDigest(pub33, chain32 []byte) []byte {
+	buf := make([]byte, 0, 65)
+	buf = append(buf, pub33...)
+	buf = append(buf, chain32...)
+	s := sha256.Sum256(buf)
+	return s[:]
+}
+
+// Commit records hHex (64 hex chars) at height now if unseen; a repeat keeps
+// the earliest record (created == false). Anyone may commit.
+func (r *Registry) Commit(committer address, hHex string, now int64) (CommitView, bool, error) {
+	h, err := decodeHexN(hHex, 32, "commit hash")
+	if err != nil {
+		return CommitView{}, false, err
+	}
+	key := hex.EncodeToString(h)
+	if raw := r.commits.Get(key); raw != nil {
+		return commitView(raw.(*commitRec)), false, nil
+	}
+	c := &commitRec{hHex: key, committer: committer, height: now}
+	r.commits.Set(key, c)
+	return commitView(c), true, nil
+}
+
+// GetCommit looks up a commit by hex hash.
+func (r *Registry) GetCommit(hHex string) CommitView {
+	h, err := decodeHexN(hHex, 32, "commit hash")
+	if err != nil {
+		return CommitView{}
+	}
+	raw := r.commits.Get(hex.EncodeToString(h))
+	if raw == nil {
+		return CommitView{}
+	}
+	return commitView(raw.(*commitRec))
+}
+
+func (r *Registry) agedCommit(h []byte, now int64) (*commitRec, error) {
+	raw := r.commits.Get(hex.EncodeToString(h))
+	if raw == nil {
+		return nil, errors.New("no commit matches this reveal (call Commit with the hash first)")
+	}
+	c := raw.(*commitRec)
+	if c.height >= now || now-c.height < r.cfg.N {
+		return nil, errors.New("commit too recent: reveal allowed from height " + strconv.FormatInt(c.height+r.cfg.N, 10))
+	}
+	return c, nil
+}
+
+// ---------------------------------------------------------------- tier 0: key
+
+// KeyInput is a SealWithKey request. The account is the caller.
+type KeyInput struct {
+	Caller     address
+	IsSession  bool
+	RootShaHex string
+	RootKecHex string
+}
+
+// SealWithKey (R1) binds the caller's account to the roots, with no seed
+// evidence, only when the account has no binding at all. It never replaces
+// anything. The seal is final after K blocks; until then an xpub or ancestor
+// proof overturns it.
+func (r *Registry) SealWithKey(in KeyInput, now int64) (BindingView, error) {
+	if in.IsSession {
+		return BindingView{}, errors.New("sealing needs the master key (session keys refused)")
+	}
+	if !in.Caller.IsValid() {
+		return BindingView{}, errors.New("invalid caller address")
+	}
+	rs, rk, err := decodeRoots(in.RootShaHex, in.RootKecHex)
+	if err != nil {
+		return BindingView{}, err
+	}
+	if b := r.get(in.Caller); b != nil {
+		return BindingView{}, errors.New("this account already has a seal (" + KindName(b.tier) +
+			"); a key seal never replaces anything. Only an xpub or ancestor proof can replace a seal that is not final yet")
+	}
+	return r.bind(in.Caller, &binding{
+		rootSha: hex.EncodeToString(rs), rootKec: hex.EncodeToString(rk), tier: TierKey, bindHeight: now, claimer: in.Caller,
+	}, now), nil
+}
+
+// ---------------------------------------------------------------- tier 1: xpub
+
+// XpubInput carries an account-level xpub reveal. Hex without 0x.
+type XpubInput struct {
+	Caller     address
+	IsSession  bool
+	Addr       address
+	PubHex     string // 33-byte compressed account-level public key
+	ChainHex   string // 32-byte account-level chain code
+	Index      uint32 // address index under /0
+	RootShaHex string
+	RootKecHex string
+	SaltHex    string // 32-byte salt used in the commit
+}
+
+func decodeRoots(shaHex, kecHex string) (rs, rk []byte, err error) {
+	if rs, err = decodeHexN(shaHex, 32, "rootSha"); err != nil {
+		return
+	}
+	rk, err = decodeHexN(kecHex, 32, "rootKec")
+	return
+}
+
+func decodeRootsSalt(shaHex, kecHex, saltHex string) (rs, rk, salt []byte, err error) {
+	if rs, rk, err = decodeRoots(shaHex, kecHex); err != nil {
+		return
+	}
+	salt, err = decodeHexN(saltHex, 32, "salt")
+	return
+}
+
+// SealWithXpub binds Addr to the roots with an xpub proof (tier 1). The caller
+// must be the account itself and not a session key (key AND seed). Needs a
+// commit at least N blocks old. Cheap checks run before the expensive derivation.
+func (r *Registry) SealWithXpub(in XpubInput, now int64) (BindingView, error) {
+	if !in.Addr.IsValid() {
+		return BindingView{}, errors.New("invalid address")
+	}
+	pub, err := decodeHexN(in.PubHex, 33, "pub")
+	if err != nil {
+		return BindingView{}, err
+	}
+	ch, err := decodeHexN(in.ChainHex, 32, "chain code")
+	if err != nil {
+		return BindingView{}, err
+	}
+	rs, rk, salt, err := decodeRootsSalt(in.RootShaHex, in.RootKecHex, in.SaltHex)
+	if err != nil {
+		return BindingView{}, err
+	}
+	if in.Index >= 0x80000000 {
+		return BindingView{}, errors.New("index must be non-hardened (< 2^31)")
+	}
+	if in.IsSession {
+		return BindingView{}, errors.New("sealing needs the master key (session keys refused)")
+	}
+	if in.Caller != in.Addr {
+		return BindingView{}, errors.New("an xpub seal must be sent by the account itself (key + xpub); a relayer or third party can only Escalate")
+	}
+	digest := XpubDigest(pub, ch)
+	c, err := r.agedCommit(CommitHash(in.Addr, rs, rk, salt, digest), now)
+	if err != nil {
+		return BindingView{}, err
+	}
+	shaHex, kecHex := hex.EncodeToString(rs), hex.EncodeToString(rk)
+	if err := r.checkReplace(in.Addr, TierXpub, c.height, shaHex, kecHex, now); err != nil {
+		return BindingView{}, err
+	}
+	if err := bip32proof.VerifyXpub(pub, ch, in.Index, in.Addr); err != nil {
+		return BindingView{}, errors.New("xpub proof failed: " + err.Error())
+	}
+	return r.bind(in.Addr, &binding{
+		rootSha: shaHex, rootKec: kecHex, tier: TierXpub, commitHex: c.hHex, commitHeight: c.height,
+		bindHeight: now, claimer: in.Caller,
+	}, now), nil
+}
+
+// ---------------------------------------------------------------- tier 2: ancestor
+
+// EscalateInput carries a coin-level (m/44'/118') extended private key reveal.
+// WARNING: see EscalateWarning.
+type EscalateInput struct {
+	Caller     address
+	Addr       address
+	KHex       string // 32-byte coin-level private key
+	CHex       string // 32-byte coin-level chain code
+	Account    uint32 // BIP-32 account (hardened step)
+	Index      uint32 // address index under /0
+	RootShaHex string
+	RootKecHex string
+	SaltHex    string
+}
+
+// Escalate binds Addr with an ancestor proof (tier 2). No caller restriction:
+// the proof is the deed. It reveals the coin-level hardened key.
+func (r *Registry) Escalate(in EscalateInput, now int64) (BindingView, error) {
+	if !in.Addr.IsValid() {
+		return BindingView{}, errors.New("invalid address")
+	}
+	k, err := decodeHexN(in.KHex, 32, "k")
+	if err != nil {
+		return BindingView{}, err
+	}
+	cc, err := decodeHexN(in.CHex, 32, "c")
+	if err != nil {
+		return BindingView{}, err
+	}
+	rs, rk, salt, err := decodeRootsSalt(in.RootShaHex, in.RootKecHex, in.SaltHex)
+	if err != nil {
+		return BindingView{}, err
+	}
+	if in.Account >= 0x80000000 || in.Index >= 0x80000000 {
+		return BindingView{}, errors.New("account and index must be < 2^31")
+	}
+	shaHex, kecHex := hex.EncodeToString(rs), hex.EncodeToString(rk)
+	// cheap refusals first: final, or the same ancestor roots again
+	if b := r.get(in.Addr); b != nil {
+		if r.isFinal(b, now) {
+			return BindingView{}, errors.New("seal is final since height " + strconv.FormatInt(r.finalHeight(b), 10))
+		}
+		if b.tier == TierAncestor && b.rootSha == shaHex && b.rootKec == kecHex {
+			return BindingView{}, errors.New("already sealed to these roots by an ancestor proof")
+		}
+	}
+	pub, ch, err := bip32proof.AccountXpubFromAncestor(k, cc, in.Account)
+	if err != nil {
+		return BindingView{}, errors.New("ancestor proof failed: " + err.Error())
+	}
+	digest := XpubDigest(pub, ch)
+	c, err := r.agedCommit(CommitHash(in.Addr, rs, rk, salt, digest), now)
+	if err != nil {
+		return BindingView{}, err
+	}
+	if err := r.checkReplace(in.Addr, TierAncestor, c.height, shaHex, kecHex, now); err != nil {
+		return BindingView{}, err
+	}
+	if err := bip32proof.VerifyXpub(pub, ch, in.Index, in.Addr); err != nil {
+		return BindingView{}, errors.New("ancestor proof failed: " + err.Error())
+	}
+	return r.bind(in.Addr, &binding{
+		rootSha: shaHex, rootKec: kecHex, tier: TierAncestor, commitHex: c.hHex, commitHeight: c.height,
+		bindHeight: now, claimer: in.Caller,
+	}, now), nil
+}
+
+// checkReplace applies R2, R3 and R5 for a tier 1 or 2 candidate whose commit
+// has height commitHeight. It changes nothing.
+func (r *Registry) checkReplace(addr address, tier int, commitHeight int64, shaHex, kecHex string, now int64) error {
+	b := r.get(addr)
+	if b == nil {
+		return nil
+	}
+	if r.isFinal(b, now) { // R5
+		return errors.New("seal is final since height " + strconv.FormatInt(r.finalHeight(b), 10))
+	}
+	if b.tier > tier { // R3: a lower tier never replaces a higher one
+		return errors.New("the existing " + KindName(b.tier) + " seal outranks an " + KindName(tier) + " proof")
+	}
+	if b.rootSha == shaHex && b.rootKec == kecHex && b.tier == tier {
+		return errors.New("already sealed to these roots")
+	}
+	if b.tier == tier && commitHeight >= b.commitHeight { // R3: same tier, strictly earlier commit wins
+		return errors.New("the existing " + KindName(b.tier) + " seal has an earlier or equal commit (height " +
+			strconv.FormatInt(b.commitHeight, 10) + "); only a higher tier can override it")
+	}
+	return nil // b.tier < tier (R2), or same tier with a strictly earlier commit (R3)
+}
+
+// bind stores nb for addr (R4: its window starts now) and logs the event.
+func (r *Registry) bind(addr address, nb *binding, now int64) BindingView {
+	replacedKind, replacedRoot := "", ""
+	if old := r.get(addr); old != nil {
+		replacedKind, replacedRoot = KindName(old.tier), old.rootSha
+		nb.overrides = old.overrides + 1
+		if old.rootSha == nb.rootSha && old.rootKec == nb.rootKec {
+			nb.leaves = old.leaves
+		}
+	}
+	r.binds.Set(string(addr), nb)
+	r.logEvent(&eventRec{
+		height: now, addr: addr, kind: KindName(nb.tier), rootSha: nb.rootSha, commitHeight: nb.commitHeight,
+		claimer: nb.claimer, replacedKind: replacedKind, replacedRoot: replacedRoot,
+	})
+	return r.view(nb, now)
+}
+
+func (r *Registry) logEvent(e *eventRec) {
+	r.nextEvent++
+	e.seq = r.nextEvent
+	r.events.Set(idKey(e.seq), e)
+}
+
+// ---------------------------------------------------------------- authorize and rotate
+
+// AuthMessage is the exact text whose digest a leaf signs (R8):
+//
+//	coalseal:authorize:v4:<chain_id>:<registry path>:<consumer realm path>:<addr>:<rootSha hex>:<epoch>:<leaf>:<payload>
+//
+// The payload is last; every earlier field has a fixed alphabet without ':'
+// ambiguity, so one message has one reading.
+func AuthMessage(chainID, registry, consumer string, addr address, rootShaHex string, epoch, leaf int, payload string) string {
+	return "coalseal:authorize:v4:" + chainID + ":" + registry + ":" + consumer + ":" + string(addr) + ":" +
+		rootShaHex + ":" + strconv.Itoa(epoch) + ":" + strconv.Itoa(leaf) + ":" + payload
+}
+
+// RotatePayload is the payload a rotation signs (the consumer is the registry itself).
+func RotatePayload(newShaHex, newKecHex string) string {
+	return "rotate:" + newShaHex + ":" + newKecHex
+}
+
+// Authorize verifies one dual-tree Lamport signature of addr's FINAL binding
+// over AuthMessage(consumer, payload) and burns the leaf. On any error nothing
+// changes. Cheap checks run before the signature check.
+func (r *Registry) Authorize(addr address, leaf int, consumer, payload string, proof []byte, now int64) error {
+	if leaf < 0 || leaf >= Leaves {
+		return errors.New("leaf must be in 0..63")
+	}
+	if len(payload) > MaxPayload {
+		return errors.New("payload too long (max " + strconv.Itoa(MaxPayload) + " bytes)")
+	}
+	b := r.get(addr)
+	if b == nil {
+		return errors.New("account is not sealed")
+	}
+	if !r.isFinal(b, now) {
+		return errors.New("seal is provisional until height " + strconv.FormatInt(r.finalHeight(b), 10))
+	}
+	if b.leaves&(uint64(1)<<uint(leaf)) != 0 {
+		return errors.New("leaf " + strconv.Itoa(leaf) + " already used")
+	}
+	rs, err := hex.DecodeString(b.rootSha)
+	if err != nil {
+		return errors.New("internal: bad stored root")
+	}
+	rk, err := hex.DecodeString(b.rootKec)
+	if err != nil {
+		return errors.New("internal: bad stored root")
+	}
+	msg := AuthMessage(r.cfg.ChainID, r.cfg.Instance, consumer, addr, b.rootSha, b.epoch, leaf, payload)
+	if err := lamport2.Check([]byte(msg), leaf, proof, rs, rk); err != nil {
+		return errors.New("lamport signature rejected: " + err.Error())
+	}
+	b.leaves |= uint64(1) << uint(leaf)
+	r.nUsed++
+	return nil
+}
+
+// RotateInput is a Rotate request. Anyone may relay it; the signature is the authority.
+type RotateInput struct {
+	Caller      address
+	IsSession   bool
+	Addr        address
+	NewShaHex   string
+	NewKecHex   string
+	Leaf        int
+	Proof       []byte
+}
+
+// Rotate (R6) replaces the roots of a FINAL binding by new ones, authorised by
+// a one-time signature of the current roots over RotatePayload. The new roots
+// are final at once, the leaf map is cleared and the epoch advances, so no
+// older signature can be replayed (R8). Tier, bindHeight and commit stay.
+func (r *Registry) Rotate(in RotateInput, now int64) (BindingView, error) {
+	if in.IsSession {
+		return BindingView{}, errors.New("rotating needs the master key (session keys refused)")
+	}
+	if !in.Addr.IsValid() {
+		return BindingView{}, errors.New("invalid address")
+	}
+	ns, nk, err := decodeRoots(in.NewShaHex, in.NewKecHex)
+	if err != nil {
+		return BindingView{}, err
+	}
+	newSha, newKec := hex.EncodeToString(ns), hex.EncodeToString(nk)
+	b := r.get(in.Addr)
+	if b == nil {
+		return BindingView{}, errors.New("account is not sealed")
+	}
+	if b.rootSha == newSha || b.rootKec == newKec {
+		return BindingView{}, errors.New("both new roots must differ from the current roots")
+	}
+	if err := r.Authorize(in.Addr, in.Leaf, r.cfg.Instance, RotatePayload(newSha, newKec), in.Proof, now); err != nil {
+		return BindingView{}, err
+	}
+	oldSha := b.rootSha
+	b.rootSha, b.rootKec = newSha, newKec
+	b.leaves = 0
+	b.epoch++
+	b.overrides++
+	r.nRotate++
+	r.logEvent(&eventRec{
+		height: now, addr: in.Addr, kind: "rotate", rootSha: newSha, commitHeight: b.commitHeight,
+		claimer: in.Caller, replacedKind: KindName(b.tier), replacedRoot: oldSha,
+	})
+	return r.view(b, now), nil
+}
+
+// ---------------------------------------------------------------- reads
+
+// Binding returns the value view of addr's binding (Bound=false if none).
+func (r *Registry) Binding(addr address, now int64) BindingView {
+	b := r.get(addr)
+	if b == nil {
+		return BindingView{}
+	}
+	return r.view(b, now)
+}
+
+// IsBound reports any binding (provisional or final).
+func (r *Registry) IsBound(addr address) bool { return r.get(addr) != nil }
+
+// IsSealed reports a FINAL binding at height now.
+func (r *Registry) IsSealed(addr address, now int64) bool {
+	b := r.get(addr)
+	return b != nil && r.isFinal(b, now)
+}
+
+// LeafUsed reports whether a leaf was burned.
+func (r *Registry) LeafUsed(addr address, leaf int) bool {
+	b := r.get(addr)
+	return b != nil && leaf >= 0 && leaf < Leaves && b.leaves&(uint64(1)<<uint(leaf)) != 0
+}
+
+// NextLeaf is the lowest unused leaf of addr's binding, or -1 if none is bound
+// or all 64 are used.
+func (r *Registry) NextLeaf(addr address) int {
+	b := r.get(addr)
+	if b == nil {
+		return -1
+	}
+	for i := 0; i < Leaves; i++ {
+		if b.leaves&(uint64(1)<<uint(i)) == 0 {
+			return i
+		}
+	}
+	return -1
+}
+
+// Totals returns the aggregate counters (O(1)).
+func (r *Registry) Totals() Totals {
+	return Totals{Sealed: r.binds.Size(), Commits: r.commits.Size(), Events: r.events.Size(), LeavesUsed: r.nUsed, Rotations: r.nRotate}
+}
+
+// Sealed returns up to n bound addresses in address order from offset (paged).
+func (r *Registry) Sealed(offset, n int) []address {
+	var out []address
+	r.binds.IterateByOffset(offset, n, func(k string, _ any) bool {
+		out = append(out, address(k))
+		return false
+	})
+	return out
+}
+
+// Events returns up to n seal events, newest first, skipping offset (paged).
+func (r *Registry) Events(offset, n int) []EventView {
+	var out []EventView
+	r.events.ReverseIterateByOffset(offset, n, func(_ string, val any) bool {
+		x := val.(*eventRec)
+		out = append(out, EventView{
+			Seq: x.seq, Height: x.height, Addr: x.addr, Kind: x.kind, RootShaHex: x.rootSha, CommitHeight: x.commitHeight,
+			Claimer: x.claimer, ReplacedKind: x.replacedKind, ReplacedRoot: x.replacedRoot,
+		})
+		return false
+	})
+	return out
+}
+
+// CheckInvariants walks every binding (O(n); tests only) and returns the first violation.
+func (r *Registry) CheckInvariants(now int64) error {
+	var err error
+	used := 0
+	r.binds.Iterate("", "", func(k string, val any) bool {
+		b := val.(*binding)
+		if b.tier < TierKey || b.tier > TierAncestor {
+			err = errors.New("bad tier for " + k)
+			return true
+		}
+		if len(b.rootSha) != 64 || len(b.rootKec) != 64 {
+			err = errors.New("bad roots for " + k)
+			return true
+		}
+		if b.tier == TierKey && (b.commitHeight != 0 || b.commitHex != "") {
+			err = errors.New("key tier with a commit: " + k)
+			return true
+		}
+		if b.tier != TierKey && b.commitHex == "" {
+			err = errors.New("seed tier without a commit: " + k)
+			return true
+		}
+		if b.leaves != 0 && !r.isFinal(b, now) {
+			err = errors.New("leaves used on a provisional binding: " + k)
+			return true
+		}
+		if b.bindHeight <= 0 || b.bindHeight > now {
+			err = errors.New("bind height out of range: " + k)
+			return true
+		}
+		for i := 0; i < Leaves; i++ {
+			if b.leaves&(uint64(1)<<uint(i)) != 0 {
+				used++
+			}
+		}
+		return false
+	})
+	_ = used
+	return err
+}
+
+// ---------------------------------------------------------------- helpers
+
+func (r *Registry) get(addr address) *binding {
+	raw := r.binds.Get(string(addr))
+	if raw == nil {
+		return nil
+	}
+	return raw.(*binding)
+}
+
+func (r *Registry) window(tier int) int64 {
+	if tier == TierKey {
+		return r.cfg.K
+	}
+	return r.cfg.D2
+}
+
+func (r *Registry) finalHeight(b *binding) int64 { return b.bindHeight + r.window(b.tier) }
+
+func (r *Registry) isFinal(b *binding, now int64) bool { return now >= r.finalHeight(b) }
+
+func (r *Registry) view(b *binding, now int64) BindingView {
+	used := 0
+	for i := 0; i < Leaves; i++ {
+		if b.leaves&(uint64(1)<<uint(i)) != 0 {
+			used++
+		}
+	}
+	return BindingView{
+		Bound: true, Final: r.isFinal(b, now), Tier: b.tier, Kind: KindName(b.tier), RootShaHex: b.rootSha, RootKecHex: b.rootKec,
+		CommitHex: b.commitHex, CommitHeight: b.commitHeight, BindHeight: b.bindHeight, FinalHeight: r.finalHeight(b),
+		Claimer: b.claimer, Overrides: b.overrides, Epoch: b.epoch, LeafMask: b.leaves, LeavesUsed: used,
+	}
+}
+
+func commitView(c *commitRec) CommitView {
+	return CommitView{Found: true, HHex: c.hHex, Committer: c.committer, Height: c.height}
+}
+
+// idKey is a fixed-width decimal key so avl order equals numeric order.
+func idKey(id uint64) string {
+	s := strconv.FormatUint(id, 10)
+	if len(s) < 20 {
+		s = strings.Repeat("0", 20-len(s)) + s
+	}
+	return s
+}
+
+// decodeHexN decodes exactly 2n hex characters (either case, no prefix, no spaces).
+func decodeHexN(s string, n int, what string) ([]byte, error) {
+	if len(s) != 2*n {
+		return nil, errors.New(what + " must be " + strconv.Itoa(n) + " bytes (" + strconv.Itoa(2*n) + " hex chars)")
+	}
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		return nil, errors.New(what + ": invalid hex")
+	}
+	return b, nil
+}

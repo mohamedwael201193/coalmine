@@ -1,18 +1,29 @@
-// rescue: offline Coalmine / coalqrc rescue CLI (v3). Reads the BIP-39 mnemonic from STDIN only (never
-// args or env), never prints it, never touches the network.
+// rescue: offline Coalmine v4 CLI. Reads secret phrases from STDIN only (never args or env), never
+// prints them, never touches the network (except the guided "move coins" step, which sends one
+// transaction after you type "send").
 //
-//	echo "<mnemonic>" | rescue derive --account 0 --index 0
-//	echo "<mnemonic>" | rescue lamport-keygen --account 0 --index 0
-//	echo "<mnemonic>" | rescue commit    --account 0 --index 0 [--salt HEX] [--out tx.json]
-//	echo "<mnemonic>" | rescue seal      --account 0 --index 0 --salt HEX   [--out tx.json]   (xpub proof)
-//	echo "<mnemonic>" | rescue escalate  --account 0 --index 0 --salt HEX   [--out tx.json]   (ancestor proof)
-//	echo "<mnemonic>" | rescue authorize --consumer coaltipjar --payload TEXT --leaf L --out proof.json
-//	echo "<mnemonic>" | rescue spend     --consumer coaldrill3 --to g1... --amount N --leaf L --out tx.json
-//	rescue attempt --addr g1... --to g1... --amount N --nonce N --priv HEX
+// Two kinds of words are never mixed up:
+//
+//	WALLET words    the seed phrase of your wallet (Adena). Only needed to PROVE the seed.
+//	RECOVERY words  24 NEW words made by `recovery-new`. They make the one-time keys. Nothing else.
+//
+// Where stdin holds both, the wallet words are the first line and the recovery words the second line.
+//
+//	rescue recovery-new                                                    24 fresh recovery words
+//	echo "<recovery words>" | rescue roots                                  the two Merkle roots
+//	echo "<recovery words>" | rescue seal-key --addr g1... [--out tx.json]  args for coalseal.SealWithKey
+//	printf '%s\n%s\n' "<wallet>" "<recovery>" | rescue commit    --index I [--salt HEX] [--out tx.json]
+//	printf '%s\n%s\n' "<wallet>" "<recovery>" | rescue seal-xpub --index I --salt HEX   [--out tx.json]
+//	printf '%s\n%s\n' "<wallet>" "<recovery>" | rescue escalate  --index I --salt HEX   [--out tx.json]
+//	printf '%s\n%s\n' "<old recovery>" "<new recovery>" | rescue rotate --addr g1... --leaf L --epoch E --out tx.json
+//	echo "<recovery words>" | rescue authorize --addr g1... --consumer NAME --payload TEXT --leaf L --epoch E
+//	echo "<recovery words>" | rescue spend --addr g1... --consumer coalvault --to g1... --amount N --leaf L --epoch E --out tx.json
+//	echo "<wallet words>"   | rescue derive --account N --index I [--ancestor]
 package main
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -24,24 +35,25 @@ import (
 	"strings"
 )
 
-const usage = `rescue <command> [flags]   (mnemonic on stdin for every command except attempt)
+const usage = `rescue <command> [flags]   (secret phrases on stdin, never in arguments)
 
-  (no command, in a terminal or by double-click)   guided mode: commit, seal, escalate or move coins, one question at a time
+  (no command, in a terminal or by double-click)   guided mode: one question at a time
 
-  derive           --account N --index I [--ancestor] [--leaf-priv]   address, account xpub; coin key with --ancestor; leaf key with --leaf-priv (drill only)
-  lamport-keygen   --account N --index I                Lamport roots (SHA-256 and Keccak-256) bound by Seal
-  commit           --account N --index I [--salt HEX]   commit hash h (random salt printed if omitted)  -> coalqrc.Commit
-  seal             --account N --index I --salt HEX     args for coalqrc.Seal (xpub reveal; must be sent BY the account)   (alias: claim)
-  escalate         --account N --index I --salt HEX     args for coalqrc.Escalate (ancestor reveal, REVEALS the m/44'/118' key!)
-  authorize        --account N --index I --consumer NAME|PATH --payload TEXT --leaf L [--out FILE]
-                   one-time Lamport proof for coalqrc.Authorize, to hand to the consumer realm (any realm path or a known name)
-  spend            --account N --index I --consumer coalmine3|coaldrill3|coaltipjar --to ADDR --amount UGNOT --leaf L --out FILE
-                   Lamport spend as an unsigned MsgCall of the consumer (SpendLamport / Withdraw); ~34 KB of hex args
-  attempt          --addr ADDR --to ADDR --amount N --nonce N --priv HEX   sign a withdraw message (published drill key)
+  recovery-new     make 24 NEW recovery words (not your wallet phrase). Write them down offline.
+  roots            recovery words on stdin: the SHA-256 and Keccak-256 Merkle roots of 64 one-time keys
+  seal-key         recovery words: args for coalseal.SealWithKey (one click from the wallet; reveals nothing about the seed)
+  commit           wallet line + recovery line: commit hash h  -> coalseal.Commit
+  seal-xpub        wallet + recovery, --salt: args for coalseal.SealWithXpub (xpub proof; must be sent BY the account)  (alias: seal)
+  escalate         wallet + recovery, --salt: args for coalseal.Escalate (REVEALS the m/44'/118' key!)
+  rotate           old recovery line + new recovery line, --addr --leaf --epoch: args for coalseal.Rotate
+  authorize        recovery words, --addr --consumer --payload --leaf --epoch: one-time proof for coalseal.Authorize (base64)
+  spend            recovery words, --addr --consumer coalvault|coaltips --to --amount --leaf --epoch --out: unsigned MsgCall
+                   of Spend / Withdraw; the proof is ~44 KB of base64, so use --out
+  derive           wallet words: address, account xpub; coin key with --ancestor
 
-common: --qrc (default coalqrc) --owner (default ` + deployer + `) --chain-id (default onyx-1; gnoland-1 for mainnet)
-        --remote RPC (default the Onyx RPC) --json (machine output) --out FILE (write a gnokey unsigned tx)
-        --consumer (default coaldrill3; also --realm as a synonym for attempt)
+common: --registry (default coalseal) --consumer (default coalvault) --owner (default ` + deployer + `)
+        --chain-id (default onyx-1; gnoland-1 for mainnet) --remote RPC --json --out FILE (unsigned gnokey tx)
+        --addr G (the sealed account) --epoch E (rotations done so far; see SealInfo, default 0)
 `
 
 var stdin io.Reader = os.Stdin
@@ -56,13 +68,13 @@ func main() {
 }
 
 type common struct {
-	account, index        uint
-	realm, qrc, owner     string
-	chainID, remote       string
-	salt                  string
-	payload               string
-	caller, out           string
-	asJSON                bool
+	account, index           uint
+	consumer, registry, owner string
+	chainID, remote          string
+	salt, payload            string
+	addr, caller, out        string
+	epoch                    int
+	asJSON                   bool
 }
 
 func (c *common) flags(name string) *flag.FlagSet {
@@ -70,30 +82,79 @@ func (c *common) flags(name string) *flag.FlagSet {
 	fs.SetOutput(stderr)
 	fs.UintVar(&c.account, "account", 0, "account number (m/44'/118'/N')")
 	fs.UintVar(&c.index, "index", 0, "address index (.../0/I)")
-	fs.StringVar(&c.realm, "consumer", "coaldrill3", "consumer realm: coalmine3, coaldrill3, coaltipjar, or a full gno.land/r/... path")
-	fs.StringVar(&c.realm, "realm", "coaldrill3", "synonym of --consumer")
-	fs.StringVar(&c.qrc, "qrc", "coalqrc", "the coalqrc registry realm name or full path")
+	fs.StringVar(&c.consumer, "consumer", "coalvault", "consumer realm: coalvault, coaltips, or a full gno.land/r/... path")
+	fs.StringVar(&c.registry, "registry", "coalseal", "the coalseal registry realm name or full path")
 	fs.StringVar(&c.remote, "remote", defaultRemote, "RPC endpoint used in the sign hint")
 	fs.StringVar(&c.payload, "payload", "", "payload text signed by authorize")
 	fs.StringVar(&c.owner, "owner", deployer, "realm namespace address")
 	fs.StringVar(&c.chainID, "chain-id", "onyx-1", "chain id signed into messages")
 	fs.StringVar(&c.salt, "salt", "", "32-byte hex salt")
+	fs.StringVar(&c.addr, "addr", "", "the sealed account (g1...)")
+	fs.IntVar(&c.epoch, "epoch", 0, "rotations the seal has had (coalseal.Epoch)")
 	fs.StringVar(&c.caller, "caller", "", "tx sender (default: the account address)")
 	fs.StringVar(&c.out, "out", "", "write unsigned gnokey tx JSON here")
 	fs.BoolVar(&c.asJSON, "json", false, "JSON output")
 	return fs
 }
 
-func readMnemonic() (string, error) {
-	b, err := io.ReadAll(io.LimitReader(stdin, 4096))
+// readLines returns the non-empty lines of stdin (at most 8 KB), each normalized.
+func readLines() ([]string, error) {
+	b, err := io.ReadAll(io.LimitReader(stdin, 8192))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	s := normalizeMnemonic(string(b))
-	if s == "" {
-		return "", errors.New("no mnemonic on stdin (pipe it in; it is never read from args or env)")
+	var out []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if s := normalizeMnemonic(l); s != "" {
+			out = append(out, s)
+		}
 	}
-	return s, nil
+	return out, nil
+}
+
+// phrases reads the secret lines a command needs: first wallet words (if wallet), then n recovery phrases.
+func phrases(wallet bool, n int) (walletWords string, recovery []string, err error) {
+	lines, err := readLines()
+	if err != nil {
+		return "", nil, err
+	}
+	need := n
+	if wallet {
+		need++
+	}
+	if len(lines) != need {
+		what := "recovery words (24 words)"
+		if wallet {
+			what = "the wallet phrase, then the recovery words (one line each)"
+		}
+		if n == 2 {
+			what = "the old recovery words, then the new recovery words (one line each)"
+		}
+		return "", nil, fmt.Errorf("expected %d line(s) on stdin: %s (it is never read from args or env); got %d", need, what, len(lines))
+	}
+	if wallet {
+		walletWords, lines = lines[0], lines[1:]
+	}
+	for _, l := range lines {
+		if _, err := recoverySeed(l); err != nil {
+			return "", nil, fmt.Errorf("recovery words: %v", err)
+		}
+		if walletWords != "" && l == walletWords {
+			return "", nil, errors.New("the recovery words must be NEW words, not your wallet's seed phrase")
+		}
+	}
+	if len(lines) == 2 && lines[0] == lines[1] {
+		return "", nil, errors.New("the new recovery words must differ from the old ones")
+	}
+	return walletWords, lines, nil
+}
+
+func lamportOf(words string) (*Lamport, error) {
+	seed, err := recoverySeed(words)
+	if err != nil {
+		return nil, err
+	}
+	return newLamport(seed)
 }
 
 func run(args []string) error {
@@ -106,31 +167,29 @@ func run(args []string) error {
 	}
 	cmd, rest := args[0], args[1:]
 	switch cmd {
+	case "recovery-new":
+		return cmdRecoveryNew(rest)
 	case "derive":
 		return cmdDerive(rest)
-	case "lamport-keygen":
-		return cmdLamport(rest)
-	case "commit", "seal", "claim", "escalate":
-		if cmd == "claim" {
-			cmd = "seal"
+	case "roots", "lamport-keygen":
+		return cmdRoots(rest)
+	case "seal-key":
+		return cmdSealKey(rest)
+	case "commit", "seal-xpub", "seal", "claim", "escalate":
+		if cmd == "seal" || cmd == "claim" {
+			cmd = "seal-xpub"
 		}
 		return cmdReveal(cmd, rest)
+	case "rotate":
+		return cmdRotate(rest)
 	case "authorize":
 		return cmdAuthorize(rest)
 	case "spend":
 		return cmdSpend(rest)
-	case "attempt":
-		return cmdAttempt(rest)
+	case "vectors":
+		return cmdVectors(rest)
 	}
 	return fmt.Errorf("unknown command %q\n\n%s", cmd, usage)
-}
-
-func (c *common) keys() (*Keys, error) {
-	mn, err := readMnemonic()
-	if err != nil {
-		return nil, err
-	}
-	return derive(mn, uint32(c.account), uint32(c.index))
 }
 
 func emit(asJSON bool, kv [][2]string) {
@@ -148,84 +207,6 @@ func emit(asJSON bool, kv [][2]string) {
 	}
 }
 
-func cmdDerive(args []string) error {
-	var c common
-	fs := c.flags("derive")
-	ancestor := fs.Bool("ancestor", false, "ALSO print the coin-level key m/44'/118' (dangerous)")
-	leafPriv := fs.Bool("leaf-priv", false, "ALSO print the leaf private key (only for a throwaway DRILL key you will Publish)")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	k, err := c.keys()
-	if err != nil {
-		return err
-	}
-	kv := [][2]string{
-		{"path", fmt.Sprintf("m/44'/118'/%d'/0/%d", c.account, c.index)},
-		{"address", k.Addr},
-		{"pub33", hx(k.PubLeaf)},
-		{"xpub_pub33", hx(k.XPub)},
-		{"xpub_chain32", hx(k.XChain)},
-	}
-	if *leafPriv {
-		fmt.Fprintln(stderr, "!!! --leaf-priv prints the leaf private key. Only for a throwaway DRILL key that is published on purpose.")
-		kv = append(kv, [2]string{"priv32", hx(k.Leaf.k[:])})
-	}
-	if *ancestor {
-		fmt.Fprintln(stderr, "!!! WARNING: --ancestor prints the COIN-LEVEL key m/44'/118' (k32, c32).")
-		fmt.Fprintln(stderr, "!!! Coin type 118 is SHARED WITH COSMOS: this key controls EVERY account and address of this")
-		fmt.Fprintln(stderr, "!!! mnemonic on gno.land AND on Cosmos-family chains. Anyone who sees it can spend all of it.")
-		fmt.Fprintln(stderr, "!!! Use it only inside a commit-reveal Escalate; the reveal makes it public by design.")
-		kv = append(kv, [2]string{"ancestor_k32", hx(k.Coin.k[:])}, [2]string{"ancestor_c32", hx(k.Coin.c[:])})
-	}
-	emit(c.asJSON, kv)
-	return nil
-}
-
-func cmdLamport(args []string) error {
-	var c common
-	fs := c.flags("lamport-keygen")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	k, err := c.keys()
-	if err != nil {
-		return err
-	}
-	l := newLamport(k.lamportSeed)
-	emit(c.asJSON, [][2]string{
-		{"address", k.Addr},
-		{"root_sha", hx(l.RootSha)},
-		{"root_kec", hx(l.RootKec)},
-		{"note", "the two Merkle roots of 64 Lamport keys (SHA-256 and Keccak-256) that Seal binds; never sign two messages with one leaf"},
-	})
-	return nil
-}
-
-func parseSalt(s string, mustHave bool) ([]byte, error) {
-	if s == "" {
-		if mustHave {
-			return nil, errors.New("--salt is required (use the one printed by commit)")
-		}
-		b := make([]byte, 32)
-		if _, err := rand.Read(b); err != nil {
-			return nil, err
-		}
-		return b, nil
-	}
-	b, err := hex.DecodeString(strings.TrimPrefix(s, "0x"))
-	if err != nil || len(b) != 32 {
-		return nil, errors.New("--salt must be 64 hex characters")
-	}
-	return b, nil
-}
-
-// commitHash = sha256(addr_ascii || rootSha32 || rootKec32 || salt32 || sha256(xpub33 || xchain32)).
-func commitHash(addr string, rootSha, rootKec, salt, xpub, xchain []byte) []byte {
-	digest := sha(xpub, xchain)
-	return sha([]byte(addr), rootSha, rootKec, salt, digest)
-}
-
 func resolve(owner, name string) string {
 	if strings.HasPrefix(name, "gno.land/") {
 		return name
@@ -233,17 +214,28 @@ func resolve(owner, name string) string {
 	return realmPath(owner, name)
 }
 
-func (c *common) pkg() string    { return resolve(c.owner, c.realm) }
-func (c *common) qrcPkg() string { return resolve(c.owner, c.qrc) }
+func (c *common) pkg() string         { return resolve(c.owner, c.consumer) }
+func (c *common) registryPkg() string { return resolve(c.owner, c.registry) }
 
-func (c *common) maybeTx(k *Keys, pkg, fn string, callArgs []string, gas int64) ([][2]string, error) {
+func (c *common) needAddr() error {
+	if c.addr == "" || !strings.HasPrefix(c.addr, "g1") {
+		return errors.New("--addr G (the sealed account address) is required")
+	}
+	return nil
+}
+
+func (c *common) maybeTx(from, pkg, fn string, callArgs []string, gas int64) ([][2]string, error) {
 	var kv [][2]string
-	argsJSON, _ := json.Marshal(callArgs)
-	kv = append(kv, [2]string{"call", pkg + "." + fn}, [2]string{"args_json", string(argsJSON)})
+	if fn != "Rotate" && fn != "Spend" && fn != "Withdraw" { // the proof is ~44 KB: keep it out of the console
+		argsJSON, _ := json.Marshal(callArgs)
+		kv = append(kv, [2]string{"call", pkg + "." + fn}, [2]string{"args_json", string(argsJSON)})
+	} else {
+		kv = append(kv, [2]string{"call", pkg + "." + fn})
+	}
 	if c.out != "" {
 		caller := c.caller
 		if caller == "" {
-			caller = k.Addr
+			caller = from
 		}
 		tx, err := makeCallTx(caller, pkg, fn, callArgs, gas)
 		if err != nil {
@@ -259,6 +251,142 @@ func (c *common) maybeTx(k *Keys, pkg, fn string, callArgs []string, gas int64) 
 	return kv, nil
 }
 
+const (
+	gasCommit  = 30_000_000
+	gasSealKey = 30_000_000
+	gasXpub    = 1_200_000_000
+	gasEscal   = 1_500_000_000
+	gasProof   = 150_000_000 // Rotate, Spend, Withdraw: measured 15-20M plus package load
+)
+
+func cmdRecoveryNew(args []string) error {
+	var c common
+	fs := c.flags("recovery-new")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	w, err := newRecoveryWords()
+	if err != nil {
+		return err
+	}
+	l, err := lamportOf(w)
+	if err != nil {
+		return err
+	}
+	emit(c.asJSON, [][2]string{
+		{"recovery_words", w},
+		{"root_sha", hx(l.RootSha)},
+		{"root_kec", hx(l.RootKec)},
+		{"note", "24 NEW words. Write them on paper, offline. They are NOT your wallet phrase; never type them into a website."},
+	})
+	return nil
+}
+
+func cmdDerive(args []string) error {
+	var c common
+	fs := c.flags("derive")
+	ancestor := fs.Bool("ancestor", false, "ALSO print the coin-level key m/44'/118' (dangerous)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	lines, err := readLines()
+	if err != nil {
+		return err
+	}
+	if len(lines) != 1 {
+		return errors.New("no wallet phrase on stdin (pipe it in; it is never read from args or env)")
+	}
+	k, err := derive(lines[0], uint32(c.account), uint32(c.index))
+	if err != nil {
+		return err
+	}
+	kv := [][2]string{
+		{"path", fmt.Sprintf("m/44'/118'/%d'/0/%d", c.account, c.index)},
+		{"address", k.Addr},
+		{"pub33", hx(k.PubLeaf)},
+		{"xpub_pub33", hx(k.XPub)},
+		{"xpub_chain32", hx(k.XChain)},
+	}
+	if *ancestor {
+		fmt.Fprintln(stderr, "!!! WARNING: --ancestor prints the COIN-LEVEL key m/44'/118' (k32, c32).")
+		fmt.Fprintln(stderr, "!!! Coin type 118 is SHARED WITH COSMOS: this key controls EVERY account and address of this")
+		fmt.Fprintln(stderr, "!!! phrase on gno.land AND on Cosmos-family chains. Anyone who sees it can spend all of it.")
+		fmt.Fprintln(stderr, "!!! Use it only inside a commit-reveal Escalate; the reveal makes it public by design.")
+		kv = append(kv, [2]string{"ancestor_k32", hx(k.Coin.k[:])}, [2]string{"ancestor_c32", hx(k.Coin.c[:])})
+	}
+	emit(c.asJSON, kv)
+	return nil
+}
+
+func cmdRoots(args []string) error {
+	var c common
+	fs := c.flags("roots")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	_, rec, err := phrases(false, 1)
+	if err != nil {
+		return err
+	}
+	l, err := lamportOf(rec[0])
+	if err != nil {
+		return err
+	}
+	emit(c.asJSON, [][2]string{
+		{"root_sha", hx(l.RootSha)},
+		{"root_kec", hx(l.RootKec)},
+		{"note", "the two Merkle roots of 64 one-time keys (SHA-256 tree and Keccak-256 tree); never sign two messages with one leaf"},
+	})
+	return nil
+}
+
+func cmdSealKey(args []string) error {
+	var c common
+	fs := c.flags("seal-key")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	_, rec, err := phrases(false, 1)
+	if err != nil {
+		return err
+	}
+	l, err := lamportOf(rec[0])
+	if err != nil {
+		return err
+	}
+	kv := [][2]string{{"root_sha", hx(l.RootSha)}, {"root_kec", hx(l.RootKec)}}
+	if c.out != "" {
+		if err := c.needAddr(); err != nil {
+			return err
+		}
+	}
+	more, err := c.maybeTx(c.addr, c.registryPkg(), "SealWithKey", []string{hx(l.RootSha), hx(l.RootKec)}, gasSealKey)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(stderr, "SealWithKey seals the account that SENDS it. It becomes final after K blocks; if someone sealed first, answer with seal-xpub inside the window.")
+	emit(c.asJSON, append(kv, more...))
+	return nil
+}
+
+func parseSalt(s string, mustHave bool) ([]byte, error) {
+	if s == "" {
+		if mustHave {
+			return nil, errors.New("--salt is required (use the one printed by commit)")
+		}
+		b := make([]byte, 32)
+		if _, err := rand.Read(b); err != nil {
+			return nil, err
+		}
+		return b, nil
+	}
+	b, err := hex.DecodeString(s)
+	if err != nil || len(b) != 32 {
+		return nil, errors.New("--salt must be 64 hex characters")
+	}
+	return b, nil
+}
+
 func cmdReveal(cmd string, args []string) error {
 	var c common
 	fs := c.flags(cmd)
@@ -269,38 +397,45 @@ func cmdReveal(cmd string, args []string) error {
 	if err != nil {
 		return err
 	}
-	k, err := c.keys()
+	wallet, rec, err := phrases(true, 1)
 	if err != nil {
 		return err
 	}
-	l := newLamport(k.lamportSeed)
+	k, err := derive(wallet, uint32(c.account), uint32(c.index))
+	if err != nil {
+		return err
+	}
+	l, err := lamportOf(rec[0])
+	if err != nil {
+		return err
+	}
 	h := commitHash(k.Addr, l.RootSha, l.RootKec, salt, k.XPub, k.XChain)
-	q := c.qrcPkg()
+	q := c.registryPkg()
 	var kv [][2]string
 	switch cmd {
 	case "commit":
 		kv = [][2]string{{"address", k.Addr}, {"root_sha", hx(l.RootSha)}, {"root_kec", hx(l.RootKec)}, {"salt", hx(salt)}, {"h", hx(h)}}
-		more, err := c.maybeTx(k, q, "Commit", []string{hx(h)}, 20_000_000)
+		more, err := c.maybeTx(k.Addr, q, "Commit", []string{hx(h)}, gasCommit)
 		if err != nil {
 			return err
 		}
 		kv = append(kv, more...)
-		fmt.Fprintln(stderr, "keep the salt; wait at least 5 blocks after the commit lands, then run seal (or escalate) with --salt.")
-	case "seal":
-		fmt.Fprintln(stderr, "note: Seal must be SENT BY the account itself (--caller defaults to it): the key signs the tx, the seed supplies the xpub.")
+		fmt.Fprintln(stderr, "keep the salt; wait at least 5 blocks after the commit lands, then run seal-xpub (or escalate) with --salt.")
+	case "seal-xpub":
+		fmt.Fprintln(stderr, "note: SealWithXpub must be SENT BY the account itself (--caller defaults to it): the key signs the tx, the seed supplies the xpub.")
 		a := []string{k.Addr, hx(k.XPub), hx(k.XChain), strconv.Itoa(int(c.index)), hx(l.RootSha), hx(l.RootKec), hx(salt)}
 		kv = [][2]string{{"address", k.Addr}, {"h", hx(h)}}
-		more, err := c.maybeTx(k, q, "Seal", a, 1_200_000_000)
+		more, err := c.maybeTx(k.Addr, q, "SealWithXpub", a, gasXpub)
 		if err != nil {
 			return err
 		}
 		kv = append(kv, more...)
 	case "escalate":
 		fmt.Fprintln(stderr, "!!! WARNING: Escalate publishes the COIN-LEVEL key m/44'/118' (shared with Cosmos).")
-		fmt.Fprintln(stderr, "!!! After it lands, that key is public: treat every address of this mnemonic, on every 118 chain, as burned; migrate them.")
+		fmt.Fprintln(stderr, "!!! After it lands, that key is public: treat every address of this phrase, on every 118 chain, as burned; migrate them.")
 		a := []string{k.Addr, hx(k.Coin.k[:]), hx(k.Coin.c[:]), strconv.Itoa(int(c.account)), strconv.Itoa(int(c.index)), hx(l.RootSha), hx(l.RootKec), hx(salt)}
 		kv = [][2]string{{"address", k.Addr}, {"h", hx(h)}}
-		more, err := c.maybeTx(k, q, "Escalate", a, 1_500_000_000)
+		more, err := c.maybeTx(k.Addr, q, "Escalate", a, gasEscal)
 		if err != nil {
 			return err
 		}
@@ -310,16 +445,72 @@ func cmdReveal(cmd string, args []string) error {
 	return nil
 }
 
-// consumerSpec describes how a known consumer realm builds its payload and call.
-type consumerSpec struct{ fn, payloadPrefix string }
-
-var consumers = map[string]consumerSpec{
-	"coalmine3":  {"SpendLamport", "spend"},
-	"coaldrill3": {"SpendLamport", "spend"},
-	"coaltipjar": {"Withdraw", "withdraw"},
+// signProof signs payload with leaf under l's roots for the (registry, consumer, addr, epoch) context and
+// self-checks it. It returns the proof bytes and the signed message.
+func signProof(c *common, l *Lamport, consumerPath string, leaf int, payload string) ([]byte, string, error) {
+	if c.addr == "" {
+		return nil, "", errors.New("--addr G is required")
+	}
+	if leaf < 0 || leaf >= lLeaves {
+		return nil, "", errors.New("--leaf must be 0..63")
+	}
+	if len(payload) > maxPayload {
+		return nil, "", errors.New("payload too long (max 1024 bytes)")
+	}
+	if c.epoch < 0 {
+		return nil, "", errors.New("--epoch must be >= 0")
+	}
+	msg := authMessage(c.chainID, c.registryPkg(), consumerPath, c.addr, hx(l.RootSha), c.epoch, leaf, payload)
+	proof, err := l.Sign(leaf, []byte(msg))
+	if err != nil {
+		return nil, "", err
+	}
+	if !lamportVerify([]byte(msg), leaf, proof, l.RootSha, l.RootKec) {
+		return nil, "", errors.New("internal error: self-check of the Lamport signature failed")
+	}
+	return proof, msg, nil
 }
 
-// cmdAuthorize prints a one-time Lamport proof for coalqrc.Authorize over an arbitrary payload.
+func b64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
+
+func cmdRotate(args []string) error {
+	var c common
+	fs := c.flags("rotate")
+	leaf := fs.Int("leaf", -1, "unused one-time leaf 0..63 of the CURRENT roots")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if err := c.needAddr(); err != nil {
+		return err
+	}
+	_, rec, err := phrases(false, 2)
+	if err != nil {
+		return err
+	}
+	old, err := lamportOf(rec[0])
+	if err != nil {
+		return err
+	}
+	nw, err := lamportOf(rec[1])
+	if err != nil {
+		return err
+	}
+	proof, msg, err := signProof(&c, old, c.registryPkg(), *leaf, rotatePayload(hx(nw.RootSha), hx(nw.RootKec)))
+	if err != nil {
+		return err
+	}
+	a := []string{c.addr, hx(nw.RootSha), hx(nw.RootKec), strconv.Itoa(*leaf), b64(proof)}
+	kv := [][2]string{{"address", c.addr}, {"message", msg}, {"new_root_sha", hx(nw.RootSha)}, {"new_root_kec", hx(nw.RootKec)},
+		{"warning", "leaf " + strconv.Itoa(*leaf) + " of the old roots is now spent; the new roots start with 64 fresh leaves"}}
+	more, err := c.maybeTx(c.addr, c.registryPkg(), "Rotate", a, gasProof)
+	if err != nil {
+		return err
+	}
+	emit(c.asJSON, append(kv, more...))
+	return nil
+}
+
+// cmdAuthorize prints a one-time proof for coalseal.Authorize over an arbitrary payload.
 func cmdAuthorize(args []string) error {
 	var c common
 	fs := c.flags("authorize")
@@ -327,33 +518,42 @@ func cmdAuthorize(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if c.payload == "" || *leaf < 0 || *leaf > 63 {
-		return errors.New("authorize needs --payload TEXT and --leaf 0..63")
+	if c.payload == "" {
+		return errors.New("authorize needs --payload TEXT")
 	}
-	k, err := c.keys()
+	_, rec, err := phrases(false, 1)
 	if err != nil {
 		return err
 	}
-	l := newLamport(k.lamportSeed)
-	msg := authMessage(c.chainID, c.qrcPkg(), c.pkg(), k.Addr, *leaf, c.payload)
-	sig, err := l.Sign(*leaf, []byte(msg))
+	l, err := lamportOf(rec[0])
 	if err != nil {
 		return err
 	}
-	if !lamportVerify([]byte(msg), *leaf, sig, l.RootSha, l.RootKec) {
-		return errors.New("internal error: self-check of the Lamport signature failed")
+	proof, msg, err := signProof(&c, l, c.pkg(), *leaf, c.payload)
+	if err != nil {
+		return err
 	}
-	proof, _ := json.Marshal([]string{hx(sig.Sig), hx(sig.Other), hx(sig.PathSha), hx(sig.PathKec)})
-	kv := [][2]string{{"address", k.Addr}, {"message", msg}, {"leaf", strconv.Itoa(*leaf)}, {"proof_json", string(proof)},
+	kv := [][2]string{{"address", c.addr}, {"message", msg}, {"leaf", strconv.Itoa(*leaf)}, {"proof_base64", b64(proof)},
 		{"warning", "leaf " + strconv.Itoa(*leaf) + " is now spent: never sign another message with it"}}
 	if c.out != "" {
-		if err := os.WriteFile(c.out, proof, 0o600); err != nil {
+		if err := os.WriteFile(c.out, []byte(b64(proof)), 0o600); err != nil {
 			return err
 		}
 		kv = append(kv, [2]string{"proof_file", c.out})
 	}
 	emit(c.asJSON, kv)
 	return nil
+}
+
+// consumerSpec describes how a known consumer realm builds its payload and call.
+type consumerSpec struct {
+	fn      string
+	payload func(to string, amount int64) string
+}
+
+var consumers = map[string]consumerSpec{
+	"coalvault": {"Spend", spendPayload},
+	"coaltips":  {"Withdraw", withdrawPayload},
 }
 
 func cmdSpend(args []string) error {
@@ -365,115 +565,47 @@ func cmdSpend(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *to == "" || *amount <= 0 || *leaf < 0 || *leaf > 63 {
-		return errors.New("spend needs --to, --amount > 0, --leaf 0..63")
+	if *to == "" || *amount <= 0 {
+		return errors.New("spend needs --to and --amount > 0")
 	}
 	if c.out == "" {
-		return errors.New("spend needs --out FILE (the ~34 KB arguments do not fit a Windows command line)")
+		return errors.New("spend needs --out FILE (the ~44 KB proof does not fit a Windows command line)")
 	}
-	name := c.realm[strings.LastIndex(c.realm, "/")+1:]
-	if _, ok := consumers[name]; !ok {
-		return errors.New("spend knows --consumer coalmine3, coaldrill3 or coaltipjar; use authorize for other realms")
+	name := c.consumer[strings.LastIndex(c.consumer, "/")+1:]
+	spec, ok := consumers[name]
+	if !ok {
+		return errors.New("spend knows --consumer coalvault or coaltips; use authorize for other realms")
 	}
-	k, err := c.keys()
+	if err := c.needAddr(); err != nil {
+		return err
+	}
+	_, rec, err := phrases(false, 1)
 	if err != nil {
 		return err
 	}
-	fn, a, msg, err := spendCall(&c, k, *to, *amount, *leaf)
+	l, err := lamportOf(rec[0])
 	if err != nil {
 		return err
 	}
-	caller := c.caller
-	if caller == "" {
-		caller = k.Addr
-	}
-	tx, err := makeCallTx(caller, c.pkg(), fn, a, spendGas)
+	fn, a, msg, err := spendCall(&c, l, spec, *to, *amount, *leaf)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(c.out, tx, 0o600); err != nil {
+	more, err := c.maybeTx(c.addr, c.pkg(), fn, a, gasProof)
+	if err != nil {
 		return err
 	}
-	emit(c.asJSON, [][2]string{
-		{"address", k.Addr}, {"message", msg}, {"leaf", strconv.Itoa(*leaf)},
-		{"tx_file", c.out}, {"tx_bytes", strconv.Itoa(len(tx))},
-		{"warning", "leaf " + strconv.Itoa(*leaf) + " is now spent: never sign another message with it, even if this tx fails to land"},
-	})
-	fmt.Fprintln(stderr, "sign and broadcast:\n"+signHint(c.out, c.chainID, c.remote))
+	emit(c.asJSON, append([][2]string{{"address", c.addr}, {"message", msg}, {"leaf", strconv.Itoa(*leaf)},
+		{"warning", "leaf " + strconv.Itoa(*leaf) + " is now spent: never sign another message with it, even if this tx fails to land"}}, more...))
 	return nil
 }
 
-const spendGas = 700_000_000
-
-// spendCall signs one Lamport spend of amount ugnot to `to` with leaf, checks it, and returns the
-// consumer function, its eight arguments and the signed message.
-func spendCall(c *common, k *Keys, to string, amount int64, leaf int) (string, []string, string, error) {
-	name := c.realm[strings.LastIndex(c.realm, "/")+1:]
-	spec, ok := consumers[name]
-	if !ok {
-		return "", nil, "", errors.New("unknown consumer " + name)
-	}
-	l := newLamport(k.lamportSeed)
-	msg := authMessage(c.chainID, c.qrcPkg(), c.pkg(), k.Addr, leaf, spec.payloadPrefix+":"+to+":"+strconv.FormatInt(amount, 10))
-	sig, err := l.Sign(leaf, []byte(msg))
+// spendCall signs one spend of amount ugnot to `to` with leaf and returns the consumer function, its
+// five arguments (addr, to, amount, leaf, proof base64) and the signed message.
+func spendCall(c *common, l *Lamport, spec consumerSpec, to string, amount int64, leaf int) (string, []string, string, error) {
+	proof, msg, err := signProof(c, l, c.pkg(), leaf, spec.payload(to, amount))
 	if err != nil {
 		return "", nil, "", err
 	}
-	if !lamportVerify([]byte(msg), leaf, sig, l.RootSha, l.RootKec) {
-		return "", nil, "", errors.New("internal error: self-check of the Lamport signature failed")
-	}
-	a := []string{k.Addr, to, strconv.FormatInt(amount, 10), strconv.Itoa(leaf), hx(sig.Sig), hx(sig.Other),
-		hx(sig.PathSha), hx(sig.PathKec)}
-	return spec.fn, a, msg, nil
-}
-
-func cmdAttempt(args []string) error {
-	var c common
-	fs := c.flags("attempt")
-	addr := fs.String("addr", "", "published account address")
-	to := fs.String("to", "", "where you want the coins")
-	amount := fs.Int64("amount", 0, "ugnot")
-	nonce := fs.Int64("nonce", 1, "any number")
-	priv := fs.String("priv", "", "the PUBLISHED private key, 64 hex chars (public on purpose)")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if *addr == "" || *to == "" || *amount <= 0 || *priv == "" {
-		return errors.New("attempt needs --addr --to --amount --priv")
-	}
-	pk, err := hex.DecodeString(strings.TrimPrefix(*priv, "0x"))
-	if err != nil || len(pk) != 32 {
-		return errors.New("--priv must be 64 hex chars")
-	}
-	var kb [32]byte
-	copy(kb[:], pk)
-	if got := addrOf(pubOf(kb)); got != *addr {
-		return fmt.Errorf("that private key belongs to %s, not %s", got, *addr)
-	}
-	msg := attemptMessage(c.chainID, *addr, *to, *amount, *nonce)
-	sig, err := signRaw(kb, []byte(msg))
-	if err != nil {
-		return err
-	}
-	a := []string{*addr, *to, strconv.FormatInt(*amount, 10), strconv.FormatInt(*nonce, 10), hx(sig)}
-	argsJSON, _ := json.Marshal(a)
-	relay, _ := json.Marshal(map[string]string{"addr": *addr, "to": *to, "amount": strconv.FormatInt(*amount, 10),
-		"nonce": strconv.FormatInt(*nonce, 10), "sig64": hx(sig)})
-	kv := [][2]string{{"message", msg}, {"sig64", hx(sig)}, {"call", c.pkg() + ".Attempt"}, {"args_json", string(argsJSON)}, {"relayer_body", string(relay)}}
-	if c.out != "" {
-		caller := c.caller
-		if caller == "" {
-			return errors.New("attempt --out needs --caller (your own funded address)")
-		}
-		tx, err := makeCallTx(caller, c.pkg(), "Attempt", a, 2_500_000_000)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(c.out, tx, 0o600); err != nil {
-			return err
-		}
-		kv = append(kv, [2]string{"tx_file", c.out})
-	}
-	emit(c.asJSON, kv)
-	return nil
+	return spec.fn, []string{c.addr, to, strconv.FormatInt(amount, 10), strconv.Itoa(leaf), b64(proof)}, msg, nil
 }

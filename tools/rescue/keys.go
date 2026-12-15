@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"strings"
 
 	"github.com/gnolang/gno/tm2/pkg/crypto/bip39"
 	"github.com/gnolang/gno/tm2/pkg/crypto/hd"
@@ -78,7 +77,6 @@ func (n node) path(idx ...uint32) (node, error) {
 	return n, nil
 }
 
-func normalizeMnemonic(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 func masterFromMnemonic(mn string) (node, error) {
 	mn = normalizeMnemonic(mn)
@@ -98,7 +96,6 @@ type Keys struct {
 	Addr           string
 	PubLeaf        []byte // 33
 	XPub, XChain   []byte // account-level xpub
-	lamportSeed    [32]byte
 }
 
 func derive(mn string, account, index uint32) (*Keys, error) {
@@ -130,17 +127,6 @@ func derive(mn string, account, index uint32) (*Keys, error) {
 		return nil, errors.New("internal error: derivation disagrees with gno hd")
 	}
 
-	// Lamport seed: separate fully hardened branch m/7919'/account'/index' (not reachable from any
-	// xpub or from the coin-level ancestor key), then domain-separated hash.
-	ln, err := m.path(7919|hardenedBit, account|hardenedBit, index|hardenedBit)
-	if err != nil {
-		return nil, err
-	}
-	h := sha256.New()
-	h.Write([]byte("coalmine/lamport/seed/v1"))
-	h.Write(ln.k[:])
-	h.Write(ln.c[:])
-	copy(k.lamportSeed[:], h.Sum(nil))
 	return k, nil
 }
 
