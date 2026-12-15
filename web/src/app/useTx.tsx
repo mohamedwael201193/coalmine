@@ -5,7 +5,7 @@ import { useWallet } from './wallet';
 import { ActionTheatre, Receipt } from '../ui/theatre/ActionTheatre';
 import { plainError, useStagedAction, type Stage } from '../ui/theatre/useStagedAction';
 import { useNet } from '../ui/NetContext';
-import { txUrl, type NetId } from '../chain/networks';
+import { realmPath, txUrl, type NetId } from '../chain/networks';
 import type { CallSpec } from '../chain/calls';
 import { shorten } from '../lib/format';
 
@@ -69,7 +69,7 @@ export function useTx(done: string) {
         <ActionTheatre
           title={active.title}
           from={w.session ? shorten(w.session.address, 6, 4) : 'Your wallet'}
-          to={`r/${active.realm}`}
+          to={`r/${realmPath(active.realm).split('/').pop()}`}
           stages={STAGES}
           idx={st.idx}
           outcome={st.outcome?.kind === 'bad' ? { ...st.outcome, next: { label: 'Review again', onClick: () => { st.reset(); setSpec(active); } } } : st.outcome}

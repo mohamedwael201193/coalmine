@@ -1,5 +1,5 @@
 {
-  "note": "RECORDED hashes copied from gno/DEPLOY_V2.md (Onyx testnet). Add entries only after opening them on the explorer.",
+  "note": "RECORDED hashes copied from gno/DEPLOY_V2.md and gno/RESCUE_DEMO.md (Onyx testnet). Add entries only after opening them on the explorer.",
   "items": [
     {
       "kind": "deploy",
@@ -48,6 +48,60 @@
       "net": "testnet",
       "hash": "D61E93220061456344E7C0BBD03687E763862BEFE0B116A843ECB3784C4F0CBD",
       "note": "coaldrill.Attempt via relayer, verdict 'valid key, refused', height 1869266"
+    },
+    {
+      "kind": "drain",
+      "net": "testnet",
+      "hash": "aVCvhVWgWxyz11eKgCbzkwT/LdpglfBpuECAY5/GRqc=",
+      "note": "coaldrill: thief Request with the published key aborted on chain (vault tripped), height 1869541"
+    },
+    {
+      "kind": "drain",
+      "net": "testnet",
+      "hash": "sTk99CLwHZRR33NMXWAB2K+4IfhPhxfLFsfNDl20GQw=",
+      "note": "coalmine (production): thief Request 1 GNOT, pending outflow #2, height 1869549"
+    },
+    {
+      "kind": "rescue",
+      "net": "testnet",
+      "hash": "+aLNq6LyWAMBDTpXzAeZlBgjSWvrOQPY6PZTy+i5gSo=",
+      "note": "coaldrill: owner Commit, height 1869547"
+    },
+    {
+      "kind": "rescue",
+      "net": "testnet",
+      "hash": "z/2U+1HPbDwb6OecTY5Bs0SB7zH9FlD+7PM0sy4a+lA=",
+      "note": "coalmine: owner Commit, height 1869552"
+    },
+    {
+      "kind": "rescue",
+      "net": "testnet",
+      "hash": "yVPKcNQRi+FvDiaP0poojGxvvE5W0JBxgCNu0OafbiU=",
+      "note": "coaldrill: owner Claim (xpub proof), height 1869556"
+    },
+    {
+      "kind": "rescue",
+      "net": "testnet",
+      "hash": "gALoGYvoNFoRMb0ZetAXbvl53RNXN2XsLRutxixGJDw=",
+      "note": "coalmine: owner Claim voids the thief's outflow #2, height 1869557"
+    },
+    {
+      "kind": "rescue",
+      "net": "testnet",
+      "hash": "hkjEQUO9Sx2lCN4GBLECCib3oQ57zrRdb+VFO/p+FEE=",
+      "note": "coaldrill: owner Escalate (ancestor proof), height 1869560"
+    },
+    {
+      "kind": "spend",
+      "net": "testnet",
+      "hash": "0npGLyb86uwKBY2blf3NLxJoKeLklCLwCQDw49KoS+8=",
+      "note": "coaldrill: SpendLamport 2 GNOT to a fresh address, paid, height 1869587"
+    },
+    {
+      "kind": "spend",
+      "net": "testnet",
+      "hash": "DshPeWm6A8mKjVRLR9Wwn5Ph1qkRNBc5vu/dA03qK8s=",
+      "note": "coalmine: SpendLamport 1.5 GNOT to a fresh address, paid, height 1869588"
     }
   ]
 }
