@@ -73,7 +73,7 @@ export async function balance(rpc: string, addr: string, signal?: AbortSignal): 
 
 /** vm/qeval: the printed value of a Gno expression in a realm, e.g. `(true bool)`. */
 export async function qeval(rpc: string, pkg: string, expr: string, signal?: AbortSignal): Promise<string> {
-  const { base } = await abci(rpc, 'vm/qeval', new TextEncoder().encode(`${pkg}\n${expr}`), signal);
+  const { base } = await abci(rpc, 'vm/qeval', new TextEncoder().encode(`${pkg}.${expr}`), signal);
   return dataText(base);
 }
 
@@ -151,4 +151,14 @@ export async function usedLeaves(rpc: string, qrcPath: string, addr: string, upT
   const results = await Promise.all(Array.from({ length: upTo }, (_, i) => qeval(rpc, qrcPath, `LeafUsed("${addr}", ${i})`, signal)));
   results.forEach((t, i) => { if (evalBool(t)) out.push(i); });
   return out;
+}
+
+/** A committed tx looked up by its base64 hash (for recovering after a reload). null when the node does not know it. */
+export async function txByHash(rpcUrl: string, hashB64: string, signal?: AbortSignal): Promise<{ height: number; gasUsed: number; gasWanted: number; failed: boolean } | null> {
+  try {
+    const r = await call(rpcUrl, 'tx', { hash: hashB64 }, signal);
+    if (!r?.height) return null;
+    const rb = r.tx_result?.ResponseBase ?? {};
+    return { height: Number(r.height), gasUsed: Number(r.tx_result?.GasUsed ?? 0), gasWanted: Number(r.tx_result?.GasWanted ?? 0), failed: !!rb.Error };
+  } catch { return null; }
 }

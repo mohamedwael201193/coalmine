@@ -284,16 +284,16 @@ describe('POST /fund', () => {
 
   it('says so plainly when the balance is low, and reports the grants left in /status', async () => {
     const f = new FakeChain();
-    f.bal = 4_000_000; // reserve 3M + a 2M grant does not fit
+    f.bal = 5_000_000; // reserve 3M + a 3.2M grant does not fit
     const call = await boot(f, fcfg());
     const r = await call('POST', '/fund', { addr: ADDRS[0] }, ip(1));
     expect(r.status).toBe(503);
     expect(r.json.error).toMatch(/low on test GNOT/);
     expect(f.funds.length).toBe(0);
     const s = (await call('GET', '/status')).json;
-    expect(s.fund).toMatchObject({ amountUgnot: 2_000_000, perIpPerHour: 3, perDay: 60, remainingToday: 60, remainingByBalance: 0, grantedTotal: 0 });
+    expect(s.fund).toMatchObject({ amountUgnot: 3_200_000, perIpPerHour: 3, perDay: 60, remainingToday: 60, remainingByBalance: 0, grantedTotal: 0 });
     f.bal = 33_000_000;
-    // (33M - 3M reserve) / (2M + 500 fee) = 14
+    // (33M - 3M reserve) / (3.2M + 2000 fee) = 9
     expect((await call('GET', '/status')).json.fund.remainingByBalance).toBe(0); // balance is cached for 15 s
   });
 
@@ -302,7 +302,7 @@ describe('POST /fund', () => {
     f.bal = 33_000_000;
     const t = 5_000_000;
     const call = await boot(f, fcfg(), () => t);
-    expect((await call('GET', '/status')).json.fund.remainingByBalance).toBe(14);
+    expect((await call('GET', '/status')).json.fund.remainingByBalance).toBe(9);
   });
 
   it('a chain failure becomes 502, keeps no grant and returns the slot', async () => {
@@ -318,7 +318,7 @@ describe('POST /fund', () => {
   it('config validates the grant size and never runs on mainnet', () => {
     expect(() => cfg({ RELAYER_FUND_UGNOT: '0' })).toThrow(/RELAYER_FUND_UGNOT/);
     expect(() => cfg({ RELAYER_FUND_UGNOT: '999999999' })).toThrow(/RELAYER_FUND_UGNOT/);
-    expect(cfg().fundUgnot).toBe(2_000_000);
+    expect(cfg().fundUgnot).toBe(3_200_000);
     expect(cfg({ RELAYER_FUND_IP_PER_HOUR: '5', RELAYER_FUND_PER_DAY: '7' })).toMatchObject({ fundIpPerHour: 5, fundPerDay: 7 });
   });
 });

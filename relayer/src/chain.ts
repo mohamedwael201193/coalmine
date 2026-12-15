@@ -37,7 +37,7 @@ export interface FundResult {
 }
 
 /** Gas declared for a bank send (a send uses far less; the fee is 1 ugnot per 1000 gas). */
-export const SEND_GAS = 500_000;
+export const SEND_GAS = 2_000_000;
 
 export class ChainError extends Error {
   constructor(message: string, public kind: 'chain' | 'rejected' = 'chain') {

@@ -22,7 +22,7 @@ export interface Config {
 }
 
 /** What one full practice run needs (measured on Onyx, see notes in relayer/README.md). */
-export const DEFAULT_FUND_UGNOT = 2_000_000;
+export const DEFAULT_FUND_UGNOT = 3_200_000;
 export const MAX_FUND_UGNOT = 50_000_000;
 
 const DEFAULT_OWNER = 'g1ae4tram78uupm0zteed05hdq88f49sg52t5a26';
