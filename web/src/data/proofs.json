@@ -1,107 +1,131 @@
 {
-  "note": "RECORDED hashes copied from gno/DEPLOY_V2.md and gno/RESCUE_DEMO.md (Onyx testnet). Add entries only after opening them on the explorer.",
+  "note": "RECORDED v3 hashes copied from gno/V3_LIVE_TEST.md (Onyx testnet, realms coalqrc, coalmine3, coaldrill3, coaltipjar). Add entries only after opening them on the explorer.",
   "items": [
     {
-      "kind": "deploy",
+      "kind": "seal",
       "net": "testnet",
-      "hash": "5XL0xXgUh3hdOoSOfZKBuZgnv4Uh9VZxtsSWczRs1Ag=",
-      "note": "addpkg p/bip32proof, height 1869179"
+      "hash": "7WtY1w2pEoDwksEpU1UcuQ+uskTZ0d7aJlH74n27GnU=",
+      "note": "Commit by the owner account (coalqrc), block 1870931"
     },
     {
-      "kind": "deploy",
+      "kind": "seal",
       "net": "testnet",
-      "hash": "Ld8EJl3jX3lrIkyekgOmQK1C5pijZY+GnMxG8H8Ff5I=",
-      "note": "addpkg p/coalcore, height 1869205"
-    },
-    {
-      "kind": "deploy",
-      "net": "testnet",
-      "hash": "qVEwN6VQD1y1y34ZaKqlJGKpE1ztMN4A22eQa982i0g=",
-      "note": "addpkg r/coalcanary, height 1869206"
-    },
-    {
-      "kind": "deploy",
-      "net": "testnet",
-      "hash": "mFtdmpAq1FQomFJMtHW+tH3BMAJUxjnAGI6bE9b62Ho=",
-      "note": "addpkg r/coalmine (production), height 1869225"
-    },
-    {
-      "kind": "deploy",
-      "net": "testnet",
-      "hash": "AeNiRKrVFQr/N5fjw2id3fUQ7bbjoZgbztNHlD+Ais0=",
-      "note": "addpkg r/coaldrill (drill), height 1869226"
-    },
-    {
-      "kind": "deploy",
-      "net": "testnet",
-      "hash": "GP9r0rE6L2dQIRRVsA3QpoBNx0IFv/Fbmk2oWDos760=",
-      "note": "coaldrill.Publish of the drill key, height 1869255"
-    },
-    {
-      "kind": "deploy",
-      "net": "testnet",
-      "hash": "8TgldMrhMKaeqeAB/R0GiZ2bqkpm/0KL42Q8CEX5Xcg=",
-      "note": "coaldrill.DepositTo drill account, 5 GNOT, height 1869259"
+      "hash": "O8bnv3j98tldHjRAsrSmzPW3HLGIcJkpmxh89Nq/wK0=",
+      "note": "Seal by the owner account (xpub proof), block 1870942"
     },
     {
       "kind": "refused",
       "net": "testnet",
-      "hash": "D61E93220061456344E7C0BBD03687E763862BEFE0B116A843ECB3784C4F0CBD",
-      "note": "coaldrill.Attempt via relayer, verdict 'valid key, refused', height 1869266"
+      "hash": "PfJgsk+6szPaSINnfJeKumV8/kIbJPRBQj9TtYzh1mE=",
+      "note": "coalmine3 Request while the seal was provisional: returned 0, logged, block 1870945"
     },
     {
-      "kind": "drain",
+      "kind": "refused",
       "net": "testnet",
-      "hash": "aVCvhVWgWxyz11eKgCbzkwT/LdpglfBpuECAY5/GRqc=",
-      "note": "coaldrill: thief Request with the published key aborted on chain (vault tripped), height 1869541"
-    },
-    {
-      "kind": "drain",
-      "net": "testnet",
-      "hash": "sTk99CLwHZRR33NMXWAB2K+4IfhPhxfLFsfNDl20GQw=",
-      "note": "coalmine (production): thief Request 1 GNOT, pending outflow #2, height 1869549"
-    },
-    {
-      "kind": "rescue",
-      "net": "testnet",
-      "hash": "+aLNq6LyWAMBDTpXzAeZlBgjSWvrOQPY6PZTy+i5gSo=",
-      "note": "coaldrill: owner Commit, height 1869547"
-    },
-    {
-      "kind": "rescue",
-      "net": "testnet",
-      "hash": "z/2U+1HPbDwb6OecTY5Bs0SB7zH9FlD+7PM0sy4a+lA=",
-      "note": "coalmine: owner Commit, height 1869552"
-    },
-    {
-      "kind": "rescue",
-      "net": "testnet",
-      "hash": "yVPKcNQRi+FvDiaP0poojGxvvE5W0JBxgCNu0OafbiU=",
-      "note": "coaldrill: owner Claim (xpub proof), height 1869556"
-    },
-    {
-      "kind": "rescue",
-      "net": "testnet",
-      "hash": "gALoGYvoNFoRMb0ZetAXbvl53RNXN2XsLRutxixGJDw=",
-      "note": "coalmine: owner Claim voids the thief's outflow #2, height 1869557"
-    },
-    {
-      "kind": "rescue",
-      "net": "testnet",
-      "hash": "hkjEQUO9Sx2lCN4GBLECCib3oQ57zrRdb+VFO/p+FEE=",
-      "note": "coaldrill: owner Escalate (ancestor proof), height 1869560"
+      "hash": "Oq8ss4Jmy+QBrHrCsMQftOkA1UbaDVnH41ZoujHohpo=",
+      "note": "HEADLINE: coalmine3 Request of 1.5 GNOT after the seal went final: refused, Hall of Thieves 'account sealed', balance unchanged, block 1870965"
     },
     {
       "kind": "spend",
       "net": "testnet",
-      "hash": "0npGLyb86uwKBY2blf3NLxJoKeLklCLwCQDw49KoS+8=",
-      "note": "coaldrill: SpendLamport 2 GNOT to a fresh address, paid, height 1869587"
+      "hash": "IklTxpFf048NNESr0YE+qKaQQxheJZqya+y6pMUqJ6Q=",
+      "note": "coalmine3 SpendLamport 1 GNOT to a new address, block 1870969"
+    },
+    {
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "nOw3Crt9yPejf6pSxqSUrNLqVbLB1HWFpXXCQusjSgw=",
+      "note": "Replay of the same Lamport signature refused"
+    },
+    {
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "+Q9P5xC2OX5bVGse4iHYEMZ9kOwoC1mdYq+R2eifA7c=",
+      "note": "Thief Request on coaldrill3 with the published key: refused, vault tripped, block 1870998"
+    },
+    {
+      "kind": "drain",
+      "net": "testnet",
+      "hash": "z9/nC9GkuNIvPY4dOcnXGmUedUFIg/XlAoz8/vkCSg8=",
+      "note": "Thief Request on coalmine3: pending outflow #2 created, block 1870999"
+    },
+    {
+      "kind": "rescue",
+      "net": "testnet",
+      "hash": "qfYhCYBAkKkdPi35U+Dok+nfMA+MAllHpC/x5uwnX+M=",
+      "note": "Owner Commit for the leaked account"
+    },
+    {
+      "kind": "rescue",
+      "net": "testnet",
+      "hash": "/XiKvaic+uuIeI5ij/DABJsFM5ifc9/IPLiU1+hxyzo=",
+      "note": "Owner Seal of the leaked account, block 1871014"
+    },
+    {
+      "kind": "rescue",
+      "net": "testnet",
+      "hash": "yCYUz4iAknh19x4DK1vjI0JONZR77+YjRteK2apCBQM=",
+      "note": "HEADLINE: Settle(2) of the thief's request voided 'account sealed in coalqrc', 12 blocks before it would have paid, block 1871017"
+    },
+    {
+      "kind": "rescue",
+      "net": "testnet",
+      "hash": "zZPQzjXTqbsO0MUnoTufH7bZ3tdLMKQFHEgqp+J+IYU=",
+      "note": "Escalate with the ancestor proof (drill seed), block 1871019"
     },
     {
       "kind": "spend",
       "net": "testnet",
-      "hash": "DshPeWm6A8mKjVRLR9Wwn5Ph1qkRNBc5vu/dA03qK8s=",
-      "note": "coalmine: SpendLamport 1.5 GNOT to a fresh address, paid, height 1869588"
+      "hash": "qv68mT9A2rKAgWbGaxYYgr6xES3IlbRTbPuB/W+TeR4=",
+      "note": "coaldrill3 SpendLamport 2 GNOT to a new address, block 1871039"
+    },
+    {
+      "kind": "spend",
+      "net": "testnet",
+      "hash": "FankdO+QGFg/JaBjl+u03IohuRcySZyJDN2Pr/42BI0=",
+      "note": "coalmine3 SpendLamport 0.6 GNOT"
+    },
+    {
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "MM0MQnJ7ggfFOEHK5/mWQJvf1oo9R5sB2Xd5VBc8Sj8=",
+      "note": "Published-key Request after the seal: refused and logged, block 1871047"
+    },
+    {
+      "kind": "tip",
+      "net": "testnet",
+      "hash": "8CPVij4ap8BEPEHXJ5ajfOk0ti6UjUt6C1UjWeaiT8c=",
+      "note": "coaltipjar Tip to a sealed account"
+    },
+    {
+      "kind": "tip",
+      "net": "testnet",
+      "hash": "rezyvyNBC1d6J2w9MIgxq2TwPDDCT9w6AdEuR3aq8yE=",
+      "note": "coaltipjar Withdraw 0.6 GNOT with a Lamport proof"
+    },
+    {
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "tEVF9ac/OsKaZRPoHsGXwZmIv9iSyvNWr8d6Wl6oZHU=",
+      "note": "coaltipjar Withdraw replay refused"
+    },
+    {
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "1MylvELrTSGOVbFSfpKgTHPYCk7b6It+cRKJsf/c4fg=",
+      "note": "coaltipjar Tip to an unsealed account refused"
+    },
+    {
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "Hf07J3NrbhNqiRSPTmDJpWNTjwKkuW7jF7j0qq3ICfg=",
+      "note": "coaldrill3 Attempt with the published key: 'valid key, refused'"
+    },
+    {
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "kHa/LsoS3VXlWqvWh/cjlIYBi1iA7YGNxkIYcrD8KMg=",
+      "note": "Same Attempt again: 'already recorded', counted once"
     }
   ]
 }

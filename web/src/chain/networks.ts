@@ -33,20 +33,53 @@ export const NETWORKS: Record<NetId, Network> = {
   },
 };
 
-export type RealmKey = 'vault' | 'drillvault' | 'canary';
+export type RealmKey = 'vault' | 'drillvault' | 'canary' | 'qrc' | 'tipjar';
 
-export const REALM_KEYS: RealmKey[] = ['vault', 'drillvault', 'canary'];
+export const REALM_KEYS: RealmKey[] = ['qrc', 'vault', 'drillvault', 'canary', 'tipjar'];
 
 /**
- * On-chain realm name per app key. v2 deploy (gno/DEPLOY_V2.md): the v1 paths
- * vault/drillvault/canary are stuck parked on Onyx, so the realms live at
- * coalmine (production), coaldrill (drill) and coalcanary.
+ * On-chain realm name per app key. v3 deploy (gno/BUILD_V3.md, gno/V3_LIVE_TEST.md):
+ *   coalqrc     the seed-anchored Quantum Recovery Commit registry (Commit, Seal, Escalate, Authorize)
+ *   coalmine3   production vault, coaldrill3 drill vault (published keys), coalcanary3 canary
+ *   coaltipjar  a second consumer of coalqrc.Authorize
  */
 export const REALM_NAME: Record<RealmKey, string> = {
-  vault: 'coalmine',
-  drillvault: 'coaldrill',
-  canary: 'coalcanary',
+  vault: 'coalmine3',
+  drillvault: 'coaldrill3',
+  canary: 'coalcanary3',
+  qrc: 'coalqrc',
+  tipjar: 'coaltipjar',
 };
+
+/** Human label for a realm key, as the pages name it. */
+export const REALM_LABEL: Record<RealmKey, string> = {
+  vault: 'coalmine3 (vault)',
+  drillvault: 'coaldrill3 (drill vault)',
+  canary: 'coalcanary3 (canary)',
+  qrc: 'coalqrc (seal registry)',
+  tipjar: 'coaltipjar (tip jar)',
+};
+
+/**
+ * Per-chain windows, copied from gno/BUILD_V3.md ("Chain params"). The realms pick them from the chain id.
+ *   W   settle delay of a curve-key Request, in blocks
+ *   D2  how long a seal stays provisional (an earlier commit or an Escalate can still replace it)
+ *   N   minimum commit age before Seal or Escalate
+ */
+export const CHAIN_PARAMS: Record<NetId, { W: number; D2: number; N: number }> = {
+  testnet: { W: 30, D2: 20, N: 5 },
+  mainnet: { W: 1200, D2: 1200, N: 5 },
+};
+
+/**
+ * Mainnet stays "pending" until the main session records the mainnet deploy in gno/MAINNET.md and this flag
+ * is flipped (VITE_MAINNET_LIVE=1). Until then the app never sends a mainnet transaction.
+ */
+export const MAINNET_LIVE: boolean = env.VITE_MAINNET_LIVE === '1';
+
+export function netLive(net: NetId): boolean {
+  return net === 'testnet' || MAINNET_LIVE;
+}
 
 export function realmPath(key: RealmKey): string {
   return `gno.land/r/${NAMESPACE}/${REALM_NAME[key]}`;

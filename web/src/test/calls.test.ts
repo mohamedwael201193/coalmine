@@ -6,7 +6,7 @@ const A = 'g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773';
 const B = 'g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5';
 const H = (c: string, n = 64) => c.repeat(n / c.length);
 
-// Argument order and encodings copied from gno/r/BUILD_REPORT.md ("Exported realm functions").
+// Argument order copied from the v3 realm signatures (gno/BUILD_V3.md, gno/r/coalqrc, gno/r/coaltipjar).
 describe('call arguments match the realm signatures', () => {
   it('Deposit() has no args and sends ugnot', () => {
     const c = calls.deposit('drillvault', 2_500_000n, '2.5');
@@ -18,20 +18,26 @@ describe('call arguments match the realm signatures', () => {
   it('Settle(id int64)', () => {
     expect(calls.settle('vault', '7')).toMatchObject({ func: 'Settle', args: ['7'] });
   });
-  it('Commit(hHex) lowercases and strips 0x', () => {
-    expect(calls.commit('vault', '0x' + H('AB')).args).toEqual([H('ab')]);
+  it('coalqrc.Commit(hHex) lowercases and strips 0x', () => {
+    const c = calls.commit('0x' + H('AB'));
+    expect(c).toMatchObject({ realm: 'qrc', func: 'Commit', args: [H('ab')] });
   });
-  it('Claim(addr, pubHex, chainHex, index, rootHex, saltHex)', () => {
-    const c = calls.claim('drillvault', { addr: A, pub33: '03' + H('11', 64), chain32: H('22'), index: '4', root32: H('33'), salt32: H('44') });
-    expect(c.func).toBe('Claim');
-    expect(c.args).toEqual([A, '03' + H('11', 64), H('22'), '4', H('33'), H('44')]);
-    expect(c.args).toHaveLength(6);
+  it('coalqrc.Seal(addr, pubHex, chainHex, index, rootShaHex, rootKecHex, saltHex)', () => {
+    const c = calls.seal({ addr: A, pub33: '03' + H('11', 64), chain32: H('22'), index: '4', rootSha: H('33'), rootKec: H('34'), salt32: H('44') }, 20);
+    expect(c).toMatchObject({ realm: 'qrc', func: 'Seal' });
+    expect(c.args).toEqual([A, '03' + H('11', 64), H('22'), '4', H('33'), H('34'), H('44')]);
+    expect(c.gasWanted).toBeGreaterThan(552_000_000);
   });
-  it('Escalate(addr, kHex, cHex, account, index, rootHex, saltHex) with a loud warning', () => {
-    const c = calls.escalate('drillvault', { addr: A, k32: H('55'), c32: H('66'), account: '0', index: '1', root32: H('77'), salt32: H('88') });
-    expect(c.func).toBe('Escalate');
-    expect(c.args).toEqual([A, H('55'), H('66'), '0', '1', H('77'), H('88')]);
-    expect(c.warning).toMatch(/Cosmos/);
+  it('coalqrc.Escalate(addr, kHex, cHex, account, index, rootShaHex, rootKecHex, saltHex) carries the coin-type 118 danger', () => {
+    const c = calls.escalate({ addr: A, k32: H('55'), c32: H('66'), account: '0', index: '1', rootSha: H('77'), rootKec: H('78'), salt32: H('88') });
+    expect(c).toMatchObject({ realm: 'qrc', func: 'Escalate' });
+    expect(c.args).toEqual([A, H('55'), H('66'), '0', '1', H('77'), H('78'), H('88')]);
+    expect(c.danger).toMatch(/118/);
+    expect(c.danger).toMatch(/Cosmos/);
+    expect(c.gasWanted).toBeGreaterThan(804_000_000);
+  });
+  it('coaltipjar.Tip(to) sends the tip with the call', () => {
+    expect(calls.tip(A, 100_000n, '0.1')).toMatchObject({ realm: 'tipjar', func: 'Tip', args: [A], sendUgnot: 100_000n });
   });
   it('Attempt(addr, to, amount, nonce, sigHex)', () => {
     const c = calls.attempt('drillvault', { addr: A, to: B, amount: '1000000', nonce: '7', sig64: H('ab', 128).toUpperCase() });

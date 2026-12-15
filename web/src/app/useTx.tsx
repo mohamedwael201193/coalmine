@@ -39,7 +39,10 @@ function remember(t: LastTx) {
  * real events: Adena returning, a hash with a height, and the realm being read back. A response without a
  * hash is "not confirmed yet" and is never sent again on its own.
  */
-export function useTx(done: string) {
+/** Optional read-back after the block: lets a page tell the user what the realm actually did (e.g. a refused Request). */
+export type Verify = (spec: CallSpec, res: { hash: string; height?: string }) => Promise<{ word: string; sub?: string } | undefined>;
+
+export function useTx(done: string, verify?: Verify) {
   const w = useWallet();
   const { net } = useNet();
   const qc = useQueryClient();
@@ -58,9 +61,11 @@ export function useTx(done: string) {
       await advance('block');
       await advance('read');
       await qc.refetchQueries({ type: 'active' }).catch(() => undefined);
+      const v = verify ? await verify(s, { hash: r.hash, height: r.height }).catch(() => undefined) : undefined;
+      if (v) return { kind: 'ok', word: v.word, sub: v.sub };
       return { kind: 'ok', word: done, sub: r.height ? `Block ${Number(r.height).toLocaleString('en-US')}` : undefined };
     }).catch((e) => ({ kind: 'bad', word: 'Stopped', reason: plainError(e) }));
-  }, [st, w, qc, net, done]);
+  }, [st, w, qc, net, done, verify]);
 
   const node: ReactNode = (
     <>

@@ -9,10 +9,11 @@ import { txUrl } from '../../chain/networks';
 
 const TABS = [
   { id: 'thieves', label: 'Hall of Thieves' },
-  { id: 'rescues', label: 'Rescues' },
+  { id: 'rescues', label: 'Seal events' },
 ];
 
 export function verdictLabel(t: Thief): string {
+  if (t.source === 'request') return /sealed/.test(t.reason) ? 'Sealed account, refused' : /tripped/.test(t.reason) ? 'Vault tripped, refused' : t.reason || 'Refused';
   if (t.kind === 'valid-key-refused') return 'Real key, refused';
   if (t.kind === 'bad-signature') return 'Bad signature, refused';
   return t.reason || 'Refused';
@@ -28,23 +29,24 @@ function Thieves() {
         ? (
           <div className="cm-card cm-empty">
             <h3 className="cm-display cm-h3">No one has tried yet.</h3>
-            <p>Every signature made with the published key lands here with the reason the realm refused it.</p>
+            <p>Every Request from a sealed account, and every signature made with the published key, lands here with the reason the realm refused it.</p>
             <Link className="cm-btn cm-btn--primary cm-btn--sm" to="/try">Be the first to try</Link>
           </div>
         )
         : (
           <section className="cm-card">
-            <div className="cm-card__h"><h2>{list.length} attempt{list.length === 1 ? '' : 's'}, all refused</h2><Tag kind="LIVE" /></div>
+            <div className="cm-card__h"><h2>{list.length} refused, nothing moved</h2><Tag kind="LIVE" /></div>
             <div className="cm-scroll-x">
               <table className="cm-table">
-                <thead><tr><th scope="col">Block</th><th scope="col">Who signed</th><th scope="col">What the realm said</th><th scope="col">Account</th><th scope="col">Asked for</th></tr></thead>
+                <thead><tr><th scope="col">Block</th><th scope="col">Kind</th><th scope="col">Who signed</th><th scope="col">What the realm said</th><th scope="col">Sent to</th><th scope="col">Asked for</th></tr></thead>
                 <tbody>
                   {[...list].reverse().map((t, i) => (
                     <tr key={`${t.seq ?? i}-${t.caller}`}>
                       <td className="cm-num">{t.height ?? 'Not shown'}</td>
+                      <td>{t.source === 'request' ? 'Request' : 'Attempt'}</td>
                       <td className="cm-mono">{t.tx ? <a href={txUrl(net, t.tx)} target="_blank" rel="noreferrer noopener">{shorten(t.caller, 10, 6)}</a> : shorten(t.caller, 10, 6)}</td>
                       <td><span className="cm-verdict cm-verdict--held">{verdictLabel(t)}</span></td>
-                      <td className="cm-mono">{t.account ? shorten(t.account, 8, 6) : 'Not shown'}</td>
+                      <td className="cm-mono">{t.to ? shorten(t.to, 8, 6) : 'Not shown'}</td>
                       <td className="cm-mono">{t.amountUgnot !== undefined ? `${ugnotToGnot(t.amountUgnot)} GNOT` : 'Not shown'}</td>
                     </tr>
                   ))}
@@ -59,33 +61,31 @@ function Thieves() {
 
 function Rescues() {
   const { net } = useNet();
-  const [inst] = useInst();
-  const s = useInstSearch();
-  const q = useRescues(net, inst);
+  const q = useRescues(net);
   return (
-    <DataState q={q} realm={inst}>
+    <DataState q={q} realm="qrc">
       {(list) => list.length === 0
         ? (
           <div className="cm-card cm-empty">
-            <h3 className="cm-display cm-h3">No rescues yet.</h3>
-            <p>A rescue shows here once an owner commits, claims with the xpub reveal, and the account binds to their Lamport root.</p>
-            <Link className="cm-btn cm-btn--sm" to={`/app/rescue/commit${s}`}>How a rescue works</Link>
+            <h3 className="cm-display cm-h3">No seals yet.</h3>
+            <p>A seal shows here once an owner commits, then seals with the xpub or escalates with the ancestor proof, and coalqrc binds the account to their two Lamport roots.</p>
+            <Link className="cm-btn cm-btn--sm" to="/app/seal/commit">Seal an account</Link>
           </div>
         )
         : (
           <section className="cm-card">
-            <div className="cm-card__h"><h2>{list.length} rescue{list.length === 1 ? '' : 's'}</h2><Tag kind="LIVE" /></div>
+            <div className="cm-card__h"><h2>{list.length} seal event{list.length === 1 ? '' : 's'} in coalqrc</h2><Tag kind="LIVE" /></div>
             <div className="cm-scroll-x">
               <table className="cm-table">
-                <thead><tr><th scope="col">Block</th><th scope="col">Account</th><th scope="col">Proof</th><th scope="col">Committed at</th><th scope="col">Requests voided</th></tr></thead>
+                <thead><tr><th scope="col">Block</th><th scope="col">Account</th><th scope="col">Proof</th><th scope="col">SHA-256 root</th><th scope="col">Replaced</th></tr></thead>
                 <tbody>
                   {[...list].reverse().map((r, i) => (
                     <tr key={`${r.seq ?? i}-${r.account}`}>
                       <td className="cm-num">{r.height ?? 'Not shown'}</td>
                       <td className="cm-mono">{r.account ? shorten(r.account, 10, 6) : 'Not shown'}</td>
-                      <td>{r.status}</td>
-                      <td className="cm-num">{r.commitHeight ?? 'Not shown'}</td>
-                      <td className="cm-num">{r.voided ?? 'Not shown'}</td>
+                      <td>{r.status === 'ancestor' ? 'ancestor (Escalate)' : r.status}</td>
+                      <td className="cm-mono">{r.root ?? 'Not shown'}</td>
+                      <td>{r.replaced || 'none'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -103,7 +103,7 @@ export default function Activity() {
   if (!TABS.some((t) => t.id === tab)) return <Navigate to={`/app/activity/thieves${s}`} replace />;
   return (
     <>
-      <PageHead title="Activity" sub="Every refused theft and every rescue, as the realm records them." aside={<InstanceSwitch />} />
+      <PageHead title="Activity" sub="Every refused theft, as the vault records it, and every seal, as coalqrc records it." aside={tab === 'thieves' ? <InstanceSwitch /> : undefined} />
       <SubTabs base="/app/activity" tabs={TABS} current={tab} />
       {tab === 'thieves' ? <Thieves /> : <Rescues />}
     </>

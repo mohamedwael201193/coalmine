@@ -1,16 +1,20 @@
 import { useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
-import { useTx } from '../useTx';
+import { useTx, type Verify } from '../useTx';
 import { useWallet } from '../wallet';
 import { DataState, InstanceSwitch, PageHead, SubTabs, notInRender, useInst, useInstSearch } from '../common';
 import { Notice, Tag } from '../../ui/bits';
 import { useNet } from '../../ui/NetContext';
-import { useAccount, useDrillKey, useOverview } from '../../chain/queries';
+import { useAccount, useChainStatus, useDrillKey, useOverview, useQrcSeal } from '../../chain/queries';
+import { qrender } from '../../chain/rpc';
+import { parseThieves } from '../../chain/parse';
+import { Link } from 'react-router-dom';
 import * as calls from '../../chain/calls';
 import { GNO_ADDR_RE, gnotToUgnot, ugnotToGnot } from '../../lib/format';
 import { addressFromPub, pubFromPriv } from '../../lib/signing';
-import { realmPath } from '../../chain/networks';
+import { realmPath, type NetId } from '../../chain/networks';
+import { shorten } from '../../lib/format';
 
 const TABS = [
   { id: 'deposit', label: 'Deposit' },
@@ -83,10 +87,38 @@ function Deposit() {
   );
 }
 
+/**
+ * After a Request lands, read the Hall of Thieves: a sealed account (or a tripped vault) returns 0 without aborting, so
+ * Adena shows a success either way. The realm's own record decides what the page says.
+ */
+function requestVerify(net: NetId, caller: string | undefined): Verify {
+  return async (spec, res) => {
+    if (!caller || !res.height) return undefined;
+    const ai = await qrender(net, realmPath(spec.realm), 'ai');
+    const row = parseThieves('', ai).find((t) => t.source === 'request' && t.caller === caller && t.height === Number(res.height));
+    if (!row) return { word: 'Requested', sub: `Pending. It settles after the delay unless the account is sealed first. Block ${Number(res.height).toLocaleString('en-US')}` };
+    return { word: 'Refused and logged', sub: `Hall of Thieves #${row.seq}: ${row.reason}. Nothing moved.` };
+  };
+}
+
+function SealBanner({ address }: { address?: string }) {
+  const { net } = useNet();
+  const s = useQrcSeal(net, address);
+  const v = s.data?.state === 'ok' ? s.data.data : undefined;
+  if (!address || !v) return null;
+  if (!v.bound) return <div className="cm-sunk">Your wallet is <b>not sealed</b> in coalqrc. A request from it waits out the delay and then pays, unless you <Link to="/app/seal">seal the account</Link> first.</div>;
+  return (
+    <Notice tone="ok">
+      <b>Your wallet is sealed in coalqrc</b> ({v.kind} proof, {v.final ? `final since block ${v.finalHeight}` : `provisional until block ${v.finalHeight}`}). A curve-key Request from it is refused: it moves nothing, returns 0 and writes a Hall of Thieves row under your address. That is what a thief holding your key would get. Try it.
+    </Notice>
+  );
+}
+
 function Withdraw() {
   const [inst] = useInst();
   const w = useWallet();
-  const tx = useTx('Requested');
+  const { net } = useNet();
+  const tx = useTx('Requested', requestVerify(net, w.session?.address));
   const can = useCanSign();
   const [to, setTo] = useState('');
   const [v, setV] = useState('1');
@@ -96,7 +128,8 @@ function Withdraw() {
     <section className="cm-card" aria-labelledby="wd-h">
       <div className="cm-card__h"><h2 id="wd-h">Request a withdrawal</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>Request(to, amount)</span></div>
       <div className="cm-card__pad cm-act">
-        <p style={{ margin: 0 }}>A request waits out the settle delay before anyone can settle it. If the vault trips or the account is rescued first, the request is voided. Up to 8 can wait per account.</p>
+        <p style={{ margin: 0 }}>A request waits out the settle delay before anyone can settle it. If the account is sealed in coalqrc first, or the vault trips, Settle voids it and the coins stay. Up to 8 can wait per account.</p>
+        <SealBanner address={w.session?.address} />
         <div className="cm-field">
           <label className="cm-label" htmlFor="wd-to">Pay to</label>
           <div className="cm-row">
@@ -120,7 +153,14 @@ function Settle() {
   const [inst] = useInst();
   const { net } = useNet();
   const w = useWallet();
-  const tx = useTx('Settled');
+  const tx = useTx('Settled', async (spec) => {
+    const r = await qrender(net, realmPath(spec.realm), `outflow/${spec.args[0]}`);
+    const status = (r.match(/\| Status \| ([^|]+) \|/) ?? [])[1]?.trim();
+    const reason = (r.match(/\| Reason \| ([^|]+) \|/) ?? [])[1]?.trim();
+    if (status && /void/i.test(status)) return { word: 'Voided', sub: `${reason ?? 'voided'}. The coins stayed in the vault.` };
+    if (status && /paid/i.test(status)) return { word: 'Paid', sub: `Request #${spec.args[0]} paid out.` };
+    return undefined;
+  });
   const can = useCanSign();
   const [id, setId] = useState('');
   const acc = useAccount(net, inst, w.session?.address ?? null);
@@ -128,16 +168,40 @@ function Settle() {
   const delay = ov.data?.state === 'ok' ? ov.data.data.settleDelay : undefined;
   const view = acc.data?.state === 'ok' ? acc.data.data : undefined;
   const bad = id !== '' && !/^\d+$/.test(id);
+  const st = useChainStatus(net);
+  const h = st.data?.height;
   return (
     <section className="cm-card" aria-labelledby="st-h">
       <div className="cm-card__h"><h2 id="st-h">Settle a request</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>Settle(id)</span></div>
       <div className="cm-card__pad cm-act">
-        <p style={{ margin: 0 }}>Settling pays a request once {delay !== undefined ? `${delay} blocks have` : 'the settle delay has'} passed. If the vault has tripped or the account is bound, settling voids the request instead.</p>
-        {view && <div className="cm-sunk">Your wallet has <b className="cm-num">{view.pending ?? 0}</b> request{view.pending === 1 ? '' : 's'} waiting{view.pendingUgnot !== undefined ? <>, <span className="cm-num">{ugnotToGnot(view.pendingUgnot)}</span> GNOT in total</> : null}. Request ids are in the transaction result and on the account page.</div>}
+        <p style={{ margin: 0 }}>Settling pays a request once {delay !== undefined ? `${delay} blocks have` : 'the settle delay has'} passed. If the account was sealed in coalqrc in the meantime, or the vault has tripped, settling voids the request and the coins return to the balance. Anyone may settle.</p>
+        {view && <div className="cm-sunk">Your wallet has <b className="cm-num">{view.pending ?? 0}</b> request{view.pending === 1 ? '' : 's'} waiting{view.pendingUgnot !== undefined ? <>, <span className="cm-num">{ugnotToGnot(view.pendingUgnot)}</span> GNOT in total</> : null}.</div>}
+        {view?.pendingList && view.pendingList.length > 0 && (
+          <div className="cm-scroll-x">
+            <table className="cm-table">
+              <caption className="cm-sr">Your waiting requests</caption>
+              <thead><tr><th scope="col">Id</th><th scope="col">To</th><th scope="col">Amount</th><th scope="col">Settleable from</th><th scope="col"><span className="cm-sr">Action</span></th></tr></thead>
+              <tbody>
+                {view.pendingList.map((o) => {
+                  const left = h !== undefined ? o.settleHeight - h : undefined;
+                  return (
+                    <tr key={o.id}>
+                      <td className="cm-num">{o.id}</td>
+                      <td className="cm-mono">{shorten(o.to, 8, 5)}</td>
+                      <td className="cm-num">{ugnotToGnot(o.amountUgnot)} GNOT</td>
+                      <td className="cm-num">{o.settleHeight.toLocaleString('en-US')}{left !== undefined && left > 0 ? ` (in ${left} blocks)` : ''}</td>
+                      <td><button type="button" className="cm-btn cm-btn--sm" onClick={() => setId(String(o.id))}>Use this id</button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
         <div className="cm-field">
           <label className="cm-label" htmlFor="st-id">Request id</label>
           <input id="st-id" className="cm-input" inputMode="numeric" value={id} onChange={(e) => setId(e.target.value.trim())} aria-invalid={bad} aria-describedby="st-id-h" style={{ maxWidth: '16rem' }} />
-          <p id="st-id-h" className={`cm-hint ${bad ? 'cm-hint--bad' : ''}`}>{bad ? 'The id is a whole number.' : 'The number Request returned.'}</p>
+          <p id="st-id-h" className={`cm-hint ${bad ? 'cm-hint--bad' : ''}`}>{bad ? 'The id is a whole number.' : 'The number Request returned, or pick one above. A settle before the delay is refused by the realm.'}</p>
         </div>
         <div className="cm-act__go">
           <button type="button" className="cm-btn cm-btn--primary" disabled={!can.ok || !/^\d+$/.test(id) || tx.busy} onClick={() => tx.review(calls.settle(inst, id))}>Review the settle<ArrowRight size={18} aria-hidden className="cm-go" /></button>
@@ -182,7 +246,7 @@ function Lookup() {
         </form>
       </section>
       <div className="cm-gap">
-        {!addr && <p className="cm-muted">Balance, waiting requests and rescue binding are read from {realmPath(inst)}.</p>}
+        {!addr && <p className="cm-muted">Balance, waiting requests and the coalqrc seal are read from {realmPath(inst)}.</p>}
         {addr && (
           <DataState q={q} realm={inst} rows={1}>
             {(v) => (
@@ -193,10 +257,10 @@ function Lookup() {
                   <dl className="cm-kv" style={{ marginTop: v.exists === false ? 16 : 0 }}>
                     <dt>Vault balance</dt><dd className="cm-mono">{g(v.balanceUgnot)}</dd>
                     <dt>Waiting requests</dt><dd className="cm-mono">{v.pending === undefined ? notInRender : `${v.pending}${v.pendingUgnot !== undefined ? ` (${ugnotToGnot(v.pendingUgnot)} GNOT)` : ''}`}</dd>
-                    <dt>Rescued and bound</dt><dd>{v.bound === undefined ? notInRender : v.bound ? 'Yes' : 'No'}</dd>
-                    {v.binding && <><dt>Binding</dt><dd className="cm-mono">{v.binding.kind} proof, {v.binding.final ? 'final' : 'provisional'} until block {v.binding.finalHeight}</dd></>}
+                    <dt>Sealed in coalqrc</dt><dd>{v.bound === undefined ? notInRender : v.bound ? 'Yes' : 'No'}</dd>
+                    {v.binding && <><dt>Seal</dt><dd className="cm-mono">{v.binding.kind} proof, {v.binding.final ? `final since block ${v.binding.finalHeight}` : `provisional until block ${v.binding.finalHeight}`}</dd></>}
                     {v.leavesUsed !== undefined && <><dt>Lamport leaves used</dt><dd className="cm-mono">{v.leavesUsed}</dd></>}
-                    {v.attempts !== undefined && <><dt>Thefts refused</dt><dd className="cm-mono">{v.attempts}{v.refusedValid !== undefined ? ` (${v.refusedValid} signed with the real key)` : ''}</dd></>}
+                    {v.attempts !== undefined && <><dt>Refused and logged</dt><dd className="cm-mono">{v.attempts}{v.refusedValid !== undefined ? ` (${v.refusedValid} signed with the real key)` : ''}</dd></>}
                     {v.published?.privHex && <><dt>Published private key</dt><dd className="cm-mono cm-break">{v.published.privHex}</dd></>}
                   </dl>
                   <details className="cm-raw" style={{ marginTop: 14 }}><summary>What the realm says, word for word</summary><pre className="cm-code">{v.raw}</pre></details>

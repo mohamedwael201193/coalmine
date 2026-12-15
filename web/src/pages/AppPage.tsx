@@ -1,12 +1,12 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Bird, ClipboardCheck, KeyRound, LayoutGrid, LifeBuoy, Menu, ScrollText, Vault as VaultIcon, Wallet } from 'lucide-react';
+import { ArrowLeft, Bird, ClipboardCheck, Coins, KeyRound, LayoutGrid, LifeBuoy, Menu, ScrollText, Stamp, Vault as VaultIcon, Wallet } from 'lucide-react';
 import { WalletProvider, useWallet } from '../app/wallet';
 import { useInstSearch } from '../app/common';
 import { Brand } from '../ui/Brand';
-import { Skeleton } from '../ui/bits';
+import { Notice, Skeleton, Tag } from '../ui/bits';
 import { useNet } from '../ui/NetContext';
-import { NETWORKS } from '../chain/networks';
+import { NETWORKS, netLive } from '../chain/networks';
 import { shorten } from '../lib/format';
 
 const Overview = lazy(() => import('../app/pages/Overview'));
@@ -14,14 +14,32 @@ const Vault = lazy(() => import('../app/pages/Vault'));
 const Rescue = lazy(() => import('../app/pages/Rescue'));
 const Activity = lazy(() => import('../app/pages/Activity'));
 const CanaryPage = lazy(() => import('../app/pages/CanaryPage'));
+const Seal = lazy(() => import('../app/pages/Seal'));
+const TipJar = lazy(() => import('../app/pages/TipJar'));
 
-const SECTIONS: { to: string; match: string; label: string; short: string; icon: ReactNode }[] = [
-  { to: '/app', match: '/app', label: 'Overview', short: 'Overview', icon: <LayoutGrid aria-hidden /> },
-  { to: '/app/vault/deposit', match: '/app/vault', label: 'Vault', short: 'Vault', icon: <VaultIcon aria-hidden /> },
-  { to: '/app/rescue/commit', match: '/app/rescue', label: 'Rescue', short: 'Rescue', icon: <LifeBuoy aria-hidden /> },
-  { to: '/app/activity/thieves', match: '/app/activity', label: 'Activity', short: 'Activity', icon: <ScrollText aria-hidden /> },
+const SECTIONS: { to: string; match: string; label: string; short: string; icon: ReactNode; bottom?: boolean }[] = [
+  { to: '/app', match: '/app', label: 'Overview', short: 'Overview', icon: <LayoutGrid aria-hidden />, bottom: true },
+  { to: '/app/seal/commit', match: '/app/seal', label: 'Seal', short: 'Seal', icon: <Stamp aria-hidden />, bottom: true },
+  { to: '/app/vault/deposit', match: '/app/vault', label: 'Vault', short: 'Vault', icon: <VaultIcon aria-hidden />, bottom: true },
+  { to: '/app/rescue/start', match: '/app/rescue', label: 'Rescue', short: 'Rescue', icon: <LifeBuoy aria-hidden />, bottom: true },
+  { to: '/app/activity/thieves', match: '/app/activity', label: 'Activity', short: 'Activity', icon: <ScrollText aria-hidden />, bottom: true },
+  { to: '/app/tipjar', match: '/app/tipjar', label: 'Tip jar', short: 'Tips', icon: <Coins aria-hidden /> },
   { to: '/app/canary', match: '/app/canary', label: 'Canary', short: 'Canary', icon: <Bird aria-hidden /> },
 ];
+
+function MainnetPending() {
+  const { net, setNet } = useNet();
+  if (netLive(net)) return null;
+  return (
+    <div style={{ marginBottom: 20 }}>
+      <Notice role="status">
+        <Tag kind="PENDING">Mainnet pending</Tag>{' '}
+        The v3 realms are not recorded as live on gnoland-1 yet, so this view reads mainnet but sends nothing there. Every flow is live on Onyx.{' '}
+        <button type="button" className="cm-linkbtn" onClick={() => setNet('testnet')}>Switch to Testnet</button>
+      </Notice>
+    </div>
+  );
+}
 
 function useSection() {
   const { pathname } = useLocation();
@@ -97,7 +115,7 @@ function Drawer({ onClose }: { onClose: () => void }) {
 function Legacy() {
   const [sp] = useSearchParams();
   const tab = sp.get('tab');
-  const map: Record<string, string> = { overview: '/app', account: '/app/vault/lookup', thieves: '/app/activity/thieves', rescues: '/app/activity/rescues', canary: '/app/canary' };
+  const map: Record<string, string> = { overview: '/app', account: '/app/vault/lookup', thieves: '/app/activity/thieves', rescues: '/app/activity/rescues', canary: '/app/canary', seal: '/app/seal/commit', tipjar: '/app/tipjar' };
   if (tab && map[tab] && tab !== 'overview') return <Navigate to={map[tab]} replace />;
   if (tab) return <Navigate to="/app" replace />;
   return <Overview />;
@@ -122,12 +140,16 @@ function Shell() {
       {open && <Drawer onClose={() => setOpen(false)} />}
       <main className="cm-main" id="main">
         <div className="cm-main__inner">
+          <MainnetPending />
           <Suspense fallback={<div className="cm-grid"><Skeleton h={56} w="40%" /><Skeleton h={220} /></div>}>
             <Routes>
               <Route index element={<Legacy />} />
               <Route path="vault" element={<Navigate to={`/app/vault/deposit${s}`} replace />} />
               <Route path="vault/:tab" element={<Vault />} />
-              <Route path="rescue" element={<Navigate to={`/app/rescue/commit${s}`} replace />} />
+              <Route path="seal" element={<Navigate to="/app/seal/commit" replace />} />
+              <Route path="seal/:tab" element={<Seal />} />
+              <Route path="tipjar" element={<TipJar />} />
+              <Route path="rescue" element={<Navigate to={`/app/rescue/start${s}`} replace />} />
               <Route path="rescue/:tab" element={<Rescue />} />
               <Route path="activity" element={<Navigate to={`/app/activity/thieves${s}`} replace />} />
               <Route path="activity/:tab" element={<Activity />} />
@@ -138,7 +160,7 @@ function Shell() {
         </div>
       </main>
       <nav className="cm-bnav" aria-label="App sections">
-        {SECTIONS.map((x) => (
+        {SECTIONS.filter((x) => x.bottom).map((x) => (
           <Link key={x.to} to={`${x.to}${s}`} aria-current={cur.to === x.to ? 'page' : undefined}>{x.icon}<span>{x.short}</span></Link>
         ))}
       </nav>

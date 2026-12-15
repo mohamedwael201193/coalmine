@@ -2,9 +2,9 @@ import { animate, motion, useInView, useReducedMotion } from 'framer-motion';
 import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-export type TagKind = 'LIVE' | 'RECORDED' | 'ILLUSTRATION' | 'WAIT';
+export type TagKind = 'LIVE' | 'RECORDED' | 'ILLUSTRATION' | 'WAIT' | 'PENDING';
 
-const TAG_WORD: Record<TagKind, string> = { LIVE: 'Live', RECORDED: 'Recorded', ILLUSTRATION: 'Illustration', WAIT: 'Waiting' };
+const TAG_WORD: Record<TagKind, string> = { LIVE: 'Live', RECORDED: 'Recorded', ILLUSTRATION: 'Illustration', WAIT: 'Waiting', PENDING: 'Pending' };
 
 /** Source tag: every figure on the site says where it came from. */
 export function Tag({ kind, title, children }: { kind: TagKind; title?: string; children?: ReactNode }) {
