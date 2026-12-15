@@ -29,7 +29,18 @@ const SECTIONS: { to: string; match: string; label: string; short: string; icon:
 
 function MainnetPending() {
   const { net, setNet } = useNet();
-  if (netLive(net)) return null;
+  if (net === 'testnet') return null;
+  if (netLive(net)) {
+    return (
+      <div style={{ marginBottom: 20 }}>
+        <Notice role="status">
+          <b>You are on mainnet. These are real GNOT.</b>{' '}
+          The realms are not audited, and a seal is permanent after 1,200 blocks (about 80 minutes). Practise on testnet first. The drill vault is testnet only.{' '}
+          <button type="button" className="cm-linkbtn" onClick={() => setNet('testnet')}>Switch to Testnet</button>
+        </Notice>
+      </div>
+    );
+  }
   return (
     <div style={{ marginBottom: 20 }}>
       <Notice role="status">

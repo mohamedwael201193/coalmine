@@ -184,7 +184,7 @@ export function Import() {
 }
 
 const LIMITS: [string, string][] = [
-  ['Mainnet is pending', 'Every LIVE figure on this page comes from Onyx (onyx-1). The mainnet switch shows PENDING and sends nothing until the realms are deployed there.'],
+  ['Mainnet is new', 'The realms are deployed on gnoland-1, but the recorded seal, refusal and rescue runs are Onyx transactions. The practice drill is testnet only, and nothing here is audited.'],
   ['A refused Request is not free', 'The thief\'s transaction succeeds and pays its own gas plus a storage deposit of about 0.1 GNOT for the Hall of Thieves row. The vault pays nothing.'],
   ['A sweeper can block your Seal', 'Seal must come from the account itself, so a bot that drains the account\'s gas can stop it. Escalate works from any wallet, at the cost of revealing m/44\'/118\' and moving to a new seed.'],
   ['Unsealed and unwatched loses', 'A thief\'s Request on an unsealed account pays out after the delay (30 blocks on Onyx, 1,200 on mainnet) unless the seed holder seals inside that window.'],

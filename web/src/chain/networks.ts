@@ -72,10 +72,10 @@ export const CHAIN_PARAMS: Record<NetId, { W: number; D2: number; N: number }> =
 };
 
 /**
- * Mainnet stays "pending" until the main session records the mainnet deploy in gno/MAINNET.md and this flag
- * is flipped (VITE_MAINNET_LIVE=1). Until then the app never sends a mainnet transaction.
+ * The v3 realms are live on gnoland-1 (gno/MAINNET.md). coaldrill3 is testnet only. Set VITE_MAINNET_LIVE=0
+ * to stop the app from sending mainnet transactions.
  */
-export const MAINNET_LIVE: boolean = env.VITE_MAINNET_LIVE === '1';
+export const MAINNET_LIVE: boolean = env.VITE_MAINNET_LIVE !== '0';
 
 export function netLive(net: NetId): boolean {
   return net === 'testnet' || MAINNET_LIVE;

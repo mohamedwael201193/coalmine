@@ -4,7 +4,7 @@
 
 Coalmine lets a gno.land account bind itself to its **seed**, today, through a public registry realm (`coalqrc`). After the seal, a valid signature from the account's own secp256k1 key moves nothing in any vault that asks the registry: the transaction succeeds, the vault returns 0, and the caller is written into the Hall of Thieves. Coins leave only on a one-time Lamport signature, which is hash-based and does not depend on the curve.
 
-Status: **Onyx testnet (`onyx-1`) live. Mainnet (`gnoland-1`) pending.** Nothing here claims a mainnet deployment until `gno/MAINNET.md` exists.
+Status: **live on gno.land mainnet (`gnoland-1`) and on the Onyx testnet (`onyx-1`)**. Mainnet registry: https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc, all paths in [gno/MAINNET.md](gno/MAINNET.md). The recorded theft and rescue runs below are Onyx transactions.
 
 Live app: https://coalmine-drab.vercel.app · Judge page: https://coalmine-drab.vercel.app/judges · No-wallet theft drill: https://coalmine-drab.vercel.app/try
 
@@ -92,7 +92,7 @@ Every step of the live run, with block, gas and tx hash: [gno/V3_LIVE_TEST.md](g
 
 ## Honest limits
 
-- **Mainnet is pending.** The web app's mainnet switch shows PENDING and sends nothing until `gno/MAINNET.md` lists the deployed paths.
+- **Mainnet is new.** The realms are deployed there, but the full seal and rescue runs recorded here are from Onyx. The practice drill (`coaldrill3`) is testnet only.
 - **A refused Request is not free.** It pays its own gas (10.6M to 12.5M) and about 0.1 GNOT of storage deposit for the Hall row. A key with less than that gets an aborted transaction, not a row.
 - **A sweeper can block your Seal.** Seal must come from the account itself. The fallback is Escalate, with the coin-type-118 exposure above.
 - **Key plus xpub.** A thief holding both the curve key and the account xpub can seal first with their own roots. The seed holder wins only with Escalate inside D2, so run a watcher.
@@ -125,7 +125,7 @@ go run . seal --account 0 --index 0 --salt <hex> --json   # paste into the Seal 
 go run . spend --consumer coalmine3 --to <g1...> --amount 1000000 --leaf 0 --out spend.json
 ```
 
-Add `--chain-id gnoland-1 --remote <mainnet rpc>` for mainnet once it is live.
+Add `--chain-id gnoland-1 --remote https://rpc.gno.land:443` for mainnet.
 
 Web:
 

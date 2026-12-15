@@ -15,3 +15,6 @@ web/node_modules/
 coalmine-seal-*.json
 coalmine-leaves-*.json
 tools/rescue/rescue
+
+# private working notes (submission drafts, internal reviews)
+notes/
