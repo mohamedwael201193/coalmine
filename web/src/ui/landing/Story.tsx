@@ -89,7 +89,7 @@ export function WhyNow() {
             <p className="cm-muted">The author of the ML-DSA-65 pull request, explaining why a new key type was set aside. Coalmine anchors to the seed, as that post says. <Ext href={SRC.pr}>Read PR #6537</Ext></p>
           </Reveal>
         </div>
-        <p className="cm-lead" style={{ marginTop: 26 }}>A fork that rescues accounts needs to know, for each account, what the seed holder committed to before the break. Today that record does not exist. coalqrc writes it, and every vault built on it refuses the curve key the moment the seal lands.</p>
+        <p className="cm-lead" style={{ marginTop: 26 }}>A fork that rescues accounts needs to know, for each account, what the seed holder committed to before the break. coalqrc writes that record today, every vault built on it refuses the curve key the moment the seal lands, and <code>coalqrc.IsSealed(addr)</code> is a plain on-chain answer a freeze process could check before it freezes an account.</p>
       </div>
     </section>
   );
@@ -188,7 +188,8 @@ const LIMITS: [string, string][] = [
   ['A refused Request is not free', 'The thief\'s transaction succeeds and pays its own gas plus a storage deposit of about 0.1 GNOT for the Hall of Thieves row. The vault pays nothing.'],
   ['A sweeper can block your Seal', 'Seal must come from the account itself, so a bot that drains the account\'s gas can stop it. Escalate works from any wallet, at the cost of revealing m/44\'/118\' and moving to a new seed.'],
   ['Unsealed and unwatched loses', 'A thief\'s Request on an unsealed account pays out after the delay (30 blocks on Onyx, 1,200 on mainnet) unless the seed holder seals inside that window.'],
-  ['64 leaves, shared', 'Each account has 64 one-time Lamport keys in total, shared by every realm that uses coalqrc. Spent leaves are counted on chain.'],
+  ['A thief with key and xpub', 'Someone holding both the curve key and the account xpub can seal first with their own roots. The seed holder then wins only with Escalate inside D2 (20 blocks on Onyx, about 70 minutes on mainnet), so a watcher matters.'],
+  ['64 leaves, shared, no rotation', 'Each seal has 64 one-time Lamport keys in total, shared by every realm that uses coalqrc. After 64 spends the rest is stuck. Not audited.'],
   ['Heavy, CLI-only spends', 'Measured on Onyx: Seal about 0.55 billion gas, Escalate about 0.8 billion, a Lamport spend about 0.28 billion. Spends carry about 34 KB of arguments, so they run from the command line, not the browser.'],
 ];
 
