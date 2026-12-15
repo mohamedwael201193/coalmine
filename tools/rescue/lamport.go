@@ -46,9 +46,6 @@ type LamportKeys struct {
 	RootKec []byte
 }
 
-// Root32 is what Claim/Escalate bind: sha256(rootSha || rootKec).
-func (l *LamportKeys) Root32() []byte { return sha(l.RootSha, l.RootKec) }
-
 func newLamport(seed [32]byte) *LamportKeys {
 	var ls, lk [][]byte
 	for i := 0; i < 64; i++ {
@@ -116,8 +113,9 @@ func lamportVerify(msg []byte, leaf int, s *LamportSig, rootSha, rootKec []byte)
 	return string(hs) == string(rootSha) && string(hk) == string(rootKec)
 }
 
-func spendMessage(chainID, realmPath, addr, to string, amount int64, leaf int) string {
-	return "coalmine:lamport:" + chainID + ":" + realmPath + ":" + addr + ":" + to + ":" + strconv.FormatInt(amount, 10) + ":" + strconv.Itoa(leaf)
+// authMessage mirrors qrc.AuthMessage: the text whose Lamport digest a leaf signs.
+func authMessage(chainID, registry, consumer, addr string, leaf int, payload string) string {
+	return "coalqrc:authorize:v1:" + chainID + ":" + registry + ":" + consumer + ":" + addr + ":" + strconv.Itoa(leaf) + ":" + payload
 }
 
 func attemptMessage(chainID, addr, to string, amount, nonce int64) string {

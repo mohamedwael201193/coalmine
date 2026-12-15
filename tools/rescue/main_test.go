@@ -123,13 +123,13 @@ func TestLamportKeygenDeterministicAndDomainSeparated(t *testing.T) {
 	a := jsonOut(t, testMnemonic, "lamport-keygen", "--account", "0", "--index", "0")
 	b := jsonOut(t, testMnemonic, "lamport-keygen", "--account", "0", "--index", "0")
 	c := jsonOut(t, testMnemonic, "lamport-keygen", "--account", "0", "--index", "1")
-	if a["root32"] != b["root32"] || a["root32"] == c["root32"] {
+	if a["root_sha"] != b["root_sha"] || a["root_sha"] == c["root_sha"] || a["root_kec"] == c["root_kec"] {
 		t.Fatal("keygen must be deterministic and per-index")
 	}
 	rs, _ := hex.DecodeString(a["root_sha"])
 	rk, _ := hex.DecodeString(a["root_kec"])
-	if a["root32"] != hx(sha(rs, rk)) {
-		t.Fatal("root32 != sha256(rootSha||rootKec)")
+	if _, ok := a["root32"]; ok || len(rs) != 32 || len(rk) != 32 {
+		t.Fatal("v3 binds the two roots separately, no root32")
 	}
 }
 
@@ -139,7 +139,7 @@ func TestLamportSignVerifyAndTamper(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := newLamport(k.lamportSeed)
-	msg := []byte(spendMessage("onyx-1", "gno.land/r/x/coaldrill", k.Addr, "g1to", 1000, 3))
+	msg := []byte(authMessage("onyx-1", "gno.land/r/x/coalqrc", "gno.land/r/x/coaltipjar", k.Addr, 3, "withdraw:g1to:1000"))
 	s, _ := l.Sign(3, msg)
 	if !lamportVerify(msg, 3, s, l.RootSha, l.RootKec) {
 		t.Fatal("valid signature rejected")
@@ -156,27 +156,52 @@ func TestLamportSignVerifyAndTamper(t *testing.T) {
 	}
 }
 
-func TestCommitClaimConsistent(t *testing.T) {
+func TestCommitSealConsistent(t *testing.T) {
 	salt := strings.Repeat("ab", 32)
 	c := jsonOut(t, testMnemonic, "commit", "--salt", salt)
-	cl := jsonOut(t, testMnemonic, "claim", "--salt", salt)
-	if c["h"] != cl["h"] || len(c["h"]) != 64 {
-		t.Fatal("commit and claim must agree on h")
+	cl := jsonOut(t, testMnemonic, "seal", "--salt", salt)
+	old := jsonOut(t, testMnemonic, "claim", "--salt", salt) // alias
+	if c["h"] != cl["h"] || cl["h"] != old["h"] || len(c["h"]) != 64 {
+		t.Fatal("commit and seal must agree on h")
+	}
+	if c["call"] != "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc.Commit" || cl["call"] != "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc.Seal" {
+		t.Fatal("calls must target coalqrc: " + c["call"])
 	}
 	var args []string
 	_ = json.Unmarshal([]byte(cl["args_json"]), &args)
-	if len(args) != 6 || args[0] != "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773" || args[3] != "0" || args[5] != salt {
-		t.Fatalf("claim args %v", args)
-	}
-	// independent recomputation of h
 	k, _ := derive(testMnemonic, 0, 0)
 	l := newLamport(k.lamportSeed)
-	want := sha([]byte(k.Addr), l.Root32(), mustHex(salt), sha(k.XPub, k.XChain))
+	if len(args) != 7 || args[0] != "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773" || args[3] != "0" || args[4] != hx(l.RootSha) || args[5] != hx(l.RootKec) || args[6] != salt {
+		t.Fatalf("seal args %v", args)
+	}
+	want := sha([]byte(k.Addr), l.RootSha, l.RootKec, mustHex(salt), sha(k.XPub, k.XChain))
 	if c["h"] != hx(want) {
 		t.Fatal("h formula mismatch")
 	}
-	if _, _, err := runCmd(t, testMnemonic, "claim"); err == nil {
-		t.Fatal("claim without salt must fail")
+	if _, _, err := runCmd(t, testMnemonic, "seal"); err == nil {
+		t.Fatal("seal without salt must fail")
+	}
+}
+
+// Cross-language vector: the same commit hash is asserted in gno/p/qrc (TestCommitHashMatchesGoTool).
+func TestCommitHashVector(t *testing.T) {
+	h := commitHash("g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773", mustHex(strings.Repeat("aa", 32)), mustHex(strings.Repeat("bb", 32)),
+		mustHex(strings.Repeat("cc", 32)), mustHex("03e2e96c56f8029cb363056ed543a801f75cfb4526667d4c4c5374a20257a771af"),
+		mustHex("53b903923092b16614d9fc4ad3aedf4df81a8b7e7eebecd3a89a4ebbbae29a16"))
+	if hx(h) != commitVector {
+		t.Fatal("commit vector: " + hx(h))
+	}
+}
+
+const commitVector = "ed5d1f67cbe24573d653d2c7368f49ef1d224164b87b15e81a960dcac60eb26e"
+
+func TestCommitTxFile(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "c.json")
+	jsonOut(t, testMnemonic, "commit", "--salt", strings.Repeat("01", 32), "--out", out)
+	b, _ := os.ReadFile(out)
+	var tx callTx
+	if err := json.Unmarshal(b, &tx); err != nil || tx.Msg[0].Func != "Commit" || len(tx.Msg[0].Args) != 1 {
+		t.Fatal("commit tx")
 	}
 }
 
@@ -195,7 +220,7 @@ func TestEscalateArgsAndWarning(t *testing.T) {
 	_ = json.Unmarshal([]byte(o), &m)
 	var args []string
 	_ = json.Unmarshal([]byte(m["args_json"]), &args)
-	if len(args) != 7 || args[3] != "0" || args[4] != "1" || len(args[1]) != 64 || len(args[2]) != 64 {
+	if len(args) != 8 || args[3] != "0" || args[4] != "1" || len(args[1]) != 64 || len(args[2]) != 64 {
 		t.Fatalf("escalate args %v", args)
 	}
 	k, _ := derive(testMnemonic, 0, 1)
@@ -212,7 +237,7 @@ func TestSpendTxFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(b) < 33000 || len(b) > 36000 {
+	if len(b) < 33000 || len(b) > 35500 {
 		t.Fatalf("tx size %d, expected ~34 KB", len(b))
 	}
 	var tx callTx
@@ -220,21 +245,50 @@ func TestSpendTxFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	msg := tx.Msg[0]
-	if msg.Type != "/vm.m_call" || msg.Func != "SpendLamport" || len(msg.Args) != 10 || msg.Caller != "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773" {
+	if msg.Type != "/vm.m_call" || msg.Func != "SpendLamport" || len(msg.Args) != 8 || msg.Caller != "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773" {
 		t.Fatalf("bad msg %+v", msg)
 	}
-	if msg.PkgPath != "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill" {
+	if msg.PkgPath != "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill3" {
 		t.Fatal(msg.PkgPath)
 	}
-	// verify the embedded signature against the embedded roots with the independent verifier
-	rs, rk := mustHex(msg.Args[8]), mustHex(msg.Args[9])
+	// verify against the roots the tool would seal (independent verifier)
+	k, _ := derive(testMnemonic, 0, 0)
+	l := newLamport(k.lamportSeed)
 	s := &LamportSig{mustHex(msg.Args[4]), mustHex(msg.Args[5]), mustHex(msg.Args[6]), mustHex(msg.Args[7])}
-	want := spendMessage("onyx-1", msg.PkgPath, msg.Args[0], msg.Args[1], 5000000, 7)
-	if m["message"] != want || !lamportVerify([]byte(want), 7, s, rs, rk) {
+	want := authMessage("onyx-1", "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc", msg.PkgPath, msg.Args[0], 7, "spend:"+msg.Args[1]+":5000000")
+	if m["message"] != want || !lamportVerify([]byte(want), 7, s, l.RootSha, l.RootKec) {
 		t.Fatal("embedded signature does not verify")
 	}
 	if _, _, err := runCmd(t, testMnemonic, "spend", "--to", "g1x", "--amount", "1", "--leaf", "1"); err == nil {
 		t.Fatal("spend without --out must fail")
+	}
+	// tip jar consumer: different function and payload prefix
+	out2 := filepath.Join(t.TempDir(), "w.json")
+	jsonOut(t, testMnemonic, "spend", "--consumer", "coaltipjar", "--to", "g1x", "--amount", "9", "--leaf", "2", "--out", out2)
+	b2, _ := os.ReadFile(out2)
+	var tx2 callTx
+	_ = json.Unmarshal(b2, &tx2)
+	if tx2.Msg[0].Func != "Withdraw" || !strings.HasSuffix(tx2.Msg[0].PkgPath, "/coaltipjar") {
+		t.Fatal("tip jar tx")
+	}
+	if _, _, err := runCmd(t, testMnemonic, "spend", "--consumer", "other", "--to", "g1x", "--amount", "9", "--leaf", "2", "--out", out2); err == nil {
+		t.Fatal("unknown consumer must fail for spend")
+	}
+}
+
+func TestAuthorizeProofFile(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "p.json")
+	m := jsonOut(t, testMnemonic, "authorize", "--consumer", "gno.land/r/x/mine", "--payload", "hello", "--leaf", "3", "--out", out, "--chain-id", "gnoland-1")
+	b, _ := os.ReadFile(out)
+	var parts []string
+	if err := json.Unmarshal(b, &parts); err != nil || len(parts) != 4 || len(parts[0]) != 16384 || len(parts[2]) != 384 {
+		t.Fatal("proof file")
+	}
+	if m["message"] != "coalqrc:authorize:v1:gnoland-1:gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc:gno.land/r/x/mine:g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773:3:hello" {
+		t.Fatal(m["message"])
+	}
+	if _, _, err := runCmd(t, testMnemonic, "authorize", "--leaf", "3"); err == nil {
+		t.Fatal("authorize needs a payload")
 	}
 }
 

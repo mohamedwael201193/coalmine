@@ -8,6 +8,8 @@ import (
 
 const deployer = "g1ae4tram78uupm0zteed05hdq88f49sg52t5a26"
 
+const defaultRemote = "https://rpc.onyx.testnets.gno.land:443"
+
 func realmPath(owner, realm string) string { return "gno.land/r/" + owner + "/" + realm }
 
 // callTx is gnokey's amino-JSON unsigned std tx for one MsgCall (same shape as

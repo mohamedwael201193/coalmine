@@ -1,12 +1,13 @@
-// rescue: offline Coalmine rescue CLI. Reads the BIP-39 mnemonic from STDIN only (never args or env),
-// never prints it, never touches the network.
+// rescue: offline Coalmine / coalqrc rescue CLI (v3). Reads the BIP-39 mnemonic from STDIN only (never
+// args or env), never prints it, never touches the network.
 //
 //	echo "<mnemonic>" | rescue derive --account 0 --index 0
 //	echo "<mnemonic>" | rescue lamport-keygen --account 0 --index 0
-//	echo "<mnemonic>" | rescue commit   --account 0 --index 0 [--salt HEX]
-//	echo "<mnemonic>" | rescue claim    --account 0 --index 0 --salt HEX
-//	echo "<mnemonic>" | rescue escalate --account 0 --index 0 --salt HEX
-//	echo "<mnemonic>" | rescue spend    --account 0 --index 0 --to g1... --amount N --leaf L --out tx.json
+//	echo "<mnemonic>" | rescue commit    --account 0 --index 0 [--salt HEX] [--out tx.json]
+//	echo "<mnemonic>" | rescue seal      --account 0 --index 0 --salt HEX   [--out tx.json]   (xpub proof)
+//	echo "<mnemonic>" | rescue escalate  --account 0 --index 0 --salt HEX   [--out tx.json]   (ancestor proof)
+//	echo "<mnemonic>" | rescue authorize --consumer coaltipjar --payload TEXT --leaf L --out proof.json
+//	echo "<mnemonic>" | rescue spend     --consumer coaldrill3 --to g1... --amount N --leaf L --out tx.json
 //	rescue attempt --addr g1... --to g1... --amount N --nonce N --priv HEX
 package main
 
@@ -26,16 +27,19 @@ import (
 const usage = `rescue <command> [flags]   (mnemonic on stdin for every command except attempt)
 
   derive           --account N --index I [--ancestor] [--leaf-priv]   address, account xpub; coin key with --ancestor; leaf key with --leaf-priv (drill only)
-  lamport-keygen   --account N --index I                Lamport roots and the bound root32
-  commit           --account N --index I [--salt HEX]   commit hash h (random salt printed if omitted)
-  claim            --account N --index I --salt HEX     args for Claim (xpub reveal)
-  escalate         --account N --index I --salt HEX     args for Escalate (ancestor reveal, secret!)
-  spend            --account N --index I --to ADDR --amount UGNOT --leaf L --out FILE
-                   [--realm coaldrill|coalmine] [--chain-id onyx-1] [--caller ADDR]
-  attempt          --addr ADDR --to ADDR --amount N --nonce N --priv HEX   sign a withdraw message
+  lamport-keygen   --account N --index I                Lamport roots (SHA-256 and Keccak-256) bound by Seal
+  commit           --account N --index I [--salt HEX]   commit hash h (random salt printed if omitted)  -> coalqrc.Commit
+  seal             --account N --index I --salt HEX     args for coalqrc.Seal (xpub reveal; must be sent BY the account)   (alias: claim)
+  escalate         --account N --index I --salt HEX     args for coalqrc.Escalate (ancestor reveal, REVEALS the m/44'/118' key!)
+  authorize        --account N --index I --consumer NAME|PATH --payload TEXT --leaf L [--out FILE]
+                   one-time Lamport proof for coalqrc.Authorize, to hand to the consumer realm (any realm path or a known name)
+  spend            --account N --index I --consumer coalmine3|coaldrill3|coaltipjar --to ADDR --amount UGNOT --leaf L --out FILE
+                   Lamport spend as an unsigned MsgCall of the consumer (SpendLamport / Withdraw); ~34 KB of hex args
+  attempt          --addr ADDR --to ADDR --amount N --nonce N --priv HEX   sign a withdraw message (published drill key)
 
-common: --realm (default coaldrill) --owner (default ` + deployer + `) --chain-id (default onyx-1)
-        --json (machine output)  --out FILE (write a gnokey unsigned tx; claim/escalate/commit/spend)
+common: --qrc (default coalqrc) --owner (default ` + deployer + `) --chain-id (default onyx-1; gnoland-1 for mainnet)
+        --remote RPC (default the Onyx RPC) --json (machine output) --out FILE (write a gnokey unsigned tx)
+        --consumer (default coaldrill3; also --realm as a synonym for attempt)
 `
 
 var stdin io.Reader = os.Stdin
@@ -51,8 +55,10 @@ func main() {
 
 type common struct {
 	account, index        uint
-	realm, owner, chainID string
+	realm, qrc, owner     string
+	chainID, remote       string
 	salt                  string
+	payload               string
 	caller, out           string
 	asJSON                bool
 }
@@ -62,7 +68,11 @@ func (c *common) flags(name string) *flag.FlagSet {
 	fs.SetOutput(stderr)
 	fs.UintVar(&c.account, "account", 0, "account number (m/44'/118'/N')")
 	fs.UintVar(&c.index, "index", 0, "address index (.../0/I)")
-	fs.StringVar(&c.realm, "realm", "coaldrill", "coalmine (production) or coaldrill (drill)")
+	fs.StringVar(&c.realm, "consumer", "coaldrill3", "consumer realm: coalmine3, coaldrill3, coaltipjar, or a full gno.land/r/... path")
+	fs.StringVar(&c.realm, "realm", "coaldrill3", "synonym of --consumer")
+	fs.StringVar(&c.qrc, "qrc", "coalqrc", "the coalqrc registry realm name or full path")
+	fs.StringVar(&c.remote, "remote", defaultRemote, "RPC endpoint used in the sign hint")
+	fs.StringVar(&c.payload, "payload", "", "payload text signed by authorize")
 	fs.StringVar(&c.owner, "owner", deployer, "realm namespace address")
 	fs.StringVar(&c.chainID, "chain-id", "onyx-1", "chain id signed into messages")
 	fs.StringVar(&c.salt, "salt", "", "32-byte hex salt")
@@ -95,8 +105,13 @@ func run(args []string) error {
 		return cmdDerive(rest)
 	case "lamport-keygen":
 		return cmdLamport(rest)
-	case "commit", "claim", "escalate":
+	case "commit", "seal", "claim", "escalate":
+		if cmd == "claim" {
+			cmd = "seal"
+		}
 		return cmdReveal(cmd, rest)
+	case "authorize":
+		return cmdAuthorize(rest)
 	case "spend":
 		return cmdSpend(rest)
 	case "attempt":
@@ -177,8 +192,7 @@ func cmdLamport(args []string) error {
 		{"address", k.Addr},
 		{"root_sha", hx(l.RootSha)},
 		{"root_kec", hx(l.RootKec)},
-		{"root32", hx(l.Root32())},
-		{"note", "root32 = sha256(root_sha || root_kec); 64 one-time leaves, never sign two messages with one leaf"},
+		{"note", "the two Merkle roots of 64 Lamport keys (SHA-256 and Keccak-256) that Seal binds; never sign two messages with one leaf"},
 	})
 	return nil
 }
@@ -201,23 +215,32 @@ func parseSalt(s string, mustHave bool) ([]byte, error) {
 	return b, nil
 }
 
-func commitHash(addr string, root32, salt, xpub, xchain []byte) []byte {
+// commitHash = sha256(addr_ascii || rootSha32 || rootKec32 || salt32 || sha256(xpub33 || xchain32)).
+func commitHash(addr string, rootSha, rootKec, salt, xpub, xchain []byte) []byte {
 	digest := sha(xpub, xchain)
-	return sha([]byte(addr), root32, salt, digest)
+	return sha([]byte(addr), rootSha, rootKec, salt, digest)
 }
 
-func (c *common) pkg() string { return realmPath(c.owner, c.realm) }
+func resolve(owner, name string) string {
+	if strings.HasPrefix(name, "gno.land/") {
+		return name
+	}
+	return realmPath(owner, name)
+}
 
-func (c *common) maybeTx(k *Keys, fn string, callArgs []string, gas int64) ([][2]string, error) {
+func (c *common) pkg() string    { return resolve(c.owner, c.realm) }
+func (c *common) qrcPkg() string { return resolve(c.owner, c.qrc) }
+
+func (c *common) maybeTx(k *Keys, pkg, fn string, callArgs []string, gas int64) ([][2]string, error) {
 	var kv [][2]string
 	argsJSON, _ := json.Marshal(callArgs)
-	kv = append(kv, [2]string{"call", c.pkg() + "." + fn}, [2]string{"args_json", string(argsJSON)})
+	kv = append(kv, [2]string{"call", pkg + "." + fn}, [2]string{"args_json", string(argsJSON)})
 	if c.out != "" {
 		caller := c.caller
 		if caller == "" {
 			caller = k.Addr
 		}
-		tx, err := makeCallTx(caller, c.pkg(), fn, callArgs, gas)
+		tx, err := makeCallTx(caller, pkg, fn, callArgs, gas)
 		if err != nil {
 			return nil, err
 		}
@@ -226,7 +249,7 @@ func (c *common) maybeTx(k *Keys, fn string, callArgs []string, gas int64) ([][2
 		}
 		kv = append(kv, [2]string{"tx_file", c.out}, [2]string{"tx_bytes", strconv.Itoa(len(tx))},
 			[2]string{"gas_wanted", strconv.FormatInt(gas, 10)})
-		fmt.Fprintln(stderr, "sign and broadcast:\n"+signHint(c.out, c.chainID, "https://rpc.onyx.testnets.gno.land:443"))
+		fmt.Fprintln(stderr, "sign and broadcast:\n"+signHint(c.out, c.chainID, c.remote))
 	}
 	return kv, nil
 }
@@ -246,36 +269,83 @@ func cmdReveal(cmd string, args []string) error {
 		return err
 	}
 	l := newLamport(k.lamportSeed)
-	root := l.Root32()
-	h := commitHash(k.Addr, root, salt, k.XPub, k.XChain)
+	h := commitHash(k.Addr, l.RootSha, l.RootKec, salt, k.XPub, k.XChain)
+	q := c.qrcPkg()
 	var kv [][2]string
 	switch cmd {
 	case "commit":
-		kv = [][2]string{{"address", k.Addr}, {"root32", hx(root)}, {"salt", hx(salt)}, {"h", hx(h)}}
-		more, err := c.maybeTx(k, "Commit", []string{hx(h)}, 20_000_000)
+		kv = [][2]string{{"address", k.Addr}, {"root_sha", hx(l.RootSha)}, {"root_kec", hx(l.RootKec)}, {"salt", hx(salt)}, {"h", hx(h)}}
+		more, err := c.maybeTx(k, q, "Commit", []string{hx(h)}, 20_000_000)
 		if err != nil {
 			return err
 		}
 		kv = append(kv, more...)
-		fmt.Fprintln(stderr, "keep the salt; wait at least 5 blocks after the commit lands, then run claim (or escalate) with --salt.")
-	case "claim":
-		a := []string{k.Addr, hx(k.XPub), hx(k.XChain), strconv.Itoa(int(c.index)), hx(root), hx(salt)}
+		fmt.Fprintln(stderr, "keep the salt; wait at least 5 blocks after the commit lands, then run seal (or escalate) with --salt.")
+	case "seal":
+		fmt.Fprintln(stderr, "note: Seal must be SENT BY the account itself (--caller defaults to it): the key signs the tx, the seed supplies the xpub.")
+		a := []string{k.Addr, hx(k.XPub), hx(k.XChain), strconv.Itoa(int(c.index)), hx(l.RootSha), hx(l.RootKec), hx(salt)}
 		kv = [][2]string{{"address", k.Addr}, {"h", hx(h)}}
-		more, err := c.maybeTx(k, "Claim", a, 1_200_000_000)
+		more, err := c.maybeTx(k, q, "Seal", a, 1_200_000_000)
 		if err != nil {
 			return err
 		}
 		kv = append(kv, more...)
 	case "escalate":
 		fmt.Fprintln(stderr, "!!! WARNING: Escalate publishes the COIN-LEVEL key m/44'/118' (shared with Cosmos).")
-		fmt.Fprintln(stderr, "!!! After it lands, that key is public: treat every address of this mnemonic, on every 118 chain, as burned.")
-		a := []string{k.Addr, hx(k.Coin.k[:]), hx(k.Coin.c[:]), strconv.Itoa(int(c.account)), strconv.Itoa(int(c.index)), hx(root), hx(salt)}
+		fmt.Fprintln(stderr, "!!! After it lands, that key is public: treat every address of this mnemonic, on every 118 chain, as burned; migrate them.")
+		a := []string{k.Addr, hx(k.Coin.k[:]), hx(k.Coin.c[:]), strconv.Itoa(int(c.account)), strconv.Itoa(int(c.index)), hx(l.RootSha), hx(l.RootKec), hx(salt)}
 		kv = [][2]string{{"address", k.Addr}, {"h", hx(h)}}
-		more, err := c.maybeTx(k, "Escalate", a, 1_500_000_000)
+		more, err := c.maybeTx(k, q, "Escalate", a, 1_500_000_000)
 		if err != nil {
 			return err
 		}
 		kv = append(kv, more...)
+	}
+	emit(c.asJSON, kv)
+	return nil
+}
+
+// consumerSpec describes how a known consumer realm builds its payload and call.
+type consumerSpec struct{ fn, payloadPrefix string }
+
+var consumers = map[string]consumerSpec{
+	"coalmine3":  {"SpendLamport", "spend"},
+	"coaldrill3": {"SpendLamport", "spend"},
+	"coaltipjar": {"Withdraw", "withdraw"},
+}
+
+// cmdAuthorize prints a one-time Lamport proof for coalqrc.Authorize over an arbitrary payload.
+func cmdAuthorize(args []string) error {
+	var c common
+	fs := c.flags("authorize")
+	leaf := fs.Int("leaf", -1, "one-time leaf 0..63 (never reuse)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if c.payload == "" || *leaf < 0 || *leaf > 63 {
+		return errors.New("authorize needs --payload TEXT and --leaf 0..63")
+	}
+	k, err := c.keys()
+	if err != nil {
+		return err
+	}
+	l := newLamport(k.lamportSeed)
+	msg := authMessage(c.chainID, c.qrcPkg(), c.pkg(), k.Addr, *leaf, c.payload)
+	sig, err := l.Sign(*leaf, []byte(msg))
+	if err != nil {
+		return err
+	}
+	if !lamportVerify([]byte(msg), *leaf, sig, l.RootSha, l.RootKec) {
+		return errors.New("internal error: self-check of the Lamport signature failed")
+	}
+	proof, _ := json.Marshal([]string{hx(sig.Sig), hx(sig.Other), hx(sig.PathSha), hx(sig.PathKec)})
+	kv := [][2]string{{"address", k.Addr}, {"message", msg}, {"leaf", strconv.Itoa(*leaf)}, {"proof_json", string(proof)},
+		{"warning", "leaf " + strconv.Itoa(*leaf) + " is now spent: never sign another message with it"}}
+	if c.out != "" {
+		if err := os.WriteFile(c.out, proof, 0o600); err != nil {
+			return err
+		}
+		kv = append(kv, [2]string{"proof_file", c.out})
 	}
 	emit(c.asJSON, kv)
 	return nil
@@ -296,12 +366,17 @@ func cmdSpend(args []string) error {
 	if c.out == "" {
 		return errors.New("spend needs --out FILE (the ~34 KB arguments do not fit a Windows command line)")
 	}
+	name := c.realm[strings.LastIndex(c.realm, "/")+1:]
+	spec, ok := consumers[name]
+	if !ok {
+		return errors.New("spend knows --consumer coalmine3, coaldrill3 or coaltipjar; use authorize for other realms")
+	}
 	k, err := c.keys()
 	if err != nil {
 		return err
 	}
 	l := newLamport(k.lamportSeed)
-	msg := spendMessage(c.chainID, c.pkg(), k.Addr, *to, *amount, *leaf)
+	msg := authMessage(c.chainID, c.qrcPkg(), c.pkg(), k.Addr, *leaf, spec.payloadPrefix+":"+*to+":"+strconv.FormatInt(*amount, 10))
 	sig, err := l.Sign(*leaf, []byte(msg))
 	if err != nil {
 		return err
@@ -310,12 +385,12 @@ func cmdSpend(args []string) error {
 		return errors.New("internal error: self-check of the Lamport signature failed")
 	}
 	a := []string{k.Addr, *to, strconv.FormatInt(*amount, 10), strconv.Itoa(*leaf), hx(sig.Sig), hx(sig.Other),
-		hx(sig.PathSha), hx(sig.PathKec), hx(l.RootSha), hx(l.RootKec)}
+		hx(sig.PathSha), hx(sig.PathKec)}
 	caller := c.caller
 	if caller == "" {
 		caller = k.Addr
 	}
-	tx, err := makeCallTx(caller, c.pkg(), "SpendLamport", a, 700_000_000)
+	tx, err := makeCallTx(caller, c.pkg(), spec.fn, a, 700_000_000)
 	if err != nil {
 		return err
 	}
@@ -327,7 +402,7 @@ func cmdSpend(args []string) error {
 		{"tx_file", c.out}, {"tx_bytes", strconv.Itoa(len(tx))},
 		{"warning", "leaf " + strconv.Itoa(*leaf) + " is now spent: never sign another message with it, even if this tx fails to land"},
 	})
-	fmt.Fprintln(stderr, "sign and broadcast:\n"+signHint(c.out, c.chainID, "https://rpc.onyx.testnets.gno.land:443"))
+	fmt.Fprintln(stderr, "sign and broadcast:\n"+signHint(c.out, c.chainID, c.remote))
 	return nil
 }
 
