@@ -71,7 +71,7 @@ function Escalate() {
   return (
     <>
       <Notice tone="ok">
-        <b>If you can still send from the leaked account, Seal instead.</b> It reveals only the account xpub. Use <Link to="/app/seal/seal">the Seal step</Link> with the salt from your commit, from the leaked account itself. Escalate is for when you cannot: a sweeper takes every coin of gas the moment it lands, or someone sealed the account with an earlier commit while it is still provisional.
+        <b>Other accounts under the same seed phrase? Move their coins to a different seed first.</b> Both Seal and Escalate open them to a thief who holds your leaked key. When they are empty, and you can still send from the leaked account, Seal reveals less than Escalate. Use <Link to="/app/seal/seal">the Seal step</Link> with the salt from your commit, from the leaked account itself. Escalate is for when you cannot: a sweeper takes every coin of gas the moment it lands, or someone sealed the account with an earlier commit while it is still provisional.
       </Notice>
       <section className="cm-card cm-card--danger" aria-labelledby="e-h">
         <div className="cm-card__h"><h2 id="e-h">Escalate with the ancestor proof</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>coalqrc.Escalate(...)</span></div>

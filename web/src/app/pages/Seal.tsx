@@ -158,7 +158,7 @@ function SealStep({ seed }: { seed: { salt?: string; addr?: string } }) {
         }} />
         <FoldFields prefix="s" defs={DEFS} value={f} set={setF} />
         {h && <><p className="cm-muted" style={{ margin: 0 }}>These values hash to commit <span className="cm-mono">{h.slice(0, 16)}…</span>. coalqrc needs that exact commit.</p><CommitState h={h} /></>}
-        <Notice>The seal publishes the account-level xpub, which is public data. It used about 0.55 billion gas on Onyx (0.55 GNOT at 1 ugnot per 1,000 gas), far more than a normal call. The review shows the exact fee before you sign.</Notice>
+        <Notice><b>Use an account whose seed phrase has no other accounts.</b> Sealing publishes a value shared by every account made from the same seed phrase. After that, if the key of any one of them leaks, all of them are open. Move coins out of the others first, or seal a new account. The seal used about 0.55 billion gas on Onyx (0.55 GNOT at 1 ugnot per 1,000 gas), far more than a normal call. The review shows the exact fee before you sign.</Notice>
         <div className="cm-act__go">
           <button type="button" className="cm-btn cm-btn--primary" disabled={!!why || !ready || tx.busy} onClick={() => tx.review(calls.seal({ ...f, pub33: strip(f.pub33), chain32: strip(f.chain32), rootSha: strip(f.rootSha), rootKec: strip(f.rootKec), salt32: strip(f.salt32) }, D2))}>Review the seal<ArrowRight size={18} aria-hidden className="cm-go" /></button>
           <GateLine why={why} />

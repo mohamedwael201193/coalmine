@@ -144,7 +144,7 @@ export function KeyVsSeed() {
             <tbody>
               <tr><th scope="row">Sequoia (SLH-DSA identities)</th><td>a transaction from the account's current key</td><td>whoever registers first is protected, and that can be the thief</td></tr>
               <tr><th scope="row">RootLatch (Lamport recovery key)</th><td>a transaction from the account's current key</td><td>whoever registers first is protected, and that can be the thief</td></tr>
-              <tr><th scope="row"><b>Coalmine (coalqrc)</b></th><td>a proof from the seed: the account xpub that derives the address, or the hardened m/44'/118' ancestor</td><td>a key-only thief can never seal; the seed holder seals or escalates, and the earliest commit wins (tested in <code>p/qrc</code>, run on Onyx)</td></tr>
+              <tr><th scope="row"><b>Coalmine (coalqrc)</b></th><td>a proof from the seed: the account xpub that derives the address, or the hardened m/44'/118' ancestor</td><td>a thief with only this account's key cannot seal; the seed holder seals or escalates, and the earliest commit wins (tested in <code>p/qrc</code>, run on Onyx)</td></tr>
             </tbody>
           </table>
         </div>
@@ -188,6 +188,8 @@ const LIMITS: [string, string][] = [
   ['A refused Request is not free', 'The thief\'s transaction succeeds and pays its own gas plus a storage deposit of about 0.1 GNOT for the Hall of Thieves row. The vault pays nothing.'],
   ['A sweeper can block your Seal', 'Seal must come from the account itself, so a bot that drains the account\'s gas can stop it. Escalate works from any wallet, at the cost of revealing m/44\'/118\' and moving to a new seed.'],
   ['Unsealed and unwatched loses', 'A thief\'s Request on an unsealed account pays out after the delay (30 blocks on Onyx, 1,200 on mainnet) unless the seed holder seals inside that window.'],
+  ['Sealing links the accounts of one seed', 'Sealing publishes a value shared by every account made from the same seed phrase. After that, if the key of any one of them leaks, all of them are open. Seal an account whose seed has no others, or empty the others first. This matters most after a leak.'],
+  ['A leaked seed phrase', 'The seed is the root of authority here. If the seed itself leaks, Coalmine cannot tell you from the thief.'],
   ['A thief with key and xpub', 'Someone holding both the curve key and the account xpub can seal first with their own roots. The seed holder then wins only with Escalate inside D2 (20 blocks on Onyx, about 70 minutes on mainnet), so a watcher matters.'],
   ['64 leaves, shared, no rotation', 'Each seal has 64 one-time Lamport keys in total, shared by every realm that uses coalqrc. After 64 spends the rest is stuck. Not audited.'],
   ['Heavy, CLI-only spends', 'Measured on Onyx: Seal about 0.55 billion gas, Escalate about 0.8 billion, a Lamport spend about 0.28 billion. Spends carry about 34 KB of arguments, so they run from the command line, not the browser.'],
