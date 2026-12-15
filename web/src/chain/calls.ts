@@ -1,6 +1,6 @@
 /**
  * Every wallet-signed realm call lives here, so a signature change in the realms is a one-file edit.
- * Signatures are copied from gno/r/BUILD_REPORT.md ("Exported realm functions"); realms: vault, drillvault:
+ * Signatures are copied from gno/r/BUILD_REPORT.md ("Exported realm functions"); realms: coalmine (key 'vault'), coaldrill (key 'drillvault'):
  *
  *   Deposit(cur realm)                                   payable ugnot
  *   Request(cur realm, to address, amount int64) int64
@@ -34,11 +34,11 @@ export interface CallSpec {
 
 /**
  * Gas requested per call. Measured in `gno test` (gno/r/BUILD_REPORT.md, excludes package load and
- * storage): Deposit 1.1M, Request 1.5M, Commit 1.7M, Settle 1.1M, Claim 414M, Escalate 612M, Attempt 1.42G.
+ * storage): Deposit 1.1M, Request 1.5M, Commit 1.7M, Settle 1.1M, Claim 527M, Escalate 774M, Attempt 1.48G (1.4957G on Onyx).
  * The limits leave headroom for package load. Onyx charges the declared fee in full, so keep them close.
  * Re-measure on Onyx once the realms are live and adjust here.
  */
-export const GAS = { light: 60_000_000, claim: 900_000_000, escalate: 1_200_000_000, attempt: 2_200_000_000 } as const;
+export const GAS = { light: 250_000_000, claim: 1_000_000_000, escalate: 1_400_000_000, attempt: 2_400_000_000 } as const;
 
 /** 2 ugnot per 1000 gas (twice the chain minimum of 1), so the fee is never below the floor. */
 export function gasFeeFor(gasWanted: number): number {
@@ -142,7 +142,7 @@ export function claim(inst: VaultInstance, c: ClaimInput): CallSpec {
       { k: 'Account', v: c.addr, strong: true },
       { k: 'Index', v: c.index },
       { k: 'Lamport root', v: bytesArg(c.root32) },
-      { k: 'Gas requested', v: `${GAS.claim.toLocaleString('en-US')} (the on-chain derivation measured about 0.41 billion)` },
+      { k: 'Gas requested', v: `${GAS.claim.toLocaleString('en-US')} (the on-chain derivation measured about 0.53 billion)` },
     ],
     warning:
       'This publishes the account-level xpub (public data, 69 bytes). Anyone holding a leaf private key could derive the account key from it. Escalate with the ancestor reveal beats a hostile xpub claim.',

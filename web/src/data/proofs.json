@@ -1,4 +1,53 @@
 {
-  "note": "Committed list of real transaction hashes the team has verified on chain. Add entries only after opening them on the explorer. Empty until the realms are deployed and attacked.",
-  "items": []
+  "note": "RECORDED hashes copied from gno/DEPLOY_V2.md (Onyx testnet). Add entries only after opening them on the explorer.",
+  "items": [
+    {
+      "kind": "deploy",
+      "net": "testnet",
+      "hash": "5XL0xXgUh3hdOoSOfZKBuZgnv4Uh9VZxtsSWczRs1Ag=",
+      "note": "addpkg p/bip32proof, height 1869179"
+    },
+    {
+      "kind": "deploy",
+      "net": "testnet",
+      "hash": "Ld8EJl3jX3lrIkyekgOmQK1C5pijZY+GnMxG8H8Ff5I=",
+      "note": "addpkg p/coalcore, height 1869205"
+    },
+    {
+      "kind": "deploy",
+      "net": "testnet",
+      "hash": "qVEwN6VQD1y1y34ZaKqlJGKpE1ztMN4A22eQa982i0g=",
+      "note": "addpkg r/coalcanary, height 1869206"
+    },
+    {
+      "kind": "deploy",
+      "net": "testnet",
+      "hash": "mFtdmpAq1FQomFJMtHW+tH3BMAJUxjnAGI6bE9b62Ho=",
+      "note": "addpkg r/coalmine (production), height 1869225"
+    },
+    {
+      "kind": "deploy",
+      "net": "testnet",
+      "hash": "AeNiRKrVFQr/N5fjw2id3fUQ7bbjoZgbztNHlD+Ais0=",
+      "note": "addpkg r/coaldrill (drill), height 1869226"
+    },
+    {
+      "kind": "deploy",
+      "net": "testnet",
+      "hash": "GP9r0rE6L2dQIRRVsA3QpoBNx0IFv/Fbmk2oWDos760=",
+      "note": "coaldrill.Publish of the drill key, height 1869255"
+    },
+    {
+      "kind": "deploy",
+      "net": "testnet",
+      "hash": "8TgldMrhMKaeqeAB/R0GiZ2bqkpm/0KL42Q8CEX5Xcg=",
+      "note": "coaldrill.DepositTo drill account, 5 GNOT, height 1869259"
+    },
+    {
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "D61E93220061456344E7C0BBD03687E763862BEFE0B116A843ECB3784C4F0CBD",
+      "note": "coaldrill.Attempt via relayer, verdict 'valid key, refused', height 1869266"
+    }
+  ]
 }

@@ -120,7 +120,7 @@ export default function Judges() {
                   </div>
                 )
                 : (
-                  <section className="cm-card" aria-label="Transactions"><div className="cm-scroll-x"><table className="cm-table">
+                  <section className="cm-card" aria-label="Transactions"><div className="cm-card__h"><h2>Recorded transactions</h2><Tag kind="RECORDED" /></div><div className="cm-scroll-x"><table className="cm-table">
                     <thead><tr><th scope="col">What</th><th scope="col">Transaction</th><th scope="col">Note</th></tr></thead>
                     <tbody>{proofs.map((p) => (<tr key={p.hash}><td>{p.kind}</td><td className="cm-mono"><a href={txUrl(p.net, p.hash)} target="_blank" rel="noreferrer noopener">{shorten(p.hash, 10, 8)}<ExternalLink size={14} aria-hidden style={{ display: 'inline', marginLeft: 6 }} /></a></td><td>{p.note ?? ''}</td></tr>))}</tbody>
                   </table></div></section>

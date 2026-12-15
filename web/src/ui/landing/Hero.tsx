@@ -29,7 +29,7 @@ export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
       <div className="cm-wrap cm-hero__grid">
         <div className="cm-hero__copy">
           <Rise as="h1" id="hero-h" immediate className="cm-display" text={'My key is public.\nMy coins are not.'} />
-          <p className="cm-hero__sub">A Gno.land vault where the private key is published, and signing with it still moves nothing.</p>
+          <p className="cm-hero__sub">A Gno.land vault with a published-key drill: in the drill vault, signing with the public key moves nothing.</p>
           <div className="cm-hero__doors">
             <Link className="cm-btn cm-btn--primary" to="/try"><span>Try to steal it (no wallet)</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
             <Link className="cm-btn" to="/app">Open the app</Link>

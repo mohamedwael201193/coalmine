@@ -48,6 +48,16 @@ export async function connectAdena(net: NetId): Promise<WalletSession> {
   return { address: again.data?.address ?? acc.data.address, chainId: again.data?.chainId ?? acc.data.chainId };
 }
 
+/** Silent: returns the account only when this site is already established in Adena. */
+export async function restoreAdena(net: NetId): Promise<WalletSession | null> {
+  const a = window.adena;
+  if (!a) return null;
+  const acc = await a.GetAccount();
+  if (!acc.data?.address) return null;
+  const want = NETWORKS[net].chainId;
+  return { address: acc.data.address, chainId: acc.data.chainId ?? want };
+}
+
 export interface CallResult {
   hash?: string;
   height?: string;

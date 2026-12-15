@@ -67,7 +67,7 @@ export function Now({ live }: { live: Live }) {
 /* 3. Steal, refuse, rescue */
 const MOVES = [
   { k: 'steal', n: '1', h: 'Steal', p: 'Anyone copies the published key and signs a withdrawal to their own address.', call: 'Attempt(addr, to, amount, nonce, sig)' },
-  { k: 'refuse', n: '2', h: 'Refuse', p: 'The realm verifies the signature, writes the caller into the Hall of Thieves, and moves nothing.', call: 'Hall of Thieves: caller, block, verdict' },
+  { k: 'refuse', n: '2', h: 'Refuse', p: 'In the drill vault the realm verifies the signature, writes the caller into the Hall of Thieves, and moves nothing.', call: 'Hall of Thieves: caller, block, verdict' },
   { k: 'rescue', n: '3', h: 'Rescue', p: 'The owner proves the seed with the hardened xpub, and binds the account to a one-time hash key.', call: 'Commit → Claim → SpendLamport' },
 ];
 

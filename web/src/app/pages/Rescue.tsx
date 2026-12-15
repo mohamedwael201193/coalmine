@@ -107,7 +107,7 @@ function Claim({ f, set }: { f: Fields; set: (f: Fields) => void }) {
             );
           })}
         </div>
-        <Notice>The claim publishes the account-level xpub. That is public data, and the realm needs about 0.41 billion gas to derive from it, so the fee is higher than a normal call.</Notice>
+        <Notice>The claim publishes the account-level xpub. That is public data, and the realm needs about 0.53 billion gas to derive from it, so the fee is higher than a normal call.</Notice>
         <div className="cm-act__go">
           <button type="button" className="cm-btn cm-btn--primary" disabled={!g.ok || !allOk(f) || tx.busy} onClick={() => tx.review(calls.claim(inst, f))}>Review the claim<ArrowRight size={18} aria-hidden className="cm-go" /></button>
           <GateLine why={g.why} />
@@ -122,7 +122,7 @@ function Spend() {
   const { net } = useNet();
   const [inst] = useInst();
   const n = NETWORKS[net];
-  const make = `echo "<mnemonic>" | rescue spend --account 0 --index 0 --to <g1 address> --amount <ugnot> --leaf <leaf> --out tx.json --realm ${inst} --chain-id ${n.chainId}`;
+  const make = `echo "<mnemonic>" | rescue spend --account 0 --index 0 --to <g1 address> --amount <ugnot> --leaf <leaf> --out tx.json --realm ${realmPath(inst).split('/').pop()} --chain-id ${n.chainId}`;
   const sign = `gnokey query auth/accounts/<caller>\ngnokey sign -tx-path tx.json -chainid ${n.chainId} -account-number <N> -account-sequence <S> -remote ${n.rpc} <key-name>\ngnokey broadcast -remote ${n.rpc} tx.json`;
   return (
     <section className="cm-card" aria-labelledby="sp-h">

@@ -2,7 +2,7 @@
 
 **My key is public. My coins are not.**
 
-Coalmine is a Gno.land vault that stays safe after its owner's secp256k1 key has leaked, or has been broken by a quantum computer. Ownership of funds is moved from the curve key to a proof of the *seed* behind it (BIP-32 ancestor) and to hash-based Lamport one-time signatures. The curve key alone can no longer move coins. The realms are written in Gno, hold real state, and run on the Onyx testnet today.
+Coalmine is a Gno.land vault that stays safe after its owner's secp256k1 key has leaked, or has been broken by a quantum computer. Ownership of funds is moved from the curve key to a proof of the *seed* behind it (BIP-32 ancestor) and to hash-based Lamport one-time signatures. In the production vault a leaked curve key can still request a withdrawal, but it only pays after the W-block clearing window and the seed holder can veto it by claiming first (or the canary trips and voids everything); in the tripped drill vault it can never move coins. The realms are written in Gno, hold real state, and run on the Onyx testnet today.
 
 Status: **testnet live, mainnet pending.** Nothing in this repository claims a mainnet deployment (see [Networks](#networks)).
 
@@ -50,7 +50,7 @@ flowchart LR
   Cn -.->|voids all unsettled| B
 ```
 
-- **Proof escalation.** Ownership can be shown at two strengths. An *account-level xpub* (`m/44'/118'/a'`, public) proves the address came from that seed branch. An *ancestor reveal* (the coin-level `m/44'/118'` extended private key, hardened step to `a'`) is stronger: it also derives the xpub, so it can override any xpub-only claim during the dispute window. The thief with only the leaked curve key cannot produce either.
+- **Proof escalation.** Ownership can be shown at two strengths. An *account-level xpub* (`m/44'/118'/a'`, public) proves the address came from that seed branch. An *ancestor reveal* (the coin-level `m/44'/118'` extended private key, hardened step to `a'`) is stronger: it also derives the xpub, so it can override any xpub-only claim during the dispute window. A thief with only the leaked curve key cannot produce either, so the owner can still win the dispute within the window.
 - **Clearing window.** `Request` reserves funds; `Settle` pays only after W blocks (testnet 30, about 105 s; `gnoland-1` 1200, about 70 min), and only if the account was not bound and the vault was not tripped meanwhile. A claim voids all pending requests of that address.
 - **Commit-reveal claims.** `Commit(h)` with `h = sha256(addr || root32 || salt32 || sha256(pub33 || chain32))`, then `Claim`/`Escalate` at least N=5 blocks later. Mempool front-running of a reveal does not steal the claim: the earlier commit wins, and an ancestor proof beats an xpub-only one.
 - **Lamport custody.** A bound account moves coins only with `SpendLamport`: a dual-root Lamport signature over `coalmine:lamport:<chain>:<realm>:<addr>:<to>:<amount>:<leaf>`. One leaf per spend; reuse is refused. This part is hash-based, so it does not rely on the curve.

@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
-import { connectAdena, doCall, hasAdena, type CallResult, type WalletSession } from '../chain/adena';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { connectAdena, restoreAdena, doCall, hasAdena, type CallResult, type WalletSession } from '../chain/adena';
 import type { CallSpec } from '../chain/calls';
 import { useNet } from '../ui/NetContext';
 
@@ -20,6 +20,21 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<WalletSession | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Adena injects window.adena after the page has rendered, so detect it reactively.
+  const [installed, setInstalled] = useState<boolean>(hasAdena());
+  useEffect(() => {
+    if (installed) return;
+    const t = setInterval(() => { if (hasAdena()) { setInstalled(true); clearInterval(t); } }, 300);
+    const stop = setTimeout(() => clearInterval(t), 15000);
+    return () => { clearInterval(t); clearTimeout(stop); };
+  }, [installed]);
+  // If the site is already allowed in Adena, pick the account up without a popup.
+  useEffect(() => {
+    if (!installed || session) return;
+    let live = true;
+    restoreAdena(net).then((r) => { if (live && r) setSession(r); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [installed, net]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const connect = useCallback(async () => {
     setConnecting(true); setError(null);
@@ -31,7 +46,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     return doCall(net, session, spec);
   }, [net, session]);
 
-  const v = useMemo(() => ({ session, connecting, error, connect, disconnect, send, installed: hasAdena() }), [session, connecting, error, connect, disconnect, send]);
+  const v = useMemo(() => ({ session, connecting, error, connect, disconnect, send, installed }), [session, installed, connecting, error, connect, disconnect, send]);
   return <C.Provider value={v}>{children}</C.Provider>;
 }
 

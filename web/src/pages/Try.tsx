@@ -239,7 +239,7 @@ function Tour() {
     ),
     verdict: (
       <>
-        <Head kick="Chapter 6" title="Valid key. Refused." lead="The vault agreed the signature was made with the real key, and still moved nothing. A published key is treated as a burned key." />
+        <Head kick="Chapter 6" title="Valid key. Refused." lead="The vault agreed the signature was made with the real key, and still moved nothing. This drill vault is tripped, so withdrawals by curve key are closed." />
         <div className="cm-card cm-card__pad cm-bigverdict">
           <span className={`cm-stamp cm-stamp--held ${res ? 'cm-stamp--in' : ''}`}><span>Refused</span><small>{res ? 'Your attempt' : 'Every attempt'}</small></span>
           <div style={{ display: 'grid', gap: 10 }}>
@@ -261,7 +261,7 @@ function Tour() {
         <div className="cm-grid cm-grid--2">
           {[
             ['Withdrawals wait', 'Every withdrawal waits out a settle delay. Anything that trips the vault in that window voids it.'],
-            ['A published key is burned', 'Once a key is public, signatures made with it are recorded and refused, even when they are valid.'],
+            ['The drill vault is tripped', 'In this drill vault curve-key withdrawals are closed, so Attempt records a valid signature and refuses it. In the production vault a leaked-key withdrawal is paid after the clearing window unless the owner claims first or the canary trips.'],
             ['The owner has a second key', 'A rescue binds the account to a Lamport root from the same mnemonic. Only a one-time Lamport signature moves the coins after that.'],
           ].map(([t, d]) => <div key={t} className="cm-card cm-card__pad"><h3 className="cm-display cm-h3" style={{ marginBottom: 8 }}>{t}</h3><p style={{ margin: 0 }} className="cm-muted">{d}</p></div>)}
         </div>

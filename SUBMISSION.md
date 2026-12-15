@@ -37,7 +37,7 @@ PROBLEM
 Every wallet address is protected by one secp256k1 key. If that key leaks, or a quantum computer recovers it from a public key, whoever has it owns the funds. Nothing on chain can tell the owner from the thief.
 
 WHAT COALMINE DOES
-Coalmine is a Gno realm vault where the curve key alone cannot move coins.
+Coalmine is a Gno realm vault where a leaked curve key cannot move coins once the owner claims or the canary trips (production pays it after the W-block window otherwise; the drill vault is tripped from the start).
 - Withdrawals clear through a window; a rightful owner can bind the account to a proof of the seed behind the key (BIP-32 account xpub, or the stronger coin-level ancestor) with commit-reveal, then spend only with hash-based Lamport one-time signatures.
 - A thief holding just the leaked key can call Attempt: the realm verifies the signature on chain, answers "valid key, refused", moves nothing and logs it in the Hall of Thieves.
 - A canary realm escrows a bounty at a hash-derived secp256k1 key. If anyone ever signs as it, the production vault trips and voids unsettled withdrawals.
@@ -82,7 +82,7 @@ Cut to 3 minutes if needed by dropping the 0:15-0:40 and 3:30-3:55 rows. Add Eng
 
 ## Launch thread (6 tweets, draft, post yourself)
 
-1. Your Gno address is one secp256k1 key. If it leaks, or quantum recovers it, the thief looks exactly like you. I built Coalmine: a vault where that key alone cannot move your coins. My key is public. My coins are not. [demo video link]
+1. Your Gno address is one secp256k1 key. If it leaks, or quantum recovers it, the thief looks exactly like you. I built Coalmine: a vault where the seed holder can veto a leaked-key withdrawal before it clears. My key is public. My coins are not. [demo video link]
 
 2. Try the theft yourself, no wallet: coalmine-drab.vercel.app/try. The realm publishes a drill key. Your browser signs a withdrawal with it. The realm checks the signature on chain and answers "valid key, refused". 7 seconds, one tx.
 
