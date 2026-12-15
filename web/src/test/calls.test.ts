@@ -39,6 +39,9 @@ describe('call arguments match the realm signatures', () => {
   it('coaltipjar.Tip(to) sends the tip with the call', () => {
     expect(calls.tip(A, 100_000n, '0.1')).toMatchObject({ realm: 'tipjar', func: 'Tip', args: [A], sendUgnot: 100_000n });
   });
+  it('coalcanary3.Fund() has no args and sends ugnot', () => {
+    expect(calls.fundCanary(1_000_000n, '1')).toMatchObject({ realm: 'canary', func: 'Fund', args: [], sendUgnot: 1_000_000n });
+  });
   it('Attempt(addr, to, amount, nonce, sigHex)', () => {
     const c = calls.attempt('drillvault', { addr: A, to: B, amount: '1000000', nonce: '7', sig64: H('ab', 128).toUpperCase() });
     expect(c.args).toEqual([A, B, '1000000', '7', H('ab', 128)]);
