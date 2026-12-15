@@ -50,3 +50,10 @@ describe('money formatting', () => {
     expect(gnotToUgnot('abc')).toBeNull();
   });
 });
+
+import { hexToB64 } from '../chain/rpc';
+describe('hexToB64', () => {
+  it('turns an Adena hex hash into the base64 the tx RPC wants (Onyx deposit b25e0b6f…)', () => {
+    expect(hexToB64('b25e0b6f455efce59fea7a05a31d908ffb43ab50bdf7179460175b32c898dcdb')).toBe('sl4Lb0Ve/OWf6noFox2Qj/tDq1C99xeUYBdbMsiY3Ns=');
+  });
+});

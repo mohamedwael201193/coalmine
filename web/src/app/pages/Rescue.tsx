@@ -11,8 +11,8 @@ import { qrender } from '../../chain/rpc';
 import * as calls from '../../chain/calls';
 import { NETWORKS, REALM_NAME, realmPath, txUrl } from '../../chain/networks';
 import { GNO_ADDR_RE, shorten, ugnotToGnot } from '../../lib/format';
-import { Fields, GateLine, PasteBox, SealState, addrField, allOk, hexField, intField, useQrcGate, useSendGate } from '../sealkit';
-import { CommitStep, Tooling, sealVerify } from './Seal';
+import { FoldFields, GateLine, PasteBox, SealState, addrField, allOk, hexField, intField, useQrcGate, useSendGate } from '../sealkit';
+import { CommitStep, GetTool, ToolSteps, Tooling, sealVerify } from './Seal';
 
 const TABS = [
   { id: 'start', label: 'What happened' },
@@ -84,12 +84,13 @@ function Escalate() {
             <li>It replaces an xpub seal only while that seal is provisional. After D2 blocks nothing changes a seal.</li>
             <li>It used about 0.8 billion gas on Onyx. The review shows the exact fee before you sign.</li>
           </ul>
-          <Code text={`./rescue escalate --account 0 --index 0 --salt <salt from step 1> --json${net === 'mainnet' ? ' --chain-id gnoland-1' : ''}`} />
-          <PasteBox id="e-paste" label="Paste the output of rescue escalate --json" expectFn="Escalate" hint="The eight Escalate arguments fill in below." onValue={(p) => {
+          <p style={{ margin: 0 }}><b>Run the rescue tool and choose 3.</b> It finds the salt from your commit by itself and makes you type ESCALATE before it builds the proof. Then paste here.</p>
+          <details className="cm-raw cm-card cm-card__pad"><summary className="cm-label" style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>Get the rescue tool</summary><div style={{ marginTop: 14 }}><GetTool /></div></details>
+          <PasteBox id="e-paste" label="Paste what the tool copied" expectFn="Escalate" hint="The eight Escalate arguments fill in below." onValue={(p) => {
             const a = p.args;
             if (a.length === 8) setF({ addr: a[0], k32: a[1], c32: a[2], account: a[3], index: a[4], rootSha: a[5], rootKec: a[6], salt32: a[7] });
           }} />
-          <Fields prefix="e" defs={DEFS} value={f} set={setF} />
+          <FoldFields prefix="e" defs={DEFS} value={f} set={setF} />
           <div className="cm-act__go">
             <button type="button" className="cm-btn cm-btn--danger" disabled={!g.ok || !ready || tx.busy} onClick={() => tx.review(calls.escalate({ ...f, k32: strip(f.k32), c32: strip(f.c32), rootSha: strip(f.rootSha), rootKec: strip(f.rootKec), salt32: strip(f.salt32) }))}>Review the escalate<ArrowRight size={18} aria-hidden className="cm-go" /></button>
             <GateLine why={g.why} />
@@ -175,16 +176,17 @@ function Spend() {
   const sign = `gnokey sign -tx-path tx.json -chainid ${n.chainId} -account-number <N> -account-sequence <S> <fee payer key>\ngnokey broadcast -remote ${n.rpc} tx.json`;
   return (
     <section className="cm-card" aria-labelledby="sp-h">
-      <div className="cm-card__h"><h2 id="sp-h">Move the coins with a Lamport signature</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>{consumer}.SpendLamport (8 args)</span></div>
+      <div className="cm-card__h"><h2 id="sp-h">Move the coins with a one-time key</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>{consumer}.SpendLamport (8 args)</span></div>
       <div className="cm-card__pad cm-act">
-        <p style={{ margin: 0 }}>A sealed account spends only with a one-time Lamport signature checked by coalqrc.Authorize, which burns the leaf. The 64 leaves of a seal are shared by every consumer realm, so count them. Any wallet can pay the fee.</p>
+        <p style={{ margin: 0 }}>A sealed account spends only with a one-time Lamport signature checked by coalqrc.Authorize, which burns that key. A thief with the old key, or with a quantum computer, cannot make one. Each seal has 64 of these keys, shared by every realm that uses coalqrc.</p>
+        <ToolSteps step={4} what="Move coins out" last="Say where the coins are, where they go and how many. The tool finds your next unused one-time key on chain, shows the fee, and sends only after you type send." />
+        <details className="cm-raw cm-card cm-card__pad"><summary className="cm-label" style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>Get the rescue tool</summary><div style={{ marginTop: 14 }}><GetTool /></div></details>
         <div className="cm-act__go">
-          <button type="button" className="cm-btn cm-btn--primary" disabled aria-describedby="sp-why">Send from this page</button>
-          <span id="sp-why" className="cm-act__blocked">Not from a browser: the signed call carries about 34 KB of hex arguments, more than a wallet popup takes. The rescue tool builds it on your machine and gnokey sends it.</span>
+          <button type="button" className="cm-btn" disabled aria-describedby="sp-why">Send from this page</button>
+          <span id="sp-why" className="cm-act__blocked">A wallet popup cannot carry the 34 KB proof, so the rescue tool sends this one from your computer. Your sealed address pays the fee, at most 1.4 GNOT.</span>
         </div>
-        <Code text={make} />
-        <Code text={sign} />
-        <p className="cm-muted" style={{ margin: 0 }}>The tool checks its own signature with an independent verifier before it writes the file. About 0.28 billion gas. A replayed signature is refused (recorded on Onyx at <a href={txUrl('testnet', 'nOw3Crt9yPejf6pSxqSUrNLqVbLB1HWFpXXCQusjSgw=')} target="_blank" rel="noreferrer noopener">this transaction</a>).</p>
+        <details className="cm-raw cm-card cm-card__pad"><summary className="cm-label" style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>With gnokey instead</summary><div className="cm-act" style={{ marginTop: 14 }}><Code text={make} /><Code text={sign} /></div></details>
+        <p className="cm-muted" style={{ margin: 0 }}>The tool checks its own signature with an independent verifier before it sends, and remembers every key it used so none signs twice. A replayed signature is refused (recorded on Onyx at <a href={txUrl('testnet', 'nOw3Crt9yPejf6pSxqSUrNLqVbLB1HWFpXXCQusjSgw=')} target="_blank" rel="noreferrer noopener">this transaction</a>).</p>
       </div>
     </section>
   );

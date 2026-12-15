@@ -17,7 +17,7 @@ function Journey() {
   const s = useInstSearch();
   const acc = useAccount(net, inst, w.session?.address ?? null);
   const view = acc.data?.state === 'ok' ? acc.data.data : undefined;
-  const did = doneFuncs();
+  const did = doneFuncs(net, w.session?.address);
   const seal = useQrcSeal(net, w.session?.address);
   const sealed = seal.data?.state === 'ok' && seal.data.data.bound;
   const th = useThieves(net, inst);
@@ -60,8 +60,9 @@ function Journey() {
 
 function LastTx() {
   const { net } = useNet();
+  const w = useWallet();
   const t = lastTx();
-  if (!t || t.net !== net) return null;
+  if (!t || t.net !== net || (t.addr && t.addr !== w.session?.address)) return null;
   return (
     <p className="cm-muted" style={{ margin: '14px 2px 0', fontSize: 15 }}>
       Your last transaction here: {t.title.toLowerCase()}{t.height ? ` at block ${Number(t.height).toLocaleString('en-US')}` : ''},{' '}

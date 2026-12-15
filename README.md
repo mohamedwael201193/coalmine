@@ -98,13 +98,13 @@ Every step of the live run, with block, gas and tx hash: [gno/V3_LIVE_TEST.md](g
 - **Key plus xpub.** A thief holding both the curve key and the account xpub can seal first with their own roots. The seed holder wins only with Escalate inside D2, so run a watcher.
 - **Unsealed and unwatched loses.** A thief's Request on an unsealed account pays after W blocks unless the seed holder seals inside the window. Voided funds come back to the free balance on the next `Settle(id)`.
 - **64 leaves, shared, no rotation.** One seal gives 64 one-time keys for all consumers together.
-- **Heavy, CLI-only spends.** Measured on Onyx: Seal 541M to 552M gas, Escalate 804M, a Lamport spend 277M to 282M with about 34 KB of arguments, so spends run from `tools/rescue` and `gnokey`, not the browser. At Onyx's 1 ugnot per 1,000 gas that is about 0.55, 0.8 and 0.3 GNOT.
+- **Heavy, CLI-only spends.** Measured on Onyx: Seal 541M to 552M gas, Escalate 804M, a Lamport spend 277M to 282M with about 34 KB of arguments, so spends are signed and sent by the guided rescue tool (or gnokey), not the browser. At Onyx's 1 ugnot per 1,000 gas that is about 0.55, 0.8 and 0.3 GNOT.
 - **Relayed drill attempts share one caller.** `/try` submits through a small relayer, so those Hall rows show the relayer's address. Wallet users appear under their own.
 - **Not audited.** Hand-written secp256k1, BIP-32 and Lamport code in Gno, tested against official vectors and gnokey output.
 
 ## The web app
 
-`/app` has real buttons for every on-chain step a browser can make: Deposit, Request, Settle (with the list of your pending requests and a one-click void after a seal), Commit, Seal, Escalate (behind a red warning you must tick), and Tip. Seal and Escalate take the JSON that `tools/rescue` prints on your own machine; the site never asks for a seed. `SpendLamport` and tip jar `Withdraw` are disabled in the browser with the reason and the exact commands. Every figure is tagged LIVE (read now) or RECORDED (from the live test, with its tx).
+`/app` has real buttons for every on-chain step a browser can make: Deposit, Request, Settle (with the list of your pending requests and a one-click void after a seal), Commit, Seal, Escalate (behind a red warning you must tick), and Tip. Seal and Escalate take the JSON that the guided rescue tool copies for you on your own machine; the site never asks for a seed. `SpendLamport` and tip jar `Withdraw` are disabled in the browser with the reason, and the same tool sends them in one guided step. Every figure is tagged LIVE (read now) or RECORDED (from the live test, with its tx).
 
 ## Run and test
 
@@ -119,7 +119,7 @@ Last recorded: qrc 12, coalcore3 12, coalqrc 10, coalcanary3 2, coalmine3 18, co
 Rescue CLI (offline Go, seed from stdin only, never printed):
 
 ```
-cd tools/rescue && GOFLAGS=-mod=mod GOPROXY=off go test ./...
+cd tools/rescue && go test ./...
 go run . commit --account 0 --index 0 --json              # paste the output into /app/seal
 go run . seal --account 0 --index 0 --salt <hex> --json   # paste into the Seal step
 go run . spend --consumer coalmine3 --to <g1...> --amount 1000000 --leaf 0 --out spend.json
@@ -148,7 +148,7 @@ gno/r/coalcanary3             canary (v3)
 gno/r/coaltipjar              second consumer
 gno/p/bip32proof, lamport     crypto packages
 gno/*/coalmine, coaldrill, coalcanary, coalcore   v2, still deployed, superseded
-tools/rescue                  Go CLI: derive, lamport-keygen, commit, seal, escalate, authorize, spend, attempt
+tools/rescue                  Guided rescue tool (double-click) + Go CLI: derive, commit, seal, escalate, authorize, spend, attempt
 relayer/                      gas relayer for /try
 web/                          React 18 + Vite + TypeScript app
 ```

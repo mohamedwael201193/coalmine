@@ -31,6 +31,8 @@
 /* work area */
 .cm-main { min-width: 0; padding: clamp(20px, 3.2vw, 44px) clamp(18px, 3.6vw, 56px) 80px; }
 .cm-main__inner { max-width: 1080px; margin-inline: auto; }
+/* Every block on an app page keeps a gap from the one above it (cards were touching on Seal, Rescue and Tip jar). */
+.cm-main__inner > * + * { margin-top: 18px; }
 .cm-page-head { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 22px; }
 .cm-page-head h1 { font-size: clamp(2rem, 3.6vw, 3rem); }
 .cm-page-head p { margin: 10px 0 0; color: var(--cm-mute); max-width: 44rem; }

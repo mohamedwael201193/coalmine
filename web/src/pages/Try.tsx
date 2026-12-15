@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
@@ -12,7 +12,7 @@ import { WalletProvider, useWallet } from '../app/wallet';
 import { useTx } from '../app/useTx';
 import { useChainStatus, useDrillKey, useThieves } from '../chain/queries';
 import { NETWORKS, realmPath, txUrl } from '../chain/networks';
-import { RELAYER_URL, submitAttempt, type AttemptResponse } from '../chain/relayer';
+import { RELAYER_URL, relayerStatus, submitAttempt, type AttemptResponse } from '../chain/relayer';
 import * as calls from '../chain/calls';
 import { TV1 } from '../lib/artefact';
 import { addressFromPub, freshAddress, pubFromPriv, randomNonce, signWithdraw, verifyWithdraw, type SignedWithdraw } from '../lib/signing';
@@ -108,6 +108,15 @@ function Tour() {
   });
   const tx = useTx('Recorded');
   const canSend = live && !!signed && ok === true && !mismatch;
+  // The relayer submits to one realm on one chain. Only offer it when that is the drill vault this page signs for.
+  const relay = useQuery({ queryKey: ['relayer-status'], queryFn: ({ signal }) => relayerStatus(signal), enabled: !!RELAYER_URL, staleTime: 60_000, retry: 1 });
+  const relayRealm = relay.data?.realm;
+  const relayMatches = !!relayRealm && relayRealm === realmPath('drillvault') && relay.data?.chainId === NETWORKS[net].chainId;
+  const relayReason = !RELAYER_URL ? 'This build has no relayer address, so sending goes through your Adena wallet.'
+    : relay.isLoading ? 'Checking which realm the relayer sends to.'
+    : relay.isError ? 'The relayer did not answer (it sleeps when idle; reload in 30 seconds), so for now send from your Adena wallet.'
+    : !relayMatches ? `The relayer still sends to ${relayRealm?.split('/').pop() ?? 'another realm'} on ${relay.data?.chainId ?? 'another chain'}, not ${realmPath('drillvault').split('/').pop()} on ${NETWORKS[net].chainId}, so it is switched off here until it is moved. Send from your Adena wallet instead.`
+    : 'The relayer records the attempt under its own address and writes your payout address in the memo. The first send after a quiet spell wakes the relayer, which takes about 30 seconds.';
 
   const body: Record<ChId, ReactNode> = {
     key: (
@@ -210,15 +219,13 @@ function Tour() {
           {!live && <Notice>Sending needs the drill vault on {NETWORKS[net].label}. Everything up to here used the practice key, and sending waits for the realm. <span style={{ display: 'inline-block', marginTop: 8 }}><NetSwitch net={net} setNet={setNet} /></span></Notice>}
           {live && !signed && <Notice>Sign a withdrawal first. <button type="button" className="cm-btn cm-btn--quiet cm-btn--sm" onClick={() => go(2)}>Go to Sign it</button></Notice>}
           <div className="cm-row">
-            <button type="button" className="cm-btn cm-btn--primary" disabled={!canSend || !RELAYER_URL || st.busy} onClick={send}>Send through the relayer<ArrowRight size={18} aria-hidden className="cm-go" /></button>
+            <button type="button" className="cm-btn cm-btn--primary" disabled={!canSend || !relayMatches || st.busy} onClick={send}>Send through the relayer<ArrowRight size={18} aria-hidden className="cm-go" /></button>
             {w.session
               ? <button type="button" className="cm-btn" disabled={!canSend || tx.busy} onClick={() => tx.review(calls.attempt('drillvault', { addr: account!, to, amount, nonce, sig64: signed!.sigHex }))}>Send from {shorten(w.session.address, 6, 4)}</button>
               : w.installed && <button type="button" className="cm-btn" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena to send as yourself'}</button>}
           </div>
           <p className="cm-hint" style={{ fontSize: 15 }}>
-            {RELAYER_URL
-              ? 'The relayer records the attempt under its own address and writes your payout address in the memo. The first send after a quiet spell wakes the relayer, which takes about 30 seconds.'
-              : 'This build has no relayer address, so sending goes through your Adena wallet.'}
+            {relayReason}
           </p>
           <ActionTheatre
             title="Your theft attempt" from="Your browser" to="r/coaldrill3" stages={RELAY} idx={st.idx} outcome={st.outcome} startedAt={st.startedAt}

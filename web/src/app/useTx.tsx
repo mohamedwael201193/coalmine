@@ -7,6 +7,7 @@ import { plainError, useStagedAction, type Stage } from '../ui/theatre/useStaged
 import { useNet } from '../ui/NetContext';
 import { realmPath, txUrl, type NetId } from '../chain/networks';
 import type { CallSpec } from '../chain/calls';
+import { txHeight } from '../chain/rpc';
 import { shorten } from '../lib/format';
 
 const STAGES: readonly Stage[] = [
@@ -15,22 +16,26 @@ const STAGES: readonly Stage[] = [
   { key: 'read', label: 'Realm read back' },
 ];
 
-export interface LastTx { title: string; func: string; hash: string; height?: string; net: NetId; at: number }
+export interface LastTx { title: string; func: string; hash: string; height?: string; net: NetId; at: number; addr?: string }
 const LAST = 'coalmine.lastTx';
-const DONE = 'coalmine.done';
+const DONE = 'coalmine.done.v2';
 
 export function lastTx(): LastTx | null {
   try { return JSON.parse(sessionStorage.getItem(LAST) ?? 'null'); } catch { return null; }
 }
-/** Realm functions this browser session has completed, so the journey can tick them. */
-export function doneFuncs(): string[] {
-  try { return JSON.parse(sessionStorage.getItem(DONE) ?? '[]'); } catch { return []; }
+/** Realm functions this browser session has completed with one wallet on one network, so the journey ticks them for that wallet only. */
+export function doneFuncs(net?: NetId, addr?: string): string[] {
+  if (!net || !addr) return [];
+  try { return (JSON.parse(sessionStorage.getItem(DONE) ?? '{}') as Record<string, string[]>)[`${net}:${addr}`] ?? []; } catch { return []; }
 }
 function remember(t: LastTx) {
   try {
     sessionStorage.setItem(LAST, JSON.stringify(t));
-    const d = new Set(doneFuncs()); d.add(t.func);
-    sessionStorage.setItem(DONE, JSON.stringify([...d]));
+    if (!t.addr) return;
+    const all = JSON.parse(sessionStorage.getItem(DONE) ?? '{}') as Record<string, string[]>;
+    const k = `${t.net}:${t.addr}`;
+    all[k] = [...new Set([...(all[k] ?? []), t.func])];
+    sessionStorage.setItem(DONE, JSON.stringify(all));
   } catch { /* ignore */ }
 }
 
@@ -54,10 +59,11 @@ export function useTx(done: string, verify?: Verify) {
   const go = useCallback(async (s: CallSpec) => {
     setSpec(null); setActive(s); setRes(null);
     await st.run(async (advance) => {
-      const r = await w.send(s);
+      const sent = await w.send(s);
+      const r = sent.hash && !sent.height ? { ...sent, height: await txHeight(net, sent.hash).catch(() => undefined) } : sent;
       if (!r.hash) return { kind: 'unknown', reason: 'Adena answered without a transaction hash, so the page cannot tell whether it landed.', check: () => { qc.invalidateQueries(); st.reset(); } };
       setRes(r);
-      remember({ title: s.title, func: s.func, hash: r.hash, height: r.height, net, at: Date.now() });
+      remember({ title: s.title, func: s.func, hash: r.hash, height: r.height, net, at: Date.now(), addr: w.session?.address });
       await advance('block');
       await advance('read');
       await qc.refetchQueries({ type: 'active' }).catch(() => undefined);

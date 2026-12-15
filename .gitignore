@@ -10,3 +10,8 @@ web/dist/
 web/node_modules/
 .relayer-home/
 .vercel/
+
+# rescue tool notes saved next to the tool on a user machine
+coalmine-seal-*.json
+coalmine-leaves-*.json
+tools/rescue/rescue
