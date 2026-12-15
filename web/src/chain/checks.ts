@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { chainStatus, qrender, RealmNotDeployedError } from './rpc';
-import { NETWORKS, NAMESPACE, REALM_KEYS, REALM_NAME, realmPath, type NetId } from './networks';
+import { NETWORKS, NAMESPACE, REALM_KEYS, REALM_NAME, DRILL_NET, realmNet, realmPath, type NetId } from './networks';
 import { parseQrcOverview, parseThieves } from './parse';
 import { commitHash } from '../lib/commit';
 import { readDrillKey } from './queries';
@@ -47,16 +47,18 @@ export async function runChecks(net: NetId, signal?: AbortSignal): Promise<Check
     out.push({ id: 'rpc', label: `${NETWORKS[net].label} RPC answers`, status: 'fail', detail: String((e as Error).message) });
     return out;
   }
+  // The drill is checked on Onyx testnet below, so it is not one of the realms this network deploys.
+  const keys = REALM_KEYS.filter((k) => realmNet(k, net) === net);
   const deployed: string[] = [];
   const missing: string[] = [];
-  for (const k of REALM_KEYS) {
+  for (const k of keys) {
     try { await qrender(net, realmPath(k), '', signal); deployed.push(k); }
     catch (e) { if (e instanceof RealmNotDeployedError) missing.push(k); else throw e; }
   }
   out.push({
     id: 'realms', label: 'Realms deployed',
     status: missing.length === 0 ? 'pass' : 'pending',
-    detail: missing.length === 0 ? `${REALM_KEYS.map((k) => REALM_NAME[k]).join(', ')} at ${NAMESPACE.slice(0, 10)}\u2026` : `not deployed yet: ${missing.map((k) => REALM_NAME[k as keyof typeof REALM_NAME]).join(', ')}`,
+    detail: missing.length === 0 ? `${keys.map((k) => REALM_NAME[k]).join(', ')} at ${NAMESPACE.slice(0, 10)}\u2026` : `not deployed yet: ${missing.map((k) => REALM_NAME[k as keyof typeof REALM_NAME]).join(', ')}`,
   });
   // the headline: a Request from a sealed account was refused and logged, and coalqrc holds the seal
   if (!missing.includes('vault') && !missing.includes('qrc')) {
@@ -75,27 +77,30 @@ export async function runChecks(net: NetId, signal?: AbortSignal): Promise<Check
       out.push({ id: 'sealed-refused', label: 'A Request from a sealed account was refused and logged', status: 'fail', detail: String((e as Error).message) });
     }
   }
-  // published drill key -> derived address, and a sign/verify round trip
+  // published drill key -> derived address, and a sign/verify round trip. The drill is Onyx testnet only, whatever net is shown.
+  const drillChain = NETWORKS[DRILL_NET].chainId;
+  const drillLabel = 'Published drill key (Onyx testnet) derives the published address';
+  const sigLabel = 'Published drill key (Onyx testnet) signs; signature verifies';
   try {
-    const dk = await readDrillKey(net, signal);
+    const dk = await readDrillKey(signal);
     const k = dk?.published;
     if (!k?.privHex) {
-      out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'pending', detail: `${REALM_NAME.drillvault} renders no private key yet` });
-      out.push({ id: 'sig', label: 'Published key signs; signature verifies', status: 'pending', detail: 'waiting for the published key' });
+      out.push({ id: 'drillkey', label: drillLabel, status: 'pending', detail: `${REALM_NAME.drillvault} renders no private key yet` });
+      out.push({ id: 'sig', label: sigLabel, status: 'pending', detail: 'waiting for the published key' });
     } else {
       const pub = pubFromPriv(k.privHex);
       const addr = addressFromPub(pub);
       const ok = (!k.pubHex || k.pubHex === pub) && (!k.address || k.address === addr);
-      out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: ok ? 'pass' : 'fail', detail: `${addr}` });
-      const s = signWithdraw(k.privHex, { chainId: NETWORKS[net].chainId, addr, to: addr, amount: '1', nonce: '1' });
-      out.push({ id: 'sig', label: 'Published key signs; signature verifies', status: verifyWithdraw(pub, s.hashHex, s.sigHex) ? 'pass' : 'fail', detail: `sig ${s.sigHex.slice(0, 16)}\u2026 verified against ${pub.slice(0, 12)}\u2026` });
+      out.push({ id: 'drillkey', label: drillLabel, status: ok ? 'pass' : 'fail', detail: `${addr}` });
+      const s = signWithdraw(k.privHex, { chainId: drillChain, addr, to: addr, amount: '1', nonce: '1' });
+      out.push({ id: 'sig', label: sigLabel, status: verifyWithdraw(pub, s.hashHex, s.sigHex) ? 'pass' : 'fail', detail: `sig ${s.sigHex.slice(0, 16)}\u2026 verified against ${pub.slice(0, 12)}\u2026` });
     }
   } catch (e) {
     if (e instanceof RealmNotDeployedError) {
-      out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'pending', detail: `${REALM_NAME.drillvault} not deployed yet` });
-      out.push({ id: 'sig', label: 'Published key signs; signature verifies', status: 'pending', detail: `${REALM_NAME.drillvault} not deployed yet` });
+      out.push({ id: 'drillkey', label: drillLabel, status: 'pending', detail: `${REALM_NAME.drillvault} not deployed on Onyx testnet yet` });
+      out.push({ id: 'sig', label: sigLabel, status: 'pending', detail: `${REALM_NAME.drillvault} not deployed on Onyx testnet yet` });
     } else {
-      out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'fail', detail: String((e as Error).message) });
+      out.push({ id: 'drillkey', label: drillLabel, status: 'fail', detail: String((e as Error).message) });
     }
   }
   return out;

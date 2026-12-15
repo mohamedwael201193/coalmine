@@ -46,6 +46,18 @@ export function liveArtefact(privHex: string, pubHex: string): ArtefactBytes {
     chamber: hexToBytes(pubHex),
     chamberLabel: 'the 33-byte public key of the drill account',
     source: 'live',
-    label: 'the drill account key, read from coaldrill3',
+    label: 'the drill account key, read from coaldrill3 on Onyx testnet',
   };
+}
+
+/**
+ * The hero's key bytes. `null` while the drill key is still being read (show a neutral loading state, never the
+ * test vector). The recorded test vector only when the read has finished without a usable live key.
+ */
+export function chooseArtefact(read: { pending: boolean; live: { privHex: string; pubHex: string } | null }): ArtefactBytes | null {
+  if (read.pending) return null;
+  if (read.live) {
+    try { return liveArtefact(read.live.privHex, read.live.pubHex); } catch { /* malformed key: fall back to the recorded vector */ }
+  }
+  return specArtefact();
 }

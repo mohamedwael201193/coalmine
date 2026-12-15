@@ -2,11 +2,11 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Bird, ClipboardCheck, Coins, KeyRound, LayoutGrid, LifeBuoy, Menu, ScrollText, Stamp, Vault as VaultIcon, Wallet } from 'lucide-react';
 import { WalletProvider, useWallet } from '../app/wallet';
-import { useInstSearch } from '../app/common';
+import { useInst, useInstSearch } from '../app/common';
 import { Brand } from '../ui/Brand';
 import { Notice, Skeleton, Tag } from '../ui/bits';
 import { useNet } from '../ui/NetContext';
-import { NETWORKS, netLive } from '../chain/networks';
+import { DRILL_NET, NETWORKS, netLive } from '../chain/networks';
 import { shorten } from '../lib/format';
 
 const Overview = lazy(() => import('../app/pages/Overview'));
@@ -52,6 +52,22 @@ function MainnetPending() {
   );
 }
 
+/** The drill is Onyx testnet only. On Mainnet its pages show this instead of a realm that does not exist there. */
+function DrillTestnetOnly() {
+  const { setNet } = useNet();
+  const [, setInst] = useInst();
+  return (
+    <div className="cm-card cm-empty">
+      <h3 className="cm-display cm-h3">The drill vault is on Onyx testnet only.</h3>
+      <p>Nothing for the drill is read or sent on Mainnet. Switch to Testnet to use it, or open the production vault.</p>
+      <div className="cm-row" style={{ justifyContent: 'center' }}>
+        <button type="button" className="cm-btn cm-btn--primary cm-btn--sm" onClick={() => setNet(DRILL_NET)}>Switch to Testnet</button>
+        <button type="button" className="cm-btn cm-btn--sm" onClick={() => setInst('vault')}>Open the production vault</button>
+      </div>
+    </div>
+  );
+}
+
 function useSection() {
   const { pathname } = useLocation();
   return SECTIONS.slice().reverse().find((s) => (s.match === '/app' ? pathname === '/app' || pathname === '/app/' : pathname.startsWith(s.match))) ?? SECTIONS[0];
@@ -68,13 +84,15 @@ function WalletCard() {
       </div>
       <div className="cm-wallet__who">
         <i className={`cm-wallet__dot ${w.session ? '' : 'cm-wallet__dot--off'}`} aria-hidden />
-        {w.session ? <span className="cm-mono">{shorten(w.session.address, 8, 5)}</span> : <span>No wallet connected</span>}
+        {w.session ? <span className="cm-mono">{shorten(w.session.address, 8, 5)}</span> : <span>{w.restoring ? 'Checking your wallet' : 'No wallet connected'}</span>}
       </div>
       {w.session
         ? <button type="button" className="cm-btn cm-btn--sm" onClick={w.disconnect}>Disconnect</button>
-        : w.installed
-          ? <button type="button" className="cm-btn cm-btn--primary cm-btn--sm" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena'}</button>
-          : <a className="cm-btn cm-btn--primary cm-btn--sm" href="https://adena.app" target="_blank" rel="noreferrer noopener">Get Adena</a>}
+        : w.restoring
+          ? <button type="button" className="cm-btn cm-btn--primary cm-btn--sm" disabled>Checking your wallet</button>
+          : w.installed
+            ? <button type="button" className="cm-btn cm-btn--primary cm-btn--sm" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena'}</button>
+            : <a className="cm-btn cm-btn--primary cm-btn--sm" href="https://adena.app" target="_blank" rel="noreferrer noopener">Get Adena</a>}
       {w.error && <p className="cm-wallet__err" role="alert">{w.error}</p>}
     </div>
   );
@@ -136,6 +154,8 @@ function Shell() {
   const cur = useSection();
   const s = useInstSearch();
   const { net } = useNet();
+  const [inst] = useInst();
+  const drillOffNet = inst === 'drillvault' && net !== DRILL_NET;
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   useEffect(() => { document.title = `${cur.label} | Coalmine`; }, [cur]);
@@ -152,6 +172,7 @@ function Shell() {
       <main className="cm-main" id="main">
         <div className="cm-main__inner">
           <MainnetPending />
+          {drillOffNet ? <DrillTestnetOnly /> : (
           <Suspense fallback={<div className="cm-grid"><Skeleton h={56} w="40%" /><Skeleton h={220} /></div>}>
             <Routes>
               <Route index element={<Legacy />} />
@@ -168,6 +189,7 @@ function Shell() {
               <Route path="*" element={<Navigate to="/app" replace />} />
             </Routes>
           </Suspense>
+          )}
         </div>
       </main>
       <nav className="cm-bnav" aria-label="App sections">

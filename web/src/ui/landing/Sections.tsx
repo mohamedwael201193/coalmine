@@ -4,7 +4,7 @@ import { TV1 } from '../../lib/artefact';
 import { ArrowRight, Plus } from 'lucide-react';
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { NAMESPACE, NETWORKS, realmSourceUrl } from '../../chain/networks';
+import { DRILL_NET, NAMESPACE, NETWORKS, realmSourceUrl } from '../../chain/networks';
 import { useChecks, type Check } from '../../chain/checks';
 import { ugnotToGnot, shorten } from '../../lib/format';
 import { Brand } from '../Brand';
@@ -46,7 +46,7 @@ export function Now({ live }: { live: Live }) {
             <Tag kind={live.realmsKnown ? 'LIVE' : 'WAIT'}>{live.realmsKnown ? 'Live' : 'Checking'}</Tag>
             <span className="cm-fig__n">{live.realmsKnown ? <>{live.deployed}<span className="cm-muted"> / {live.realmCount}</span></> : '…'}</span>
             <span className="cm-fig__k">Realms answering</span>
-            <p className="cm-fig__s">coalqrc, coalmine3, coaldrill3, coalcanary3 and coaltipjar under one namespace</p>
+            <p className="cm-fig__s">{net === DRILL_NET ? 'coalqrc, coalmine3, coaldrill3, coalcanary3 and coaltipjar under one namespace' : 'coalqrc, coalmine3, coalcanary3 and coaltipjar under one namespace. coaldrill3 is Onyx testnet only'}</p>
           </Reveal>
           <Reveal className="cm-card cm-card__pad cm-fig" delay={0.12}>
             {qrc ? <Tag kind="LIVE" /> : <Tag kind={q?.state === 'not-deployed' ? 'PENDING' : 'WAIT'}>{q?.state === 'not-deployed' ? 'Not deployed' : 'Checking'}</Tag>}
@@ -359,7 +359,7 @@ export function Footer() {
             <ul>
               <li><a href={realmSourceUrl(net, 'qrc')} target="_blank" rel="noreferrer noopener">coalqrc (the registry)</a></li>
               <li><a href={realmSourceUrl(net, 'vault')} target="_blank" rel="noreferrer noopener">coalmine3 (vault)</a></li>
-              <li><a href={realmSourceUrl(net, 'drillvault')} target="_blank" rel="noreferrer noopener">coaldrill3 (drill)</a></li>
+              <li><a href={realmSourceUrl(net, 'drillvault')} target="_blank" rel="noreferrer noopener">coaldrill3 (drill, Onyx testnet)</a></li>
               <li><a href={realmSourceUrl(net, 'canary')} target="_blank" rel="noreferrer noopener">coalcanary3</a></li>
               <li><a href={realmSourceUrl(net, 'tipjar')} target="_blank" rel="noreferrer noopener">coaltipjar (second consumer)</a></li>
             </ul>

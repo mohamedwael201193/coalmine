@@ -8,7 +8,7 @@ import { Footer, LiveReceipt } from '../ui/landing/Sections';
 import { Code, NetSwitch, Tag } from '../ui/bits';
 import { useNet } from '../ui/NetContext';
 import { readCommands } from '../chain/checks';
-import { NETWORKS, NAMESPACE, REALM_KEYS, realmPath, realmSourceUrl, realmUrl, txUrl } from '../chain/networks';
+import { NETWORKS, NAMESPACE, REALM_KEYS, realmNet, realmPath, realmSourceUrl, realmUrl, txUrl } from '../chain/networks';
 import { useOverview } from '../chain/queries';
 import { PROOFS } from '../data/proofs';
 import { shorten } from '../lib/format';
@@ -40,12 +40,13 @@ const STOPS: [string, string, string, string][] = [
 function RealmRow({ k }: { k: (typeof REALM_KEYS)[number] }) {
   const { net } = useNet();
   const q = useOverview(net, k);
+  const onNet = realmNet(k, net) === net;
   const state = q.isLoading ? <Tag kind="WAIT">Checking</Tag> : q.data?.state === 'ok' ? <Tag kind="LIVE">Answering</Tag> : q.data?.state === 'not-deployed' ? <Tag kind="WAIT">Not deployed</Tag> : <Tag kind="WAIT">No answer</Tag>;
   return (
     <tr>
       <th scope="row">{k}</th>
       <td className="cm-mono" style={{ fontSize: 14 }}>{shorten(realmPath(k), 22, 14)}</td>
-      <td>{state}</td>
+      <td>{state}{!onNet && <span className="cm-muted" style={{ marginLeft: 10, fontSize: 14 }}>Onyx testnet only</span>}</td>
       <td><span className="cm-row" style={{ gap: 14 }}><a href={realmSourceUrl(net, k)} target="_blank" rel="noreferrer noopener">Source</a><a href={realmUrl(net, k)} target="_blank" rel="noreferrer noopener">Render</a></span></td>
     </tr>
   );

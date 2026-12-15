@@ -11,7 +11,7 @@ import { ThievesRows } from '../ui/landing/Sections';
 import { WalletProvider, useWallet } from '../app/wallet';
 import { useTx } from '../app/useTx';
 import { useChainStatus, useDrillKey, useThieves } from '../chain/queries';
-import { NETWORKS, realmPath, txUrl } from '../chain/networks';
+import { DRILL_NET, NETWORKS, realmPath, sendBlock, txUrl } from '../chain/networks';
 import { RELAYER_URL, relayerStatus, submitAttempt, type AttemptResponse } from '../chain/relayer';
 import * as calls from '../chain/calls';
 import { TV1 } from '../lib/artefact';
@@ -46,9 +46,12 @@ function Tour() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const w = useWallet();
-  const status = useChainStatus(net);
-  const key = useDrillKey(net);
-  const chainId = status.data?.chainId || NETWORKS[net].chainId;
+  // The practice drill is Onyx testnet only: its key, chain and Hall are read there whatever the switch says.
+  const status = useChainStatus(DRILL_NET);
+  const key = useDrillKey();
+  const chainId = status.data?.chainId || NETWORKS[DRILL_NET].chainId;
+  // Drill calls and the relayer never go to mainnet. Null when sending is allowed here.
+  const sendOff = sendBlock(net, 'drillvault');
 
   const idx = Math.max(0, CH.findIndex((c) => c.id === hash.slice(1)));
   const ch = CH[idx];
@@ -97,13 +100,14 @@ function Tour() {
   const [res, setRes] = useState<AttemptResponse | null>(null);
   const send = () => st.run(async (advance) => {
     setRes(null);
+    if (sendOff) return { kind: 'bad', word: 'Not sent', reason: sendOff };
     const r = await submitAttempt({ addr: account!, to, amount, nonce, sig64: signed!.sigHex, thief: to });
     if (!r.ok) return { kind: 'bad', word: 'Not sent', reason: `The relayer answered: ${r.error ?? 'no reason given'}.`, next: { label: 'Try again', onClick: () => { st.reset(); } } };
     setRes(r);
-    if (!r.txHash) return { kind: 'unknown', reason: 'The relayer answered without a transaction hash.', check: () => { qc.invalidateQueries({ queryKey: ['thieves', net, 'drillvault'] }); go(6); } };
+    if (!r.txHash) return { kind: 'unknown', reason: 'The relayer answered without a transaction hash.', check: () => { qc.invalidateQueries({ queryKey: ['thieves', DRILL_NET, 'drillvault'] }); go(6); } };
     await advance('chain');
     await advance('read');
-    await qc.refetchQueries({ queryKey: ['thieves', net, 'drillvault'] }).catch(() => undefined);
+    await qc.refetchQueries({ queryKey: ['thieves', DRILL_NET, 'drillvault'] }).catch(() => undefined);
     return { kind: 'held', word: 'Refused', sub: r.outcome ?? 'Nothing moved' };
   });
   const tx = useTx('Recorded');
@@ -111,31 +115,31 @@ function Tour() {
   // The relayer submits to one realm on one chain. Only offer it when that is the drill vault this page signs for.
   const relay = useQuery({ queryKey: ['relayer-status'], queryFn: ({ signal }) => relayerStatus(signal), enabled: !!RELAYER_URL, staleTime: 60_000, retry: 1 });
   const relayRealm = relay.data?.realm;
-  const relayMatches = !!relayRealm && relayRealm === realmPath('drillvault') && relay.data?.chainId === NETWORKS[net].chainId;
-  const relayReason = !RELAYER_URL ? 'This build has no relayer address, so sending goes through your Adena wallet.'
+  const relayMatches = !sendOff && !!relayRealm && relayRealm === realmPath('drillvault') && relay.data?.chainId === NETWORKS[DRILL_NET].chainId;
+  const relayReason = sendOff ? 'The relayer is off on Mainnet. It sends drill attempts to Onyx testnet only.'
+    : !RELAYER_URL ? 'This build has no relayer address, so sending goes through your Adena wallet.'
     : relay.isLoading ? 'Checking which realm the relayer sends to.'
     : relay.isError ? 'The relayer did not answer (it sleeps when idle; reload in 30 seconds), so for now send from your Adena wallet.'
-    : !relayMatches ? `The relayer still sends to ${relayRealm?.split('/').pop() ?? 'another realm'} on ${relay.data?.chainId ?? 'another chain'}, not ${realmPath('drillvault').split('/').pop()} on ${NETWORKS[net].chainId}, so it is switched off here until it is moved. Send from your Adena wallet instead.`
+    : !relayMatches ? `The relayer still sends to ${relayRealm?.split('/').pop() ?? 'another realm'} on ${relay.data?.chainId ?? 'another chain'}, not ${realmPath('drillvault').split('/').pop()} on ${NETWORKS[DRILL_NET].chainId}, so it is switched off here until it is moved. Send from your Adena wallet instead.`
     : 'The relayer records the attempt under its own address and writes your payout address in the memo. The first send after a quiet spell wakes the relayer, which takes about 30 seconds.';
 
   const body: Record<ChId, ReactNode> = {
     key: (
       <>
-        <Head kick="Chapter 1" title="Here is the private key." lead={live ? "This is the full secp256k1 private key of a funded vault account. It is printed by the realm itself, for anyone to read and use." : "On chain, the drill vault prints the full private key of a funded account for anyone to read. Until it is deployed here, you practise on a public test key."} />
+        <Head kick="Chapter 1" title="Here is the private key." lead={live ? "This is the full secp256k1 private key of a funded vault account. It is printed by the realm itself, for anyone to read and use." : "On chain, the drill vault prints the full private key of a funded account for anyone to read. Until it answers, you practise on a public test key."} />
         {key.isLoading ? <Skeleton h={120} /> : (
           <div className="cm-card cm-card__pad" style={{ display: 'grid', gap: 14 }}>
             <div className="cm-row" style={{ justifyContent: 'space-between' }}>
-              {live ? <Tag kind="LIVE">Live, from {realmPath('drillvault').split('/').slice(-1)[0]}</Tag> : <Tag kind="ILLUSTRATION">Practice key</Tag>}
+              {live ? <Tag kind="LIVE">Live, coaldrill3 on Onyx testnet</Tag> : <Tag kind="RECORDED">Recorded test vector</Tag>}
               {live && <CopyButton text={priv} label="Copy the key" />}
             </div>
             {!live && (
               <Notice>
                 {key.data?.state === 'not-deployed'
-                  ? <>The drill vault is not on {NETWORKS[net].label} yet, so this walk uses BIP-32 test vector 1, a public practice key. Signing works the same way; sending waits for the realm.</>
+                  ? <>The drill vault is not on {NETWORKS[DRILL_NET].label} yet, so this walk uses BIP-32 test vector 1, a public practice key. Signing works the same way; sending waits for the realm.</>
                   : key.isError
                     ? <>The node did not answer, so this walk uses BIP-32 test vector 1, a public practice key, until it does.</>
                     : <>The drill vault answers but shows no key yet, so this walk uses BIP-32 test vector 1, a public practice key.</>}
-                {' '}<span style={{ display: 'inline-block', marginTop: 8 }}><NetSwitch net={net} setNet={setNet} /></span>
               </Notice>
             )}
             <div className={`cm-keybytes ${live ? '' : 'cm-keybytes--practice'}`} aria-label={`Private key ${priv}`}>
@@ -216,13 +220,15 @@ function Tour() {
       <>
         <Head kick="Chapter 5" title="Send it to the vault." lead="The vault runs the same check on chain. Send it through the relayer, which pays the gas, or from your own Adena wallet so the attempt carries your address." />
         <div className="cm-card cm-card__pad" style={{ display: 'grid', gap: 16 }}>
-          {!live && <Notice>Sending needs the drill vault on {NETWORKS[net].label}. Everything up to here used the practice key, and sending waits for the realm. <span style={{ display: 'inline-block', marginTop: 8 }}><NetSwitch net={net} setNet={setNet} /></span></Notice>}
+          {!live && <Notice>Sending needs the drill vault on Onyx testnet. Everything up to here used the practice key, and sending waits for the realm.</Notice>}
           {live && !signed && <Notice>Sign a withdrawal first. <button type="button" className="cm-btn cm-btn--quiet cm-btn--sm" onClick={() => go(2)}>Go to Sign it</button></Notice>}
           <div className="cm-row">
             <button type="button" className="cm-btn cm-btn--primary" disabled={!canSend || !relayMatches || st.busy} onClick={send}>Send through the relayer<ArrowRight size={18} aria-hidden className="cm-go" /></button>
             {w.session
-              ? <button type="button" className="cm-btn" disabled={!canSend || tx.busy} onClick={() => tx.review(calls.attempt('drillvault', { addr: account!, to, amount, nonce, sig64: signed!.sigHex }))}>Send from {shorten(w.session.address, 6, 4)}</button>
-              : w.installed && <button type="button" className="cm-btn" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena to send as yourself'}</button>}
+              ? <button type="button" className="cm-btn" disabled={!canSend || tx.busy || !!sendOff} onClick={() => tx.review(calls.attempt('drillvault', { addr: account!, to, amount, nonce, sig64: signed!.sigHex }))}>Send from {shorten(w.session.address, 6, 4)}</button>
+              : !sendOff && (w.restoring
+                ? <button type="button" className="cm-btn" disabled>Checking your wallet</button>
+                : w.installed && <button type="button" className="cm-btn" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena to send as yourself'}</button>)}
           </div>
           <p className="cm-hint" style={{ fontSize: 15 }}>
             {relayReason}
@@ -297,7 +303,15 @@ function Tour() {
             <li key={c.id}><a href={`#${c.id}`} onClick={(e) => { e.preventDefault(); go(i); }} className={seen.has(i) && i !== idx ? 'is-seen' : ''} aria-current={i === idx ? 'step' : undefined}><i>{i + 1}</i>{c.name}</a></li>
           ))}
         </ol>
-        <main className="cm-ch" id="main" key={ch.id}>{body[ch.id]}</main>
+        <main className="cm-ch" id="main" key={ch.id}>
+          {net !== DRILL_NET && (
+            <Notice>
+              <b>Mainnet is selected, and the practice drill is on Onyx testnet only.</b> This walk reads and signs against the testnet drill. Sending is off here.{' '}
+              <span style={{ display: 'inline-block', marginTop: 8 }}><NetSwitch net={net} setNet={setNet} /></span>
+            </Notice>
+          )}
+          {body[ch.id]}
+        </main>
       </div>
       <nav className="cm-tour__nav" aria-label="Chapter controls">
         <button type="button" className="cm-btn cm-btn--sm" onClick={() => go(idx - 1)} disabled={idx === 0}><ArrowLeft size={18} aria-hidden />Back</button>
@@ -325,7 +339,7 @@ function Hall() {
   const q = useThieves(net, 'drillvault');
   if (q.isLoading) return <Skeleton h={160} />;
   if (q.isError && !q.data) return <Notice tone="err">The node did not answer. The page asks again every 15 seconds.</Notice>;
-  if (q.data?.state === 'not-deployed') return <Notice>The Hall of Thieves fills in once the drill vault is on {NETWORKS[net].label}.</Notice>;
+  if (q.data?.state === 'not-deployed') return <Notice>The Hall of Thieves fills in once the drill vault is on {NETWORKS[DRILL_NET].label}.</Notice>;
   const rows = q.data?.state === 'ok' ? [...q.data.data].reverse().slice(0, 10) : [];
   if (!rows.length) return <div className="cm-card cm-empty"><h3 className="cm-display cm-h3">No one has tried yet.</h3><p>Your attempt would be the first entry.</p></div>;
   return (

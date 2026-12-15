@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Notice, Skeleton, Tag } from '../ui/bits';
 import { useNet } from '../ui/NetContext';
-import { NETWORKS, realmPath, realmSourceUrl, realmUrl, type RealmKey } from '../chain/networks';
+import { NETWORKS, realmNet, realmPath, realmSourceUrl, realmUrl, type RealmKey } from '../chain/networks';
 import type { VaultInstance } from '../chain/calls';
 import type { Loaded } from '../chain/queries';
 
@@ -62,7 +62,7 @@ export function NotDeployed({ realm }: { realm: RealmKey }) {
   return (
     <div className="cm-card cm-empty">
       <Tag kind="WAIT">Waiting for the realm</Tag>
-      <h3 className="cm-display cm-h3">The {realm} realm is not on {NETWORKS[net].label} yet.</h3>
+      <h3 className="cm-display cm-h3">The {realm} realm is not on {NETWORKS[realmNet(realm, net)].label} yet.</h3>
       <p>The node answers that the package does not exist. Nothing is filled in for it: this view shows the realm's own data from the block it lands.</p>
       <a className="cm-btn cm-btn--sm" href={realmSourceUrl(net, realm)} target="_blank" rel="noreferrer noopener">Read the realm source</a>
     </div>
@@ -81,7 +81,7 @@ export function DataState<T>({ q, realm, rows = 3, children }: {
   if (q.isError && !q.data) {
     return (
       <Notice tone="err" role="alert">
-        <b>The node did not answer.</b> {NETWORKS[net].rpc} could not be reached for {realmPath(realm)}. The page asks again every 15 seconds.{' '}
+        <b>The node did not answer.</b> {NETWORKS[realmNet(realm, net)].rpc} could not be reached for {realmPath(realm)}. The page asks again every 15 seconds.{' '}
         <button type="button" className="cm-btn cm-btn--quiet cm-btn--sm" onClick={() => q.refetch()}>Ask now</button>
       </Notice>
     );

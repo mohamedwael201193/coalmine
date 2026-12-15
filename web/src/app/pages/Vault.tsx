@@ -32,9 +32,11 @@ function Gate({ deployed }: { deployed: boolean | undefined }) {
     return (
       <p className="cm-act__blocked">
         Signing needs Adena.{' '}
-        {w.installed
-          ? <button type="button" className="cm-btn cm-btn--quiet cm-btn--sm" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena'}</button>
-          : <a href="https://adena.app" target="_blank" rel="noreferrer noopener">Get the Adena wallet</a>}
+        {w.restoring
+          ? <span>Checking your wallet</span>
+          : w.installed
+            ? <button type="button" className="cm-btn cm-btn--quiet cm-btn--sm" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena'}</button>
+            : <a href="https://adena.app" target="_blank" rel="noreferrer noopener">Get the Adena wallet</a>}
       </p>
     );
   }
@@ -220,7 +222,7 @@ function Lookup() {
   const [input, setInput] = useState('');
   const [addr, setAddr] = useState<string | null>(null);
   const q = useAccount(net, inst, addr);
-  const key = useDrillKey(net);
+  const key = useDrillKey();
   const pub = key.data?.state === 'ok' ? key.data.data?.published : undefined;
   const drill = (() => { try { return pub?.privHex ? addressFromPub(pubFromPriv(pub.privHex)) : undefined; } catch { return undefined; } })();
   const valid = GNO_ADDR_RE.test(input);
