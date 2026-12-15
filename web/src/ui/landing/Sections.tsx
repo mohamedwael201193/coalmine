@@ -68,8 +68,8 @@ export function Now({ live }: { live: Live }) {
 
 /* 3. Steal, refuse, rescue */
 const MOVES = [
-  { k: 'steal', n: '1', h: 'Steal', p: 'Anyone copies the published key and signs a withdrawal to their own address.', call: 'Attempt(addr, to, amount, nonce, sig)' },
-  { k: 'refuse', n: '2', h: 'Refuse', p: 'In the drill vault the realm verifies the signature, writes the caller into the Hall of Thieves, and moves nothing.', call: 'Hall of Thieves: caller, block, verdict' },
+  { k: 'steal', n: '1', h: 'Steal', p: 'Someone holding the account key asks the vault to pay them, signing as the account itself.', call: 'Request(to, amount) from the sealed account' },
+  { k: 'refuse', n: '2', h: 'Refuse', p: 'The vault sees a seal in coalqrc, writes the caller into the Hall of Thieves, and moves nothing.', call: 'Hall of Thieves: caller, block, verdict' },
   { k: 'rescue', n: '3', h: 'Rescue', p: 'The seed holder commits, then seals the account in coalqrc with the account xpub, and spends with a one-time Lamport key.', call: 'Commit → Seal → SpendLamport' },
 ];
 
@@ -206,7 +206,7 @@ export function Canary({ live }: { live: Live }) {
         <div className="cm-sec__head cm-sec__head--split cm-canary__head">
           <div className="cm-canary__copy">
             <Rise as="h2" id="canary-h" className="cm-display cm-h2" text="If the curve breaks, the canary goes first." />
-            <p className="cm-lead">A bounty sits on an account nobody holds a key for. Whoever signs for it takes the bounty and trips the production vault, so a break is public on the same block.</p>
+            <p className="cm-lead">An account nobody holds a key for, with a bounty anyone can add to. Whoever signs for it takes the bounty and trips the production vault, so a break is public on the same block.</p>
           </div>
           <div className="cm-canary__photo" aria-hidden>
             <OptionalArt src="/art/canary-cage.webp" width={487} height={720} />

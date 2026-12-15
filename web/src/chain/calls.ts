@@ -13,10 +13,12 @@
  *     Escalate(cur realm, addr address, kHex, cHex string, account, index int64, rootShaHex, rootKecHex, saltHex string)
  *   coaltipjar (key 'tipjar')
  *     Tip(cur realm, to address)                           payable ugnot, `to` needs a FINAL seal
+ *   coalcanary3 (key 'canary')
+ *     Fund(cur realm)                                      payable ugnot, refused once the canary has sung
  *
  * MsgCall args are strings; binary values are plain hex (no 0x), integers are decimal int64.
  * SpendLamport and Withdraw (8 args, ~34 KB) are deliberately not here: they do not fit a wallet popup.
- * Use tools/rescue (`rescue spend --consumer coalmine3|coaldrill3|coaltipjar --out tx.json`, then gnokey sign + broadcast).
+ * The guided rescue tool (tools/rescue, choice 4) signs and sends them from the user's computer.
  */
 import { realmPath, type RealmKey } from './networks';
 
@@ -209,6 +211,24 @@ export function tip(to: string, ugnot: bigint, gnotLabel: string): CallSpec {
       { k: 'Leaves the jar', v: 'only with a one-time Lamport signature of that seal' },
     ],
     warning: 'The jar refuses a tip to an address without a FINAL seal in coalqrc, and the whole call is then reverted. A tip cannot be taken back by you.',
+  };
+}
+
+export function fundCanary(ugnot: bigint, gnotLabel: string): CallSpec {
+  return {
+    title: 'Add to the canary bounty',
+    realm: 'canary',
+    func: 'Fund',
+    args: [],
+    sendUgnot: ugnot,
+    gasWanted: GAS.light,
+    review: [
+      { k: 'Realm', v: realmPath('canary') },
+      { k: 'Function', v: 'Fund()' },
+      { k: 'You add', v: `${gnotLabel} GNOT`, strong: true },
+      { k: 'Paid out', v: 'only to whoever signs for the challenge account' },
+    ],
+    warning: 'The bounty cannot be taken back. It leaves the realm only if someone signs for an account whose key nobody knows, which would mean the curve is broken.',
   };
 }
 

@@ -71,7 +71,7 @@
       "kind": "rescue",
       "net": "testnet",
       "hash": "zZPQzjXTqbsO0MUnoTufH7bZ3tdLMKQFHEgqp+J+IYU=",
-      "note": "Escalate with the ancestor proof (drill seed), block 1871019"
+      "note": "Escalate of the drill account with the ancestor proof, sent from a different account (the deployer), block 1871019"
     },
     {
       "kind": "spend",

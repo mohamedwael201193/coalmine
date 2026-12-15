@@ -39,7 +39,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     port: int(env, 'PORT', 8787),
     rpc: env.RELAYER_RPC || 'https://rpc.onyx.testnets.gno.land:443',
     chainId,
-    realm: env.RELAYER_REALM || `gno.land/r/${DEFAULT_OWNER}/coaldrill`,
+    realm: env.RELAYER_REALM || `gno.land/r/${DEFAULT_OWNER}/coaldrill3`,
     mnemonic,
     gasWanted,
     simulate: (env.RELAYER_SIMULATE ?? '1') !== '0',
