@@ -222,3 +222,12 @@ img, svg { display: block; }
 .cm-th, .cm-th__why, .cm-printer__paper dl, .cm-ch, .cm-attempt { grid-template-columns: minmax(0, 1fr); }
 .cm-wrap[style*='grid'] { grid-template-columns: minmax(0, 1fr); }
 .cm-hint, .cm-act__blocked, .cm-muted, .cm-kv dd { overflow-wrap: anywhere; }
+
+/* Collapsed "raw" blocks read as empty cards; make the expander obvious. */
+.cm-raw > summary { list-style: none; justify-content: space-between; gap: 12px; }
+.cm-raw > summary::-webkit-details-marker { display: none; }
+.cm-raw > summary::after { content: 'Show'; flex: none; font: 600 13px/1 var(--cm-body); padding: 7px 12px; border: 1px solid var(--cm-line); border-radius: 999px; background: var(--cm-surface); color: var(--cm-ink); }
+.cm-raw[open] > summary::after { content: 'Hide'; }
+.cm-raw > summary:hover::after { background: var(--cm-sunken); }
+.cm-raw.cm-card.cm-card__pad { padding-block: 8px; }
+.cm-raw.cm-card.cm-card__pad[open] { padding-bottom: clamp(18px, 2.4vw, 28px); }

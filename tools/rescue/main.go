@@ -26,6 +26,8 @@ import (
 
 const usage = `rescue <command> [flags]   (mnemonic on stdin for every command except attempt)
 
+  (no command, in a terminal or by double-click)   guided mode: commit, seal, escalate or move coins, one question at a time
+
   derive           --account N --index I [--ancestor] [--leaf-priv]   address, account xpub; coin key with --ancestor; leaf key with --leaf-priv (drill only)
   lamport-keygen   --account N --index I                Lamport roots (SHA-256 and Keccak-256) bound by Seal
   commit           --account N --index I [--salt HEX]   commit hash h (random salt printed if omitted)  -> coalqrc.Commit
@@ -95,6 +97,9 @@ func readMnemonic() (string, error) {
 }
 
 func run(args []string) error {
+	if (len(args) == 0 && stdinIsTerminal()) || (len(args) > 0 && (args[0] == "wizard" || args[0] == "guide")) {
+		return wizard()
+	}
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Fprint(stdout, usage)
 		return nil
@@ -367,30 +372,22 @@ func cmdSpend(args []string) error {
 		return errors.New("spend needs --out FILE (the ~34 KB arguments do not fit a Windows command line)")
 	}
 	name := c.realm[strings.LastIndex(c.realm, "/")+1:]
-	spec, ok := consumers[name]
-	if !ok {
+	if _, ok := consumers[name]; !ok {
 		return errors.New("spend knows --consumer coalmine3, coaldrill3 or coaltipjar; use authorize for other realms")
 	}
 	k, err := c.keys()
 	if err != nil {
 		return err
 	}
-	l := newLamport(k.lamportSeed)
-	msg := authMessage(c.chainID, c.qrcPkg(), c.pkg(), k.Addr, *leaf, spec.payloadPrefix+":"+*to+":"+strconv.FormatInt(*amount, 10))
-	sig, err := l.Sign(*leaf, []byte(msg))
+	fn, a, msg, err := spendCall(&c, k, *to, *amount, *leaf)
 	if err != nil {
 		return err
 	}
-	if !lamportVerify([]byte(msg), *leaf, sig, l.RootSha, l.RootKec) {
-		return errors.New("internal error: self-check of the Lamport signature failed")
-	}
-	a := []string{k.Addr, *to, strconv.FormatInt(*amount, 10), strconv.Itoa(*leaf), hx(sig.Sig), hx(sig.Other),
-		hx(sig.PathSha), hx(sig.PathKec)}
 	caller := c.caller
 	if caller == "" {
 		caller = k.Addr
 	}
-	tx, err := makeCallTx(caller, c.pkg(), spec.fn, a, 700_000_000)
+	tx, err := makeCallTx(caller, c.pkg(), fn, a, spendGas)
 	if err != nil {
 		return err
 	}
@@ -404,6 +401,30 @@ func cmdSpend(args []string) error {
 	})
 	fmt.Fprintln(stderr, "sign and broadcast:\n"+signHint(c.out, c.chainID, c.remote))
 	return nil
+}
+
+const spendGas = 700_000_000
+
+// spendCall signs one Lamport spend of amount ugnot to `to` with leaf, checks it, and returns the
+// consumer function, its eight arguments and the signed message.
+func spendCall(c *common, k *Keys, to string, amount int64, leaf int) (string, []string, string, error) {
+	name := c.realm[strings.LastIndex(c.realm, "/")+1:]
+	spec, ok := consumers[name]
+	if !ok {
+		return "", nil, "", errors.New("unknown consumer " + name)
+	}
+	l := newLamport(k.lamportSeed)
+	msg := authMessage(c.chainID, c.qrcPkg(), c.pkg(), k.Addr, leaf, spec.payloadPrefix+":"+to+":"+strconv.FormatInt(amount, 10))
+	sig, err := l.Sign(leaf, []byte(msg))
+	if err != nil {
+		return "", nil, "", err
+	}
+	if !lamportVerify([]byte(msg), leaf, sig, l.RootSha, l.RootKec) {
+		return "", nil, "", errors.New("internal error: self-check of the Lamport signature failed")
+	}
+	a := []string{k.Addr, to, strconv.FormatInt(amount, 10), strconv.Itoa(leaf), hx(sig.Sig), hx(sig.Other),
+		hx(sig.PathSha), hx(sig.PathKec)}
+	return spec.fn, a, msg, nil
 }
 
 func cmdAttempt(args []string) error {

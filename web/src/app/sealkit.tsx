@@ -93,6 +93,23 @@ export function Fields<K extends string>({ prefix, defs, value, set }: {
   );
 }
 
+/** The fields behind a paste: folded away while empty or fully read, open while something needs fixing. */
+export function FoldFields<K extends string>({ prefix, defs, value, set }: {
+  prefix: string; defs: FieldDef<K>[]; value: Record<K, string>; set: (v: Record<K, string>) => void;
+}) {
+  const filled = defs.filter((d) => value[d.k] !== '').length;
+  const ok = allOk(defs, value);
+  const empty = filled === 0 || defs.every((d) => value[d.k] === '' || (d.numeric && value[d.k] === '0'));
+  const needsFix = !empty && !ok;
+  const label = ok && !empty ? `All ${defs.length} values read and checked. Show them` : empty ? 'Type the values by hand instead' : 'Some values are missing or wrong';
+  return (
+    <details className="cm-raw cm-card cm-card__pad" open={needsFix || undefined}>
+      <summary className="cm-label" style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>{label}</summary>
+      <div style={{ marginTop: 14 }}><Fields prefix={prefix} defs={defs} value={value} set={set} /></div>
+    </details>
+  );
+}
+
 export const allOk = <K extends string>(defs: FieldDef<K>[], v: Record<K, string>) => defs.every((d) => d.ok(v[d.k]));
 
 /** Live view of one commit in coalqrc: when it was seen and from which block it may be revealed. */
