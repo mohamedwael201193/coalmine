@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { chainStatus, qrender, RealmNotDeployedError } from './rpc';
-import { NETWORKS, NAMESPACE, REALM_KEYS, realmPath, type NetId } from './networks';
+import { NETWORKS, NAMESPACE, REALM_KEYS, REALM_NAME, realmPath, type NetId } from './networks';
+import { parseQrcOverview, parseThieves } from './parse';
+import { commitHash } from '../lib/commit';
 import { readDrillKey } from './queries';
 import { addressFromPub, pubFromPriv, signWithdraw, verifyWithdraw } from '../lib/signing';
 import { TV1 } from '../lib/artefact';
@@ -23,8 +25,21 @@ export function selfTest(): Check {
   }
 }
 
+/** The cross-language commit vector shared by gno/p/qrc tests and tools/rescue. */
+export function commitVectorTest(): Check {
+  const label = 'Browser commit hash equals the Gno and Go vector';
+  try {
+    const h = commitHash('g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773', 'aa'.repeat(32), 'bb'.repeat(32), 'cc'.repeat(32),
+      '03e2e96c56f8029cb363056ed543a801f75cfb4526667d4c4c5374a20257a771af', '53b903923092b16614d9fc4ad3aedf4df81a8b7e7eebecd3a89a4ebbbae29a16');
+    const want = 'ed5d1f67cbe24573d653d2c7368f49ef1d224164b87b15e81a960dcac60eb26e';
+    return { id: 'commit', label, status: h === want ? 'pass' : 'fail', detail: `h = ${h.slice(0, 16)}\u2026 (p/qrc and tools/rescue assert the same value)` };
+  } catch (e) {
+    return { id: 'commit', label, status: 'fail', detail: String(e) };
+  }
+}
+
 export async function runChecks(net: NetId, signal?: AbortSignal): Promise<Check[]> {
-  const out: Check[] = [selfTest()];
+  const out: Check[] = [selfTest(), commitVectorTest()];
   try {
     const st = await chainStatus(net, signal);
     out.push({ id: 'rpc', label: `${NETWORKS[net].label} RPC answers`, status: st.chainId === NETWORKS[net].chainId ? 'pass' : 'fail', detail: `chain ${st.chainId}, block ${st.height.toLocaleString('en-US')}` });
@@ -41,14 +56,31 @@ export async function runChecks(net: NetId, signal?: AbortSignal): Promise<Check
   out.push({
     id: 'realms', label: 'Realms deployed',
     status: missing.length === 0 ? 'pass' : 'pending',
-    detail: missing.length === 0 ? `coalmine, coaldrill, coalcanary at ${NAMESPACE.slice(0, 10)}\u2026` : `not deployed yet: ${missing.join(', ')}`,
+    detail: missing.length === 0 ? `${REALM_KEYS.map((k) => REALM_NAME[k]).join(', ')} at ${NAMESPACE.slice(0, 10)}\u2026` : `not deployed yet: ${missing.map((k) => REALM_NAME[k as keyof typeof REALM_NAME]).join(', ')}`,
   });
+  // the headline: a Request from a sealed account was refused and logged, and coalqrc holds the seal
+  if (!missing.includes('vault') && !missing.includes('qrc')) {
+    try {
+      const [ai, qmd, qai] = await Promise.all([
+        qrender(net, realmPath('vault'), 'ai', signal), qrender(net, realmPath('qrc'), '', signal), qrender(net, realmPath('qrc'), 'ai', signal),
+      ]);
+      const refused = parseThieves('', ai).filter((t) => t.source === 'request' && /sealed/.test(t.reason));
+      const q = parseQrcOverview(qmd, qai);
+      out.push({
+        id: 'sealed-refused', label: 'A Request from a sealed account was refused and logged',
+        status: refused.length > 0 && (q.sealed ?? 0) > 0 ? 'pass' : 'pending',
+        detail: refused.length > 0 ? `${REALM_NAME.vault} Hall of Thieves: ${refused.length} refused Request${refused.length === 1 ? '' : 's'} ("${refused[refused.length - 1].reason}"); coalqrc: ${q.sealed ?? '?'} sealed` : 'no refused Request in the recent Hall of Thieves yet',
+      });
+    } catch (e) {
+      out.push({ id: 'sealed-refused', label: 'A Request from a sealed account was refused and logged', status: 'fail', detail: String((e as Error).message) });
+    }
+  }
   // published drill key -> derived address, and a sign/verify round trip
   try {
     const dk = await readDrillKey(net, signal);
     const k = dk?.published;
     if (!k?.privHex) {
-      out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'pending', detail: 'coaldrill renders no private key yet' });
+      out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'pending', detail: `${REALM_NAME.drillvault} renders no private key yet` });
       out.push({ id: 'sig', label: 'Published key signs; signature verifies', status: 'pending', detail: 'waiting for the published key' });
     } else {
       const pub = pubFromPriv(k.privHex);
@@ -60,8 +92,8 @@ export async function runChecks(net: NetId, signal?: AbortSignal): Promise<Check
     }
   } catch (e) {
     if (e instanceof RealmNotDeployedError) {
-      out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'pending', detail: 'coaldrill not deployed yet' });
-      out.push({ id: 'sig', label: 'Published key signs; signature verifies', status: 'pending', detail: 'coaldrill not deployed yet' });
+      out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'pending', detail: `${REALM_NAME.drillvault} not deployed yet` });
+      out.push({ id: 'sig', label: 'Published key signs; signature verifies', status: 'pending', detail: `${REALM_NAME.drillvault} not deployed yet` });
     } else {
       out.push({ id: 'drillkey', label: 'Published drill key derives the published address', status: 'fail', detail: String((e as Error).message) });
     }
@@ -76,10 +108,11 @@ export function useChecks(net: NetId) {
 /** The exact read commands a judge can paste, generated from the same paths the app queries. */
 export function readCommands(net: NetId) {
   const rpc = NETWORKS[net].rpc;
-  const pkg = realmPath('drillvault');
+  const thieves = `${realmPath('vault')}:thieves`;
   return {
-    gnokey: `gnokey query vm/qrender -data "${pkg}:" -remote ${rpc}`,
-    curl: `curl -s -X POST ${rpc} -H "content-type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"abci_query","params":{"path":"vm/qrender","data":"${utf8ToB64(pkg + ':')}"}}'`,
-    test: 'gno test -v ./gno/p/bip32proof/... ./gno/p/lamport/... ./gno/r/...',
+    gnokey: `gnokey query vm/qrender -data "${thieves}" -remote ${rpc}`,
+    curl: `curl -s -X POST ${rpc} -H "content-type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"abci_query","params":{"path":"vm/qrender","data":"${utf8ToB64(thieves)}"}}'`,
+    qrc: `gnokey query vm/qrender -data "${realmPath('qrc')}:rescues" -remote ${rpc}`,
+    test: 'for d in gno/p/lamport gno/p/bip32proof gno/p/qrc gno/p/coalcore3 gno/r/coalqrc gno/r/coalmine3 gno/r/coaldrill3 gno/r/coaltipjar; do (cd $d && gno test -v .); done',
   };
 }

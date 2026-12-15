@@ -3,8 +3,10 @@ import snapshot from '../data/snapshot.json';
 import { chainStatus, qrender, RealmNotDeployedError, type ChainStatus } from './rpc';
 import { realmPath, type NetId, type RealmKey } from './networks';
 import {
-  parseAccount, parseCanary, parseOverview, parsePublished, parseRescues, parseThieves, publishedAddressFromOverview,
-  type AccountView, type CanaryView, type Overview, type PublishedKey, type Rescue, type Thief,
+  parseAccount, parseCanary, parseCommit, parseOverview, parsePublished, parseQrcAccount, parseQrcOverview, parseRescues, parseThieves,
+  parseTipJar, parseTipJarAccount, publishedAddressFromOverview,
+  type AccountView, type CanaryView, type CommitInfo, type Overview, type PublishedKey, type QrcOverview, type QrcSeal, type Rescue, type Thief,
+  type TipJar, type TipJarAccount,
 } from './parse';
 import { liveArtefact, specArtefact, type ArtefactBytes } from '../lib/artefact';
 import { GNO_ADDR_RE } from '../lib/format';
@@ -61,23 +63,22 @@ export function useThieves(net: NetId, realm: RealmKey) {
     queryFn: ({ signal }) =>
       guard(async () => {
         const pkg = realmPath(realm);
-        const text = await qrender(net, pkg, 'thieves', signal);
-        return parseThieves(text);
+        // Render("ai") carries recent_thieves with full addresses; the markdown table is the fallback.
+        const ai = await tryAi(net, pkg);
+        if (ai && /"recent_thieves"/.test(ai)) return parseThieves('', ai);
+        return parseThieves(await qrender(net, pkg, 'thieves', signal));
       }),
     refetchInterval: POLL_MS,
     retry: 1,
   });
 }
 
-export function useRescues(net: NetId, realm: RealmKey) {
+/** Seal events from coalqrc Render("rescues"). In v3 the seals live in the registry, not in each vault. */
+export function useRescues(net: NetId) {
   return useQuery<Loaded<Rescue[]>>({
-    queryKey: ['rescues', net, realm],
+    queryKey: ['rescues', net],
     queryFn: ({ signal }) =>
-      guard(async () => {
-        const pkg = realmPath(realm);
-        const text = await qrender(net, pkg, 'rescues', signal);
-        return parseRescues(text);
-      }),
+      guard(async () => parseRescues(await qrender(net, realmPath('qrc'), 'rescues', signal))),
     refetchInterval: POLL_MS,
     retry: 1,
   });
@@ -156,6 +157,59 @@ export function useArtefact(net: NetId): ArtefactBytes {
     try { return liveArtefact(d.data.published.privHex, d.data.published.pubHex); } catch { /* fall through */ }
   }
   return specArtefact();
+}
+
+export function useQrcOverview(net: NetId) {
+  return useQuery<Loaded<QrcOverview>>({
+    queryKey: ['qrc', net],
+    queryFn: ({ signal }) =>
+      guard(async () => {
+        const pkg = realmPath('qrc');
+        const [text, ai] = await Promise.all([qrender(net, pkg, '', signal), tryAi(net, pkg)]);
+        return parseQrcOverview(text, ai);
+      }),
+    refetchInterval: POLL_MS,
+    retry: 1,
+  });
+}
+
+export function useQrcSeal(net: NetId, address: string | null | undefined) {
+  return useQuery<Loaded<QrcSeal>>({
+    queryKey: ['qrcseal', net, address],
+    enabled: !!address && GNO_ADDR_RE.test(address),
+    queryFn: ({ signal }) => guard(async () => parseQrcAccount(address!, await qrender(net, realmPath('qrc'), `account/${address}`, signal))),
+    refetchInterval: 6_000,
+    retry: 1,
+  });
+}
+
+export function useCommitInfo(net: NetId, hHex: string | null) {
+  return useQuery<Loaded<CommitInfo>>({
+    queryKey: ['commit', net, hHex],
+    enabled: !!hHex && /^[0-9a-f]{64}$/.test(hHex),
+    queryFn: ({ signal }) => guard(async () => parseCommit(await qrender(net, realmPath('qrc'), `commit/${hHex}`, signal))),
+    refetchInterval: 6_000,
+    retry: 1,
+  });
+}
+
+export function useTipJar(net: NetId) {
+  return useQuery<Loaded<TipJar>>({
+    queryKey: ['tipjar', net],
+    queryFn: ({ signal }) => guard(async () => parseTipJar(await qrender(net, realmPath('tipjar'), '', signal))),
+    refetchInterval: POLL_MS,
+    retry: 1,
+  });
+}
+
+export function useTipJarAccount(net: NetId, address: string | null | undefined) {
+  return useQuery<Loaded<TipJarAccount>>({
+    queryKey: ['tipjaracct', net, address],
+    enabled: !!address && GNO_ADDR_RE.test(address),
+    queryFn: ({ signal }) => guard(async () => parseTipJarAccount(await qrender(net, realmPath('tipjar'), `account/${address}`, signal))),
+    refetchInterval: POLL_MS,
+    retry: 1,
+  });
 }
 
 export function recordedStatus(net: NetId) {

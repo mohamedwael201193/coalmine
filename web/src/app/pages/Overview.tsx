@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, LifeBuoy, ScrollText } from 'lucide-react';
+import { ArrowRight, LifeBuoy, ScrollText, Stamp } from 'lucide-react';
 import { useWallet } from '../wallet';
 import { doneFuncs, lastTx } from '../useTx';
 import { DataState, InstanceSwitch, PageHead, RawRender, Stat, notInRender, useInst, useInstSearch } from '../common';
 import { Notice, Tag } from '../../ui/bits';
 import { useNet } from '../../ui/NetContext';
-import { useAccount, useChainStatus, useOverview, useThieves } from '../../chain/queries';
+import { useAccount, useChainStatus, useOverview, useQrcOverview, useQrcSeal, useThieves } from '../../chain/queries';
 import { NETWORKS, txUrl } from '../../chain/networks';
 import { shorten, ugnotToGnot } from '../../lib/format';
 import { verdictLabel } from './Activity';
@@ -18,6 +18,10 @@ function Journey() {
   const acc = useAccount(net, inst, w.session?.address ?? null);
   const view = acc.data?.state === 'ok' ? acc.data.data : undefined;
   const did = doneFuncs();
+  const seal = useQrcSeal(net, w.session?.address);
+  const sealed = seal.data?.state === 'ok' && seal.data.data.bound;
+  const th = useThieves(net, inst);
+  const refused = th.data?.state === 'ok' && !!w.session && th.data.data.some((t) => t.source === 'request' && t.caller === w.session!.address);
   const hasBalance = (view?.balanceUgnot ?? 0n) > 0n;
   const hasPending = (view?.pending ?? 0) > 0;
   const steps = [
@@ -25,12 +29,14 @@ function Journey() {
     { t: 'Deposit GNOT', n: 'Next: deposit GNOT', s: 'Coins go into the realm. Only Settle or a Lamport spend moves them out.', done: hasBalance || hasPending || did.includes('Deposit'), to: `/app/vault/deposit${s}`, cta: 'Deposit' },
     { t: 'Request a withdrawal', n: 'Next: request a withdrawal', s: 'The request waits out the settle delay, so a theft can be stopped in time.', done: hasPending || did.includes('Request'), to: `/app/vault/withdraw${s}`, cta: 'Request' },
     { t: 'Settle it', n: 'Next: settle the request', s: 'After the delay, settling pays the request out to the address you named.', done: did.includes('Settle'), to: `/app/vault/settle${s}`, cta: 'Settle' },
+    { t: 'Seal your account', n: 'Next: seal your account', s: 'Commit, then Seal in coalqrc. Your seed now outranks your key.', done: !!sealed || did.includes('Seal'), to: '/app/seal/commit', cta: 'Seal' },
+    { t: 'Request again, as a thief would', n: 'Next: request again, as a thief would', s: 'The same Request now moves nothing and lands in the Hall of Thieves under your address.', done: refused, to: `/app/vault/withdraw${s}`, cta: 'Request' },
   ];
   const now = steps.findIndex((x) => !x.done);
   return (
     <section className="cm-card cm-journey" aria-labelledby="j-h" style={{ '--n': steps.length } as React.CSSProperties}>
       <div className="cm-card__h">
-        <h2 id="j-h">{now < 0 ? 'You have run the whole vault loop' : steps[now].n}</h2>
+        <h2 id="j-h">{now < 0 ? 'You have run the whole loop: your key works, your coins do not move' : steps[now].n}</h2>
         <span className="cm-muted cm-num">{steps.filter((x) => x.done).length} of {steps.length} done</span>
       </div>
       <div className="cm-journey__bar" aria-hidden>{steps.map((x, i) => <i key={x.t} className={x.done ? 'is-done' : i === now ? 'is-now' : ''} />)}</div>
@@ -72,6 +78,8 @@ export default function Overview() {
   const q = useOverview(net, inst);
   const th = useThieves(net, inst);
   const latest = th.data?.state === 'ok' ? [...th.data.data].reverse().slice(0, 3) : [];
+  const qo = useQrcOverview(net);
+  const qv = qo.data?.state === 'ok' ? qo.data.data : undefined;
   const g = (v?: bigint) => (v === undefined ? notInRender : `${ugnotToGnot(v)} GNOT`);
   return (
     <>
@@ -92,10 +100,10 @@ export default function Overview() {
               <Stat label="Held by the vault" value={g(ov.totalUgnot)} />
               <Stat label="Waiting to settle" value={g(ov.pendingUgnot)} />
               <Stat label="Fully backed" value={ov.backed === undefined ? notInRender : ov.backed ? 'Yes' : 'No'} sub={ov.liabilitiesUgnot !== undefined ? `Owed ${ugnotToGnot(ov.liabilitiesUgnot)} GNOT` : undefined} />
-              <Stat label="Thefts refused" value={ov.thieves ?? notInRender} />
-              <Stat label="Rescues" value={ov.rescues ?? notInRender} />
+              <Stat label="Hall of Thieves" value={ov.thieves ?? notInRender} sub="Refused and logged, nothing moved" />
+              <Stat label="Sealed in coalqrc" value={qv?.sealed ?? notInRender} sub={qv ? `${qv.sealEvents ?? '?'} seal events, ${qv.leavesUsed ?? '?'} leaves burned` : undefined} />
               <Stat label="Accounts" value={ov.accounts ?? notInRender} />
-              <Stat label="Settle delay" value={ov.settleDelay === undefined ? notInRender : `${ov.settleDelay} blocks`} sub={ov.commitAge !== undefined ? `Commit age ${ov.commitAge}, dispute window ${ov.disputeWindow ?? '?'}` : undefined} />
+              <Stat label="Settle delay" value={ov.settleDelay === undefined ? notInRender : `${ov.settleDelay} blocks`} sub={qv?.D2 !== undefined ? `Seal final after ${qv.D2} blocks` : undefined} />
             </div>
             <RawRender raw={ov.raw} realm={inst} />
           </>
@@ -118,12 +126,15 @@ export default function Overview() {
           <div className="cm-card__foot"><Link className="cm-btn cm-btn--sm" to={`/app/activity/thieves${s}`}><ScrollText size={18} aria-hidden />All attempts</Link></div>
         </section>
         <section className="cm-card">
-          <div className="cm-card__h"><h2>Lost control of an account?</h2></div>
+          <div className="cm-card__h"><h2>Seal before, or rescue after</h2></div>
           <div className="cm-card__pad">
-            <p>Commit, then claim with the xpub reveal. The account binds to your Lamport root, and every pending request from the thief is voided.</p>
-            <p className="cm-muted" style={{ margin: 0 }}>You need the values the offline rescue tool prints from your mnemonic.</p>
+            <p><b>Seal</b> if nothing has leaked: two transactions bind the account to your seed in coalqrc, and every vault that asks coalqrc refuses a curve-key Request from then on.</p>
+            <p style={{ margin: 0 }}><b>Rescue</b> if the key already leaked and you never sealed: the seed still wins the race, voids the thief's waiting request, and moves the coins with a Lamport signature.</p>
           </div>
-          <div className="cm-card__foot"><Link className="cm-btn cm-btn--sm" to={`/app/rescue/commit${s}`}><LifeBuoy size={18} aria-hidden />Start a rescue</Link></div>
+          <div className="cm-card__foot" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <Link className="cm-btn cm-btn--sm cm-btn--primary" to="/app/seal/commit"><Stamp size={18} aria-hidden />Seal</Link>
+            <Link className="cm-btn cm-btn--sm" to={`/app/rescue/start${s}`}><LifeBuoy size={18} aria-hidden />Rescue</Link>
+          </div>
         </section>
       </div>
     </>

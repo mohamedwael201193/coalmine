@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { connectAdena, restoreAdena, doCall, hasAdena, type CallResult, type WalletSession } from '../chain/adena';
 import type { CallSpec } from '../chain/calls';
 import { useNet } from '../ui/NetContext';
+import { netLive } from '../chain/networks';
 
 interface Ctx {
   session: WalletSession | null;
@@ -42,6 +43,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [net]);
   const disconnect = useCallback(() => setSession(null), []);
   const send = useCallback(async (spec: CallSpec) => {
+    if (!netLive(net)) throw new Error('Mainnet is pending: the v3 realms are not recorded as live on gnoland-1 yet, so this app sends nothing there.');
     if (!session) throw new Error('Connect Adena first');
     return doCall(net, session, spec);
   }, [net, session]);

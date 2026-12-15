@@ -2,7 +2,7 @@ import raw from './proofs.json';
 import { z } from 'zod';
 
 const item = z.object({
-  kind: z.enum(['drain', 'refused', 'rescue', 'spend', 'deploy']),
+  kind: z.enum(['drain', 'refused', 'rescue', 'spend', 'deploy', 'seal', 'tip']),
   net: z.enum(['testnet', 'mainnet']),
   hash: z.string().min(8),
   note: z.string().optional(),

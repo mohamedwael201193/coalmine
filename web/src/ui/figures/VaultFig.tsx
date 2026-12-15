@@ -54,7 +54,7 @@ export function VaultFig({ n = 1 }: { n?: number }) {
   };
   const onKey = (k: KeyId) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(k); } };
 
-  const readout = refused || leaves ? `${refused} refused, ${leaves} rescued` : valid ? 'signature valid' : 'idle';
+  const readout = refused || leaves ? `${refused} refused, ${leaves} sealed` : valid ? 'signature valid' : 'idle';
 
   return (
     <Figure n={n} name="The vault" tag={<Tag kind="ILLUSTRATION">Practice key, signed in your browser</Tag>} hint="Press Sign, then Send, then Rescue" readout={readout}

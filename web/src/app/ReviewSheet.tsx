@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CallSpec } from '../chain/calls';
 import { realmPath } from '../chain/networks';
 import { Notice } from '../ui/bits';
 
 export function ReviewSheet({ spec, busy, onConfirm, onCancel }: { spec: CallSpec; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
   const ok = useRef<HTMLButtonElement>(null);
+  const [ack, setAck] = useState(false);
+  const blocked = !!spec.danger && !ack;
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ok.current?.focus();
@@ -30,10 +32,19 @@ export function ReviewSheet({ spec, busy, onConfirm, onCancel }: { spec: CallSpe
         <dl className="cm-kv">
           {spec.review.map((r) => (<div key={r.k} style={{ display: 'contents' }}><dt>{r.k}</dt><dd className={`cm-mono ${r.strong ? 'is-strong' : ''}`}>{r.v}</dd></div>))}
         </dl>
+        {spec.danger && (
+          <div style={{ marginTop: 16 }}>
+            <Notice tone="err"><b>Read this before you sign.</b> {spec.danger}</Notice>
+            <label className="cm-ack">
+              <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+              <span>I understand that this key becomes public and that I must move everything else this seed holds.</span>
+            </label>
+          </div>
+        )}
         {spec.warning && <div style={{ marginTop: 16 }}><Notice>{spec.warning}</Notice></div>}
         <details className="cm-raw" style={{ marginTop: 12 }}><summary>The exact call Adena will sign</summary><pre className="cm-code">{raw}</pre></details>
         <div className="cm-dialog__acts">
-          <button ref={ok} type="button" className="cm-btn cm-btn--primary" disabled={busy} onClick={onConfirm}>{busy ? 'Waiting for Adena' : 'Sign in Adena'}</button>
+          <button ref={ok} type="button" className="cm-btn cm-btn--primary" disabled={busy || blocked} onClick={onConfirm}>{busy ? 'Waiting for Adena' : blocked ? 'Tick the box first' : 'Sign in Adena'}</button>
           <button type="button" className="cm-btn" onClick={onCancel} disabled={busy}>Cancel</button>
         </div>
       </div>

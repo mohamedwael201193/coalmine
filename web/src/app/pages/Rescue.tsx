@@ -4,114 +4,161 @@ import { ArrowRight } from 'lucide-react';
 import { useTx } from '../useTx';
 import { useWallet } from '../wallet';
 import { InstanceSwitch, PageHead, SubTabs, useInst, useInstSearch } from '../common';
-import { Code, Notice } from '../../ui/bits';
+import { Code, Notice, Tag } from '../../ui/bits';
 import { useNet } from '../../ui/NetContext';
-import { useOverview } from '../../chain/queries';
+import { useAccount, useChainStatus, useOverview } from '../../chain/queries';
+import { qrender } from '../../chain/rpc';
 import * as calls from '../../chain/calls';
-import { GNO_ADDR_RE } from '../../lib/format';
-import { isHex } from '../../lib/hex';
-import { commitHash } from '../../lib/commit';
-import { NETWORKS, realmPath } from '../../chain/networks';
+import { NETWORKS, REALM_NAME, realmPath, txUrl } from '../../chain/networks';
+import { GNO_ADDR_RE, shorten, ugnotToGnot } from '../../lib/format';
+import { Fields, GateLine, PasteBox, SealState, addrField, allOk, hexField, intField, useQrcGate, useSendGate } from '../sealkit';
+import { CommitStep, Tooling, sealVerify } from './Seal';
 
 const TABS = [
+  { id: 'start', label: 'What happened' },
   { id: 'commit', label: '1. Commit' },
-  { id: 'claim', label: '2. Claim' },
-  { id: 'spend', label: '3. Spend with Lamport' },
+  { id: 'escalate', label: '2. Seal or Escalate' },
+  { id: 'void', label: '3. Void the thief' },
+  { id: 'spend', label: '4. Move with Lamport' },
 ];
 
-type Fields = calls.ClaimInput;
-const EMPTY: Fields = { addr: '', pub33: '', chain32: '', index: '0', root32: '', salt32: '' };
+const strip = (h: string) => h.replace(/^0x/i, '').toLowerCase();
 
-const FIELDS: { k: keyof Fields; label: string; hint: string; ok: (v: string) => boolean }[] = [
-  { k: 'addr', label: 'Account address', hint: 'The account you are rescuing, g1...', ok: (v) => GNO_ADDR_RE.test(v) },
-  { k: 'pub33', label: 'Account public key (pub33)', hint: '66 hex characters', ok: (v) => isHex(v, 33) },
-  { k: 'chain32', label: 'Chain code (chain32)', hint: '64 hex characters', ok: (v) => isHex(v, 32) },
-  { k: 'index', label: 'Address index', hint: 'A whole number, usually 0', ok: (v) => /^\d+$/.test(v) },
-  { k: 'root32', label: 'Lamport root (root32)', hint: '64 hex characters', ok: (v) => isHex(v, 32) },
-  { k: 'salt32', label: 'Salt (salt32)', hint: '64 hex characters', ok: (v) => isHex(v, 32) },
+function Start() {
+  const s = useInstSearch();
+  return (
+    <>
+      <section className="cm-card" aria-labelledby="r0-h">
+        <div className="cm-card__h"><h2 id="r0-h">Your key leaked and you never sealed</h2><Tag kind="RECORDED">tested on Onyx</Tag></div>
+        <div className="cm-card__pad cm-act">
+          <p style={{ margin: 0 }}>A thief who holds your private key can sign anything a key can sign. Inside a Coalmine vault that buys them a Request that waits out the delay. The seed, which the thief does not hold, buys you the time to stop it:</p>
+          <ol className="cm-steps-list">
+            <li><b>Commit</b> a hash from your seed. It shows nothing and starts a 5-block clock.</li>
+            <li><b>Seal</b> from the account itself, or, if a sweeper bot empties its gas or a thief sealed first, <b>Escalate</b> from any wallet with the ancestor proof.</li>
+            <li><b>Settle</b> the thief's waiting request. A sealed account voids it at Settle, and the coins stay in the vault.</li>
+            <li><b>Move</b> the coins with a one-time Lamport signature from your seed, which no curve key can make.</li>
+          </ol>
+          <p className="cm-muted" style={{ margin: 0 }}>
+            This ran end to end on Onyx: the thief's request #2 was voided 12 blocks before it would have paid (<a href={txUrl('testnet', 'yCYUz4iAknh19x4DK1vjI0JONZR77+YjRteK2apCBQM=')} target="_blank" rel="noreferrer noopener">Settle at block 1,871,017</a>), then 2 GNOT left with a Lamport signature (<a href={txUrl('testnet', 'qv68mT9A2rKAgWbGaxYYgr6xES3IlbRTbPuB/W+TeR4=')} target="_blank" rel="noreferrer noopener">block 1,871,039</a>). Nothing was prepared before the leak, except that the coins sat in a Coalmine vault.
+          </p>
+          <div className="cm-act__go"><Link className="cm-btn cm-btn--primary" to={`/app/rescue/commit${s}`}>Start with the commit<ArrowRight size={18} aria-hidden className="cm-go" /></Link></div>
+        </div>
+      </section>
+      <Notice>Prepared users do not need this page. <Link to="/app/seal/commit">Seal</Link> takes two transactions, and after that a stolen key earns a thief one row in the Hall of Thieves.</Notice>
+    </>
+  );
+}
+
+type EscF = { addr: string; k32: string; c32: string; account: string; index: string; rootSha: string; rootKec: string; salt32: string };
+const EMPTY: EscF = { addr: '', k32: '', c32: '', account: '0', index: '0', rootSha: '', rootKec: '', salt32: '' };
+const DEFS = [
+  addrField<keyof EscF>('addr', 'Leaked account address'),
+  intField<keyof EscF>('account', 'Account number'),
+  intField<keyof EscF>('index', 'Address index'),
+  hexField<keyof EscF>('k32', "m/44'/118' private key (k32)", 32),
+  hexField<keyof EscF>('c32', "m/44'/118' chain code (c32)", 32),
+  hexField<keyof EscF>('rootSha', 'Lamport SHA-256 root', 32),
+  hexField<keyof EscF>('rootKec', 'Lamport Keccak-256 root', 32),
+  hexField<keyof EscF>('salt32', 'Salt from the commit step', 32),
 ];
-const allOk = (f: Fields) => FIELDS.every((x) => x.ok(f[x.k]));
 
-function useGate() {
-  const w = useWallet();
+function Escalate() {
   const { net } = useNet();
+  const tx = useTx('Escalated', sealVerify(net));
+  const g = useQrcGate();
+  const [f, setF] = useState<EscF>(EMPTY);
+  const ready = allOk(DEFS, f);
+  return (
+    <>
+      <Notice tone="ok">
+        <b>If you can still send from the leaked account, Seal instead.</b> It reveals only the account xpub. Use <Link to="/app/seal/seal">the Seal step</Link> with the salt from your commit, from the leaked account itself. Escalate is for when you cannot: a sweeper takes every coin of gas the moment it lands, or someone sealed the account with an earlier commit while it is still provisional.
+      </Notice>
+      <section className="cm-card cm-card--danger" aria-labelledby="e-h">
+        <div className="cm-card__h"><h2 id="e-h">Escalate with the ancestor proof</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>coalqrc.Escalate(...)</span></div>
+        <div className="cm-card__pad cm-act">
+          <Notice tone="err" role="alert">
+            <b>Escalate exposes your seed's coin-type 118 key.</b> It publishes the hardened key m/44'/118' on chain, and coin type 118 is shared with Cosmos. Every account of this seed, on gno.land and on Cosmos Hub, Osmosis and the other Cosmos-family chains, becomes spendable by anyone. Before you send it, move everything else this seed holds to a new seed, then treat this seed as burned.
+          </Notice>
+          <ul className="cm-steps-list">
+            <li>Any funded wallet may send it: the proof is the authority, not the sender.</li>
+            <li>It replaces an xpub seal only while that seal is provisional. After D2 blocks nothing changes a seal.</li>
+            <li>It used about 0.8 billion gas on Onyx. The review shows the exact fee before you sign.</li>
+          </ul>
+          <Code text={`./rescue escalate --account 0 --index 0 --salt <salt from step 1> --json${net === 'mainnet' ? ' --chain-id gnoland-1' : ''}`} />
+          <PasteBox id="e-paste" label="Paste the output of rescue escalate --json" expectFn="Escalate" hint="The eight Escalate arguments fill in below." onValue={(p) => {
+            const a = p.args;
+            if (a.length === 8) setF({ addr: a[0], k32: a[1], c32: a[2], account: a[3], index: a[4], rootSha: a[5], rootKec: a[6], salt32: a[7] });
+          }} />
+          <Fields prefix="e" defs={DEFS} value={f} set={setF} />
+          <div className="cm-act__go">
+            <button type="button" className="cm-btn cm-btn--danger" disabled={!g.ok || !ready || tx.busy} onClick={() => tx.review(calls.escalate({ ...f, k32: strip(f.k32), c32: strip(f.c32), rootSha: strip(f.rootSha), rootKec: strip(f.rootKec), salt32: strip(f.salt32) }))}>Review the escalate<ArrowRight size={18} aria-hidden className="cm-go" /></button>
+            <GateLine why={g.why} />
+          </div>
+          {GNO_ADDR_RE.test(f.addr) && <SealState address={f.addr} compact />}
+          {tx.node}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Void() {
   const [inst] = useInst();
+  const { net } = useNet();
+  const w = useWallet();
   const ov = useOverview(net, inst);
   const deployed = ov.data ? ov.data.state === 'ok' : undefined;
-  const why = deployed === false ? `${realmPath(inst)} is not on this network yet.` : !w.session ? 'Signing needs Adena.' : null;
-  return { ok: !why, why, w };
-}
-
-function GateLine({ why }: { why: string | null }) {
-  const w = useWallet();
-  if (!why) return null;
+  const g = useSendGate(inst, deployed);
+  const [addr, setAddr] = useState('');
+  const target = GNO_ADDR_RE.test(addr) ? addr : w.session?.address ?? null;
+  const acc = useAccount(net, inst, target);
+  const st = useChainStatus(net);
+  const tx = useTx('Settled', async (spec) => {
+    const r = await qrender(net, realmPath(spec.realm), `outflow/${spec.args[0]}`);
+    const status = (r.match(/\| Status \| ([^|]+) \|/) ?? [])[1]?.trim();
+    const reason = (r.match(/\| Reason \| ([^|]+) \|/) ?? [])[1]?.trim();
+    if (status && /void/i.test(status)) return { word: 'Voided', sub: `${reason ?? 'voided'}. The coins stayed in the vault.` };
+    if (status && /paid/i.test(status)) return { word: 'Paid out', sub: 'The account was not sealed when the request matured, so it paid.' };
+    return undefined;
+  });
+  const v = acc.data?.state === 'ok' ? acc.data.data : undefined;
+  const list = v?.pendingList ?? [];
+  const h = st.data?.height;
   return (
-    <p className="cm-act__blocked">{why}{' '}
-      {!w.session && (w.installed
-        ? <button type="button" className="cm-btn cm-btn--quiet cm-btn--sm" onClick={w.connect} disabled={w.connecting}>{w.connecting ? 'Connecting' : 'Connect Adena'}</button>
-        : <a href="https://adena.app" target="_blank" rel="noreferrer noopener">Get the Adena wallet</a>)}
-    </p>
-  );
-}
-
-function Commit({ f }: { f: Fields }) {
-  const [inst] = useInst();
-  const s = useInstSearch();
-  const tx = useTx('Committed');
-  const g = useGate();
-  const [h, setH] = useState('');
-  const bad = h !== '' && !isHex(h, 32);
-  const ready = allOk(f);
-  return (
-    <section className="cm-card" aria-labelledby="c-h">
-      <div className="cm-card__h"><h2 id="c-h">Commit to a claim</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>Commit(hHex)</span></div>
+    <section className="cm-card" aria-labelledby="v-h">
+      <div className="cm-card__h"><h2 id="v-h">Void the thief's waiting request</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>{REALM_NAME[inst]}.Settle(id)</span></div>
       <div className="cm-card__pad cm-act">
-        <p style={{ margin: 0 }}>A commit fixes your place in line without revealing anything. The claim that follows has to point at a commit at least 5 blocks old, so nobody can copy your claim and jump ahead of it.</p>
+        <p style={{ margin: 0 }}>Settle is open to anyone. On a sealed account, even a provisional seal, it closes the request as void and the coins return to the balance. Do it as soon as the seal lands, before the request matures.</p>
         <div className="cm-field">
-          <label className="cm-label" htmlFor="c-hash">Commit hash</label>
-          <input id="c-hash" className="cm-input" value={h} spellCheck={false} onChange={(e) => setH(e.target.value.trim())} aria-invalid={bad} aria-describedby="c-hash-h" />
-          <p id="c-hash-h" className={`cm-hint ${bad ? 'cm-hint--bad' : ''}`}>{bad ? 'The hash is 64 hex characters.' : 'Paste the hash the rescue tool printed, or compute it from the claim values.'}</p>
+          <label className="cm-label" htmlFor="v-a">Leaked account</label>
+          <input id="v-a" className="cm-input" placeholder={w.session?.address ?? 'g1…'} value={addr} spellCheck={false} onChange={(e) => setAddr(e.target.value.trim())} aria-describedby="v-a-h" />
+          <p id="v-a-h" className="cm-hint">Empty means your connected wallet. Waiting requests are read from {realmPath(inst)}.</p>
         </div>
-        <div className="cm-act__go">
-          <button type="button" className="cm-btn" disabled={!ready} onClick={() => { try { setH(commitHash(f.addr, f.root32, f.salt32, f.pub33, f.chain32)); } catch { /* lengths checked */ } }}>Compute from the claim values</button>
-          {!ready && <span className="cm-act__blocked">Fill the values on <Link to={`/app/rescue/claim${s}`}>the Claim step</Link> first.</span>}
-        </div>
-        <div className="cm-act__go">
-          <button type="button" className="cm-btn cm-btn--primary" disabled={!g.ok || !isHex(h, 32) || tx.busy} onClick={() => tx.review(calls.commit(inst, h))}>Review the commit<ArrowRight size={18} aria-hidden className="cm-go" /></button>
-          <GateLine why={g.why} />
-        </div>
-        {tx.node}
-      </div>
-    </section>
-  );
-}
-
-function Claim({ f, set }: { f: Fields; set: (f: Fields) => void }) {
-  const [inst] = useInst();
-  const tx = useTx('Claimed');
-  const g = useGate();
-  return (
-    <section className="cm-card" aria-labelledby="cl-h">
-      <div className="cm-card__h"><h2 id="cl-h">Claim with the xpub reveal</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>Claim(...)</span></div>
-      <div className="cm-card__pad cm-act">
-        <p style={{ margin: 0 }}>The realm derives the account from these values on chain. When it matches, the account binds to your Lamport root and every request the thief made is voided. All six values come from the offline rescue tool.</p>
-        <div className="cm-grid cm-grid--2" style={{ gap: '16px 20px' }}>
-          {FIELDS.map((x) => {
-            const v = f[x.k]; const bad = v !== '' && !x.ok(v);
-            return (
-              <div className="cm-field" key={x.k} style={{ marginTop: 0 }}>
-                <label className="cm-label" htmlFor={`cl-${x.k}`}>{x.label}</label>
-                <input id={`cl-${x.k}`} className="cm-input" value={v} spellCheck={false} inputMode={x.k === 'index' ? 'numeric' : undefined} aria-invalid={bad} aria-describedby={`cl-${x.k}-h`} onChange={(e) => set({ ...f, [x.k]: e.target.value.trim() })} />
-                <p id={`cl-${x.k}-h`} className={`cm-hint ${bad ? 'cm-hint--bad' : ''}`}>{x.hint}</p>
-              </div>
-            );
-          })}
-        </div>
-        <Notice>The claim publishes the account-level xpub. That is public data, and the realm needs about 0.53 billion gas to derive from it, so the fee is higher than a normal call.</Notice>
-        <div className="cm-act__go">
-          <button type="button" className="cm-btn cm-btn--primary" disabled={!g.ok || !allOk(f) || tx.busy} onClick={() => tx.review(calls.claim(inst, f))}>Review the claim<ArrowRight size={18} aria-hidden className="cm-go" /></button>
-          <GateLine why={g.why} />
-        </div>
+        {target && <SealState address={target} compact />}
+        {target && v && list.length === 0 && <div className="cm-sunk">No waiting request on this account in {REALM_NAME[inst]}. <Tag kind="LIVE" /></div>}
+        {list.length > 0 && (
+          <div className="cm-scroll-x">
+            <table className="cm-table">
+              <caption className="cm-sr">Waiting requests</caption>
+              <thead><tr><th scope="col">Id</th><th scope="col">To</th><th scope="col">Amount</th><th scope="col">Pays from block</th><th scope="col"><span className="cm-sr">Action</span></th></tr></thead>
+              <tbody>
+                {list.map((o) => {
+                  const left = h !== undefined ? o.settleHeight - h : undefined;
+                  return (
+                    <tr key={o.id}>
+                      <td className="cm-num">{o.id}</td>
+                      <td className="cm-mono">{shorten(o.to, 8, 5)}</td>
+                      <td className="cm-num">{ugnotToGnot(o.amountUgnot)} GNOT</td>
+                      <td className="cm-num">{o.settleHeight.toLocaleString('en-US')}{left !== undefined ? (left > 0 ? ` (${left} left)` : ' (matured)') : ''}</td>
+                      <td><button type="button" className="cm-btn cm-btn--sm cm-btn--primary" disabled={!g.ok || tx.busy} onClick={() => tx.review(calls.settle(inst, String(o.id)))}>Settle</button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <GateLine why={g.why} />
         {tx.node}
       </div>
     </section>
@@ -122,39 +169,40 @@ function Spend() {
   const { net } = useNet();
   const [inst] = useInst();
   const n = NETWORKS[net];
-  const make = `echo "<mnemonic>" | rescue spend --account 0 --index 0 --to <g1 address> --amount <ugnot> --leaf <leaf> --out tx.json --realm ${realmPath(inst).split('/').pop()} --chain-id ${n.chainId}`;
-  const sign = `gnokey query auth/accounts/<caller>\ngnokey sign -tx-path tx.json -chainid ${n.chainId} -account-number <N> -account-sequence <S> -remote ${n.rpc} <key-name>\ngnokey broadcast -remote ${n.rpc} tx.json`;
+  const consumer = REALM_NAME[inst];
+  const chain = net === 'mainnet' ? ' --chain-id gnoland-1' : '';
+  const make = `./rescue spend --account 0 --index 0 --consumer ${consumer} --to <new g1 address> --amount <ugnot> --leaf <0..63> --out tx.json${chain}`;
+  const sign = `gnokey sign -tx-path tx.json -chainid ${n.chainId} -account-number <N> -account-sequence <S> <fee payer key>\ngnokey broadcast -remote ${n.rpc} tx.json`;
   return (
     <section className="cm-card" aria-labelledby="sp-h">
-      <div className="cm-card__h"><h2 id="sp-h">Move the coins with a Lamport signature</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>SpendLamport</span></div>
+      <div className="cm-card__h"><h2 id="sp-h">Move the coins with a Lamport signature</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>{consumer}.SpendLamport (8 args)</span></div>
       <div className="cm-card__pad cm-act">
-        <p style={{ margin: 0 }}>Once the account is bound, only a one-time Lamport signature from your root can move its coins. The signed call is about 34 KB, larger than a wallet popup holds, so the rescue tool builds it on your machine and gnokey sends it.</p>
-        <ol className="cm-steps-list">
-          <li>Build and sign the spend offline. Each leaf works once and is spent when signed.</li>
-        </ol>
+        <p style={{ margin: 0 }}>A sealed account spends only with a one-time Lamport signature checked by coalqrc.Authorize, which burns the leaf. The 64 leaves of a seal are shared by every consumer realm, so count them. Any wallet can pay the fee.</p>
+        <div className="cm-act__go">
+          <button type="button" className="cm-btn cm-btn--primary" disabled aria-describedby="sp-why">Send from this page</button>
+          <span id="sp-why" className="cm-act__blocked">Not from a browser: the signed call carries about 34 KB of hex arguments, more than a wallet popup takes. The rescue tool builds it on your machine and gnokey sends it.</span>
+        </div>
         <Code text={make} />
-        <ol className="cm-steps-list" start={2}>
-          <li>Sign the transaction file with the account that pays the fee, then broadcast it.</li>
-        </ol>
         <Code text={sign} />
-        <p className="cm-muted" style={{ margin: 0 }}>The tool checks its own signature with an independent verifier before it writes the file. The rescue tool lives in tools/rescue in the repository.</p>
+        <p className="cm-muted" style={{ margin: 0 }}>The tool checks its own signature with an independent verifier before it writes the file. About 0.28 billion gas. A replayed signature is refused (recorded on Onyx at <a href={txUrl('testnet', 'nOw3Crt9yPejf6pSxqSUrNLqVbLB1HWFpXXCQusjSgw=')} target="_blank" rel="noreferrer noopener">this transaction</a>).</p>
       </div>
     </section>
   );
 }
 
 export default function Rescue() {
-  const { tab = 'commit' } = useParams();
+  const { tab = 'start' } = useParams();
   const s = useInstSearch();
-  // Kept in memory only: the salt stays secret until the claim is sent.
-  const [f, set] = useState<Fields>(EMPTY);
-  if (!TABS.some((t) => t.id === tab)) return <Navigate to={`/app/rescue/commit${s}`} replace />;
+  const [, setSeed] = useState<{ salt?: string }>({});
+  if (!TABS.some((t) => t.id === tab)) return <Navigate to={`/app/rescue/start${s}`} replace />;
   return (
     <>
-      <PageHead title="Rescue" sub="Take an account back from a thief in three steps: commit, claim, then spend with a key only you hold." aside={<InstanceSwitch />} />
+      <PageHead title="Rescue" sub="Leaked, and never sealed. The seed still outranks the key: seal or escalate, void the thief's waiting request, then move the coins with a key no curve thief holds." aside={tab === 'void' || tab === 'spend' ? <InstanceSwitch /> : undefined} />
       <SubTabs base="/app/rescue" tabs={TABS} current={tab} />
-      {tab === 'commit' && <Commit f={f} />}
-      {tab === 'claim' && <Claim f={f} set={set} />}
+      {tab === 'start' && <Start />}
+      {tab === 'commit' && <><Tooling /><CommitStep onSalt={setSeed} /></>}
+      {tab === 'escalate' && <Escalate />}
+      {tab === 'void' && <Void />}
       {tab === 'spend' && <Spend />}
     </>
   );

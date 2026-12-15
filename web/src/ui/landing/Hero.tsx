@@ -12,11 +12,11 @@ import type { useLive } from './useLive';
 export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
   const { net } = useNet();
   const art = useArtefact(net);
-  const d = live.drill.data;
+  const d = live.prod.data;
   const refused = d?.state === 'ok' && d.data.thieves !== undefined
-    ? <Tag kind="LIVE"><Count to={d.data.thieves} /> refused so far</Tag>
+    ? <Tag kind="LIVE"><Count to={d.data.thieves} /> in the Hall of Thieves</Tag>
     : d?.state === 'not-deployed'
-      ? <Tag kind="WAIT">Drill vault not on {net === 'testnet' ? 'Testnet' : 'Mainnet'} yet</Tag>
+      ? <Tag kind="PENDING">coalmine3 not on {net === 'testnet' ? 'Testnet' : 'Mainnet'} yet</Tag>
       : <Tag kind="ILLUSTRATION">How each attempt ends</Tag>;
   return (
     <section className="cm-hero" data-dark aria-labelledby="hero-h">
@@ -28,11 +28,12 @@ export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
       <div className="cm-hero__scrim" aria-hidden />
       <div className="cm-wrap cm-hero__grid">
         <div className="cm-hero__copy">
-          <Rise as="h1" id="hero-h" immediate className="cm-display" text={'My key is public.\nMy coins are not.'} />
-          <p className="cm-hero__sub">A Gno.land vault with a published-key drill: in the drill vault, signing with the public key moves nothing.</p>
+          <Rise as="h1" id="hero-h" immediate className="cm-display" text={'The quantum recovery fork,\nwithout the fork.'} />
+          <p className="cm-hero__sub">Seal your gno.land account to its seed today. After the seal, a valid signature from the account's own key moves nothing: the vault refuses it and writes the caller into the Hall of Thieves.</p>
           <div className="cm-hero__doors">
-            <Link className="cm-btn cm-btn--primary" to="/try"><span>Try to steal it (no wallet)</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
-            <Link className="cm-btn" to="/app">Open the app</Link>
+            <a className="cm-btn cm-btn--primary" href="#first"><span>See a real thief refused</span><ArrowRight size={18} className="cm-go" aria-hidden /></a>
+            <Link className="cm-btn" to="/app/seal/commit">Seal an account</Link>
+            <Link className="cm-btn" to="/try">Try to steal it (no wallet)</Link>
           </div>
           <div className="cm-hero__status">
             <Tag kind={live.heightSource} title={live.heightSource === 'RECORDED' ? `Snapshot ${live.snapshotAt}` : 'Read from the RPC just now'} />

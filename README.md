@@ -1,190 +1,156 @@
 # Coalmine
 
-**My key is public. My coins are not.**
+**The quantum recovery fork, without the fork.**
 
-Coalmine is a Gno.land vault that stays safe after its owner's secp256k1 key has leaked, or has been broken by a quantum computer. Ownership of funds is moved from the curve key to a proof of the *seed* behind it (BIP-32 ancestor) and to hash-based Lamport one-time signatures. In the production vault a leaked curve key can still request a withdrawal, but it only pays after the W-block clearing window and the seed holder can veto it by claiming first (or the canary trips and voids everything); in the tripped drill vault it can never move coins. The realms are written in Gno, hold real state, and run on the Onyx testnet today.
+Coalmine lets a gno.land account bind itself to its **seed**, today, through a public registry realm (`coalqrc`). After the seal, a valid signature from the account's own secp256k1 key moves nothing in any vault that asks the registry: the transaction succeeds, the vault returns 0, and the caller is written into the Hall of Thieves. Coins leave only on a one-time Lamport signature, which is hash-based and does not depend on the curve.
 
-Status: **testnet live, mainnet pending.** Nothing in this repository claims a mainnet deployment (see [Networks](#networks)).
+Status: **Onyx testnet (`onyx-1`) live. Mainnet (`gnoland-1`) pending.** Nothing here claims a mainnet deployment until `gno/MAINNET.md` exists.
 
-## Try it in 30 seconds (no wallet)
+Live app: https://coalmine-drab.vercel.app · Judge page: https://coalmine-drab.vercel.app/judges · No-wallet theft drill: https://coalmine-drab.vercel.app/try
 
-1. Open **https://coalmine-drab.vercel.app/try**
-2. The page reads the *published* private key of the drill account from the `coaldrill` realm. Anyone can see it. That is the point of the drill.
-3. Press sign, then send. Your browser signs a withdrawal with that leaked key, and a small relayer pays gas to submit it to `coaldrill.Attempt`.
-4. The realm checks the signature on chain, finds that it is valid, and answers **`valid key, refused`**. No coins move. The attempt is written to the Hall of Thieves: https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill:thieves
+## The first thing to open
 
-A real relayed Attempt from `/try` is already recorded: block 1,869,358, tx `88DE956BFB10FBB23FBA3889D01C614F16077BFA3FE656FD5D962FD8FB8A7A73`, verdict `valid key, refused`, about 7 s end to end (the relayer's `/status` reports the same `lastTx`).
+Two transactions on Onyx, with real addresses ([gno/V3_LIVE_TEST.md](gno/V3_LIVE_TEST.md)):
 
-Other pages: `/app` (dashboard, wallet actions), `/judges` (live receipt, gnokey/curl commands, source links).
+1. **A sealed account's own key, refused.** `g1wgnj7w4lezcp522xneyw69fdtzcyfhkf4nf3ys` committed (block 1,870,931) and sealed (block 1,870,942) in `coalqrc`. At block 1,870,965 the same key sent `coalmine3.Request` for 1.5 GNOT. The transaction succeeded, the free balance stayed at 2 GNOT, and the Hall of Thieves reads `valid key, refused: account sealed`. Tx `Oq8ss4Jmy+QBrHrCsMQftOkA1UbaDVnH41ZoujHohpo=`.
+2. **A thief's request, voided by a late seal.** The published key of `g1le2tcvyksts9atr37rm0y5drnftheuatevemzq` opened outflow #2 for 1 GNOT on `coalmine3` (block 1,870,999, tx `z9/nC9GkuNIvPY4dOcnXGmUedUFIg/XlAoz8/vkCSg8=`). The seed holder, who had never sealed, committed and sealed. `Settle(2)` at block 1,871,017 closed it as `void: account sealed in coalqrc`, 12 blocks before it would have paid. Tx `yCYUz4iAknh19x4DK1vjI0JONZR77+YjRteK2apCBQM=`.
 
-The relayer is a convenience for people without a wallet. The realms do not depend on it (see [Security model](#security-model-and-honest-limits)).
+Read both from the node yourself:
 
-## What is real on chain (Onyx testnet, `onyx-1`)
-
-Namespace `g1ae4tram78uupm0zteed05hdq88f49sg52t5a26`. All enabled and answering on gnoweb.
-
-| Path | Kind | What it does | gnoweb |
-|---|---|---|---|
-| `gno.land/r/<ns>/coalmine` | realm | Production vault. Trip is read from the canary. Currently not tripped. | [open](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalmine) |
-| `gno.land/r/<ns>/coaldrill` | realm | Same code, labelled DRILL, tripped since deploy (height 1869233). Publishes a throwaway private key on purpose. Hall of Thieves lives here. | [open](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill), [thieves](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill:thieves), [rescues](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill:rescues) |
-| `gno.land/r/<ns>/coalcanary` | realm | Challenge key S1: a secp256k1 account whose public key is derived from a hash (NUMS), with a bounty in escrow. If anyone ever signs as S1, the curve is broken in practice and every vault trips. Recipe re-checkable on chain (`VerifyRecipe()`). | [open](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalcanary) |
-| `gno.land/p/<ns>/bip32proof` | package | SHA-512, HMAC, secp256k1, BIP-32 public derivation and hardened ancestor check, ECDSA verify. Pure Gno. | [open](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/bip32proof) |
-| `gno.land/p/<ns>/lamport` | package | Dual-root (SHA-256 and Keccak-256) Lamport one-time signatures, 64 leaves. | [open](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/lamport) |
-| `gno.land/p/<ns>/coalcore` | package | The vault state machine (deposit, request, settle, commit, claim, escalate, spend, attempt) and Markdown/JSON rendering. Realms hold the coins; this holds the rules. | [open](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalcore) |
-
-Package and deploy transactions with heights and hashes: [gno/DEPLOY_V2.md](gno/DEPLOY_V2.md). Every realm page renders live numbers; each is tagged LIVE or RECORDED in the web app.
-
-## How it works
-
-```mermaid
-flowchart LR
-  A[Owner funds vault<br/>Deposit] --> B[Request withdraw<br/>clearing window W]
-  B -->|W passes, not voided| C[Settle pays]
-  K[Leaked or quantum-broken<br/>curve key] -.->|Attempt: valid key| H[Hall of Thieves<br/>refused, logged]
-  O[Owner reveals proof<br/>Commit then Claim xpub] --> P[Provisional binding<br/>dispute window D2]
-  P -->|Escalate: ancestor proof| Q[Ancestor binding wins]
-  P -->|D2 passes| F[Final binding<br/>Lamport root]
-  Q --> F
-  F --> S[SpendLamport<br/>one leaf per spend]
-  Cn[Canary S1 sings] -->|trip| B
-  Cn -.->|voids all unsettled| B
+```
+gnokey query vm/qrender -data "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalmine3:thieves" -remote https://rpc.onyx.testnets.gno.land:443
+gnokey query vm/qrender -data "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalmine3:outflow/2" -remote https://rpc.onyx.testnets.gno.land:443
+gnokey query vm/qrender -data "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc:rescues" -remote https://rpc.onyx.testnets.gno.land:443
 ```
 
-- **Proof escalation.** Ownership can be shown at two strengths. An *account-level xpub* (`m/44'/118'/a'`, public) proves the address came from that seed branch. An *ancestor reveal* (the coin-level `m/44'/118'` extended private key, hardened step to `a'`) is stronger: it also derives the xpub, so it can override any xpub-only claim during the dispute window. A thief with only the leaked curve key cannot produce either, so the owner can still win the dispute within the window.
-- **Clearing window.** `Request` reserves funds; `Settle` pays only after W blocks (testnet 30, about 105 s; `gnoland-1` 1200, about 70 min), and only if the account was not bound and the vault was not tripped meanwhile. A claim voids all pending requests of that address.
-- **Commit-reveal claims.** `Commit(h)` with `h = sha256(addr || root32 || salt32 || sha256(pub33 || chain32))`, then `Claim`/`Escalate` at least N=5 blocks later. Mempool front-running of a reveal does not steal the claim: the earlier commit wins, and an ancestor proof beats an xpub-only one.
-- **Lamport custody.** A bound account moves coins only with `SpendLamport`: a dual-root Lamport signature over `coalmine:lamport:<chain>:<realm>:<addr>:<to>:<amount>:<leaf>`. One leaf per spend; reuse is refused. This part is hash-based, so it does not rely on the curve.
-- **Canary.** `coalcanary` escrows a bounty at an unspendable-by-design secp256k1 key (NUMS). The production vault copies its trip height; after a trip all unsettled requests are voided and claims need no two-factor.
-- **Drill vault.** `coaldrill` is the same code, tripped from deploy, with one account whose private key is public. It lets anyone rehearse a theft, and the rescue (Escalate), on live testnet state at no risk.
-- **Hall of Thieves.** `Attempt(addr, to, amount, nonce, sig64)` accepts an ECDSA signature by a published key, records the caller, height and verdict (`valid key, refused` / `bad signature` / ...), and never moves coins.
+## Why this exists
 
-## Security model and honest limits
+gno.land already wrote down how accounts should survive a quantum break. From [LAWS.md](https://github.com/gnolang/gno/blob/master/docs/LAWS.md):
 
-What the contract guarantees (all covered by `gno test`, see below): bank balance >= sum of balances plus pending after every write; no coins leave except `Settle` on an unbound account on an untripped vault, or `SpendLamport` on a final binding; `Attempt` never pays and never aborts on bad input.
+> "Determine a protocol to register each account with two Merkle tree hash commits of at least 64 distinct Lamport signature public keys with one commit using only the sha256 hash function and the other commit using a different hash function family such as sha3 (Quantum Recovery Commit)…"
 
-What it does not guarantee. These are from the build reports; read them before you build on this.
+> "When warranted by a demonstrated quantum threat, GovDAO by Supermajority Decision may disable the re-use of public keys for all user transactions and freeze accounts that do not yet have a Quantum Recovery Commit."
 
-- **D2 is short.** The dispute window is 20 blocks (about 70 s). It is the owner's whole chance to override a hostile provisional binding. In practice a watcher is needed. Pre-trip, an xpub holder who also has the curve key can bind; only an ancestor escalation within D2 beats it.
-- **Session-key paths are untested.** Refusals for session-signed calls (Deposit, Request, pre-trip Claim, Publish) are coded but the test harness cannot set a session. `GetSessionInfo` on `gnoland-1` was not verified.
-- **Relayer address is shared.** `Attempt` records the transaction caller. Every relayed attempt therefore shows the relayer address on chain; the browser's own thief address is only in the tx memo and the relayer's reply. Wallet users call `Attempt` themselves and show under their own address.
-- **Coin type 118 is shared with Cosmos.** An address match proves derivation from a key, not which chain the funds lived on. Revealing an ancestor key (`VerifyAncestor`) publishes a private key: use it only for funds you have already moved or will burn.
-- **Binding is per address.** Sibling accounts under one seed must each be claimed.
-- **Native wallet GNOT is not protected.** Only funds deposited into the vault are.
-- **Cost of Attempt.** About 1.5 billion gas (about half of a 3G block); no rate limit in the realm; Hall of Thieves storage grows with use. The relayer rate-limits and spends about 1.5 to 1.8 GNOT per attempt on Onyx.
-- **SpendLamport is CLI-only.** Its arguments are about 34 KB of hex, which exceeds the Windows command-line limit for `gnokey maketx call`. `tools/rescue spend` writes a signed-ready tx JSON instead.
-- **Not audited.** Hand-written secp256k1 and BIP-32 in Gno, tested against official vectors and gnokey output, but no third-party review.
-- **No external dependency.** The realms import only on-chain `p/` and `r/` packages and Gno stdlib. They run without the relayer or the web app; both are optional clients.
+The freeze tool is no longer hypothetical: the v1.9.0 chain upgrade ([issue #6633](https://github.com/gnolang/gno/issues/6633)) "lets governance freeze accounts (`auth:p:frozen_addrs`)". And the direction for account safety is set. In [PR #6537](https://github.com/gnolang/gno/pull/6537), the ML-DSA-65 draft, its author writes: "Parked as draft, per Jae's post of 2026-12-05: account safety comes from a seed-based recovery fork, not a new key type."
 
-Full lists: [gno/r/BUILD_REPORT.md](gno/r/BUILD_REPORT.md) (known limits 1 to 12), [gno/p/BUILD_REPORT.md](gno/p/BUILD_REPORT.md), [relayer/README.md](relayer/README.md).
+A seed-based recovery fork needs, for every account, a record of what the seed holder committed to before the break. `coalqrc` is that record, usable now: 64 Lamport keys under a SHA-256 root and a Keccak-256 root, bound to the seed, readable by any realm, and answerable with one call (`coalqrc.IsSealed(addr)`) that a freeze process could check first.
 
-## Gas per call
+## Two tracks
 
-Measured with the `gno test` GAS line (excludes package load and storage deposit). Block cap is about 3e9.
+**Seal: you are safe, stay safe.**
+1. `coalqrc.Commit(h)`: one hash from your seed, it reveals nothing.
+2. `coalqrc.Seal(...)` at least 5 blocks later, sent by the account itself, with the account xpub (`m/44'/118'/a'`) that derives the address. Provisional for D2 blocks (20 on Onyx, 1,200 on mainnet), then final.
+3. From then on `Request` with the curve key is refused and logged in every vault that asks `coalqrc`. Spends need a Lamport signature.
 
-| Call | Gas |
-|---|---|
-| Deposit | 1.1M |
-| Request | 1.5M |
-| Commit | 1.7M |
-| Settle (pays) | 1.1M |
-| Claim (xpub) | 526.9M |
-| Escalate (ancestor) | 774.4M |
-| SpendLamport (incl. hex decode of about 34 KB args) | 268M |
-| Attempt, published key, valid sig (`gno test`) | 1,480.2M |
-| Attempt on Onyx (real tx via relayer) | 1,495,676,890 |
-| Attempt, wrong key | 1,475.3M |
-| `VerifyXpub` / `VerifyAncestor` / `VerifyECDSA` | 524.0M / 771.7M / 1,485.2M |
+**Rescue: leaked, and never sealed.**
+1. The thief's `Request` waits out the settle delay W (30 blocks on Onyx, 1,200 on mainnet).
+2. Inside that window the seed holder commits and seals, or, if a sweeper is draining the account's gas, calls `Escalate` from any wallet with the hardened `m/44'/118'` proof.
+3. `Settle` voids the thief's request. Coins move with `SpendLamport`, which the curve key cannot produce.
 
-Deploy storage (local chain): bip32proof 96.8 KB, coalcore 28.9 KB, coalcanary 17.2 KB, coalmine 31.0 KB, coaldrill 31.5 KB. Onyx storage price is 100 ugnot per byte. Sources: [gno/DEPLOY_V2.md](gno/DEPLOY_V2.md), [gno/r/BUILD_REPORT.md](gno/r/BUILD_REPORT.md).
+`Escalate` reveals the coin-type-118 private extended key: every Cosmos-family account of that seed is exposed, so you move everything to a new seed afterwards. Seal whenever you can.
 
-## Import the packages
+## Bound to the seed, not to the key
 
-`bip32proof`, `lamport` and `coalcore` are reusable `p/` packages. Any realm can verify a BIP-32 ownership proof or a Lamport signature without re-implementing them:
+| | Registers with | If the key already leaked |
+|---|---|---|
+| Sequoia (SLH-DSA identities) | a transaction from the account's current key | whoever registers first is protected, and that can be the thief |
+| RootLatch (Lamport recovery key) | a transaction from the account's current key | whoever registers first is protected, and that can be the thief |
+| **Coalmine (`coalqrc`)** | a proof from the seed: the account xpub, or the hardened `m/44'/118'` ancestor | a key-only thief cannot seal; the earliest valid commit wins; an ancestor proof overrides an xpub seal inside D2 |
+
+Priority rules are tested in `gno/p/qrc` (12 tests) and ran on Onyx (step 3h of the live test: Escalate replaced an xpub seal inside D2).
+
+## Use it from your realm
+
+`coaltipjar` is a second consumer, 122 lines of Gno with no seal logic of its own. It inherits every seal users already made:
 
 ```go
-import (
-	"gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/bip32proof"
-	"gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/lamport"
-)
+import "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc"
 
-func ProveOwner(cur realm, addr address, pub33, chain32 []byte, index uint32) bool {
-	return bip32proof.VerifyXpub(pub33, chain32, index, addr) == nil // account xpub -> /0/index -> addr
-}
+if !coalqrc.IsSealed(to) { panic("seal your account first") }
 
-func OneTimeOK(msg []byte, leaf uint8, sig, other, pathSha, pathKec, rootSha, rootKec []byte) bool {
-	return lamport.Verify(msg, leaf, sig, other, pathSha, pathKec, rootSha, rootKec)
+if err := coalqrc.Authorize(cross(cur), addr, leaf, "withdraw:"+to+":"+amount,
+    sigHex, otherHex, pathShaHex, pathKecHex); err != nil {
+    panic(err)
 }
 ```
 
-Also exported: `bip32proof.VerifyAncestor`, `AccountXpubFromAncestor`, `VerifyECDSA`, `AddressFromPub`; `lamport.Check` (returns the failing step). API docs: [gno/p/bip32proof/README.md](gno/p/bip32proof/README.md), [gno/p/lamport/README.md](gno/p/lamport/README.md). The vault rules in `coalcore` are also importable if you want your own realm with different parameters.
+The signed message is bound to chain, registry, consumer realm, address, leaf and payload. A failed check burns nothing; a replay is refused, also across consumers. Recorded on Onyx: a tip to a sealed account, a 0.6 GNOT Lamport withdrawal (`rezyvyNBC1d6J2w9MIgxq2TwPDDCT9w6AdEuR3aq8yE=`), its replay refused, a tampered amount refused without burning the leaf, and a tip to an unsealed account refused.
 
-## Networks
+## On chain (Onyx, namespace `g1ae4tram78uupm0zteed05hdq88f49sg52t5a26`)
 
-| Network | Chain | Status | Where |
-|---|---|---|---|
-| Onyx testnet | `onyx-1` | **Live** | Paths and links in the table above; tx list in [gno/DEPLOY_V2.md](gno/DEPLOY_V2.md) |
-| Gno.land mainnet | `gnoland-1` | **Pending** | Not deployed. The deployer has no mainnet GNOT yet. Paths will be the same under namespace `g1ae4tram78uupm0zteed05hdq88f49sg52t5a26`. This README will be updated with the link when it is live. |
+| Path | Role | gnoweb |
+|---|---|---|
+| `r/<ns>/coalqrc` | The registry: Commit, Seal, Escalate, Authorize, IsSealed, SealInfo | [open](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc), [rescues](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc:rescues), [import](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc:import) |
+| `r/<ns>/coalmine3` | Production vault. Asks coalqrc and coalcanary3 | [open](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalmine3), [thieves](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalmine3:thieves) |
+| `r/<ns>/coaldrill3` | Drill vault, tripped at deploy, publishes a throwaway private key | [open](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill3), [thieves](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill3:thieves) |
+| `r/<ns>/coalcanary3` | Bounty on a hash-derived (NUMS) secp256k1 key; a signature for it trips coalmine3 | [open](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalcanary3) |
+| `r/<ns>/coaltipjar` | Second consumer of coalqrc | [open](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaltipjar) |
+| `p/<ns>/qrc`, `p/<ns>/coalcore3` | Seal rules and the vault state machine | |
+| `p/<ns>/bip32proof`, `p/<ns>/lamport` | Pure-Gno SHA-512, HMAC, secp256k1, BIP-32, ECDSA; dual-root Lamport | |
 
-The web app has a testnet/mainnet switch; on mainnet it shows "not deployed yet" until the realms exist there.
+Every step of the live run, with block, gas and tx hash: [gno/V3_LIVE_TEST.md](gno/V3_LIVE_TEST.md). Design, API and tests: [gno/BUILD_V3.md](gno/BUILD_V3.md).
 
-## Repo layout
+## Honest limits
 
-```
-gno/p/bip32proof   BIP-32 / secp256k1 / ECDSA proofs (Gno package)
-gno/p/lamport      dual-root Lamport verifier (Gno package)
-gno/p/coalcore     vault state machine + render (Gno package)
-gno/r/coalcanary   challenge key + escrow (realm)
-gno/r/coalmine     production vault (realm)
-gno/r/coaldrill    drill vault, same code (realm)
-gno/DEPLOY_V2.md   v2 deploy report, gas, tx hashes
-tools/rescue       Go CLI: derive, lamport-keygen, commit, claim, escalate, spend, attempt
-tools/gen, vaultgen  Go generators for test vectors and the G window table
-relayer/           Node 20 + TypeScript gas relayer for Attempt (Render)
-web/               React 18 + Vite + TypeScript + Tailwind app (Vercel)
-SPEC.md            build contract
-research/          deploy facts
-```
+- **Mainnet is pending.** The web app's mainnet switch shows PENDING and sends nothing until `gno/MAINNET.md` lists the deployed paths.
+- **A refused Request is not free.** It pays its own gas (10.6M to 12.5M) and about 0.1 GNOT of storage deposit for the Hall row. A key with less than that gets an aborted transaction, not a row.
+- **A sweeper can block your Seal.** Seal must come from the account itself. The fallback is Escalate, with the coin-type-118 exposure above.
+- **Key plus xpub.** A thief holding both the curve key and the account xpub can seal first with their own roots. The seed holder wins only with Escalate inside D2, so run a watcher.
+- **Unsealed and unwatched loses.** A thief's Request on an unsealed account pays after W blocks unless the seed holder seals inside the window. Voided funds come back to the free balance on the next `Settle(id)`.
+- **64 leaves, shared, no rotation.** One seal gives 64 one-time keys for all consumers together.
+- **Heavy, CLI-only spends.** Measured on Onyx: Seal 541M to 552M gas, Escalate 804M, a Lamport spend 277M to 282M with about 34 KB of arguments, so spends run from `tools/rescue` and `gnokey`, not the browser. At Onyx's 1 ugnot per 1,000 gas that is about 0.55, 0.8 and 0.3 GNOT.
+- **Relayed drill attempts share one caller.** `/try` submits through a small relayer, so those Hall rows show the relayer's address. Wallet users appear under their own.
+- **Not audited.** Hand-written secp256k1, BIP-32 and Lamport code in Gno, tested against official vectors and gnokey output.
+
+## The web app
+
+`/app` has real buttons for every on-chain step a browser can make: Deposit, Request, Settle (with the list of your pending requests and a one-click void after a seal), Commit, Seal, Escalate (behind a red warning you must tick), and Tip. Seal and Escalate take the JSON that `tools/rescue` prints on your own machine; the site never asks for a seed. `SpendLamport` and tip jar `Withdraw` are disabled in the browser with the reason and the exact commands. Every figure is tagged LIVE (read now) or RECORDED (from the live test, with its tx).
 
 ## Run and test
 
-Gno (toolchain `gno` v1.8.1-rc.1; each command per package directory):
+Gno, per package directory:
 
 ```
-cd gno/p/bip32proof && gno test -v .
-cd gno/p/lamport    && gno test -v .
-cd gno/p/coalcore   && gno test -v .      # ~22 s
-cd gno/r/coalcanary && gno test -v .
-cd gno/r/coalmine   && gno test -v .
-cd gno/r/coaldrill  && gno test -v .
+for d in gno/p/lamport gno/p/bip32proof gno/p/qrc gno/p/coalcore3 gno/r/coalqrc gno/r/coalcanary3 gno/r/coalmine3 gno/r/coaldrill3 gno/r/coaltipjar; do (cd $d && gno test -v .); done
 ```
 
-Last recorded results: bip32proof 33/33, lamport 12/12, coalcore 22/22, coalcanary 2/2, coalmine 19/19, coaldrill 12/12. On Windows, `gno test` may need the `p/nt/avl/v0` workaround in [gno/r/BUILD_REPORT.md](gno/r/BUILD_REPORT.md) (limit 11).
+Last recorded: qrc 12, coalcore3 12, coalqrc 10, coalcanary3 2, coalmine3 18, coaldrill3 13, coaltipjar 6, bip32proof 33, lamport 12, all pass.
+
+Rescue CLI (offline Go, seed from stdin only, never printed):
+
+```
+cd tools/rescue && GOFLAGS=-mod=mod GOPROXY=off go test ./...
+go run . commit --account 0 --index 0 --json              # paste the output into /app/seal
+go run . seal --account 0 --index 0 --salt <hex> --json   # paste into the Seal step
+go run . spend --consumer coalmine3 --to <g1...> --amount 1000000 --leaf 0 --out spend.json
+```
+
+Add `--chain-id gnoland-1 --remote <mainnet rpc>` for mainnet once it is live.
 
 Web:
 
 ```
 cd web && npm install
-npm run dev         # port 5180
-npm run test        # vitest, 51 tests
-npm run build       # tsc -b && vite build
+npm run dev      # port 5180
+npm run test     # vitest
+npm run build
 ```
 
-Env in `web/.env.example`: `VITE_RELAYER_URL`, `VITE_RPC_TESTNET`, `VITE_RPC_MAINNET`, `VITE_NAMESPACE`.
+Relayer: see [relayer/README.md](relayer/README.md). It refuses `gnoland-1`.
 
-Relayer (needs `RELAYER_MNEMONIC` of a throwaway Onyx key; refuses `gnoland-1`):
-
-```
-cd relayer && npm install
-npm test            # 13 tests, fake chain
-npm run build && npm start
-```
-
-Rescue CLI (offline Go; seed from stdin only, never printed):
+## Repo layout
 
 ```
-cd tools/rescue && GOFLAGS=-mod=mod GOPROXY=off go test ./...
-go run . derive --account 0 --index 0
-go run . attempt --addr <g1...> --to <g1...> --amount 1000000 --nonce 1 --priv <hex> --json
+gno/p/qrc, gno/r/coalqrc      the registry (v3)
+gno/p/coalcore3               vault state machine (v3)
+gno/r/coalmine3, coaldrill3   vaults (v3)
+gno/r/coalcanary3             canary (v3)
+gno/r/coaltipjar              second consumer
+gno/p/bip32proof, lamport     crypto packages
+gno/*/coalmine, coaldrill, coalcanary, coalcore   v2, still deployed, superseded
+tools/rescue                  Go CLI: derive, lamport-keygen, commit, seal, escalate, authorize, spend, attempt
+relayer/                      gas relayer for /try
+web/                          React 18 + Vite + TypeScript app
 ```
 
 ## License

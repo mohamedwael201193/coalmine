@@ -1,104 +1,100 @@
 # Coalmine: DoraHacks submission pack (drafts)
 
-Everything below is a draft for the owner to paste and post. Nothing has been submitted or posted. Deadline: 2026-12-18 01:00 UTC. Post the launch thread at least 12 hours before that (by 2026-12-17 13:00 UTC).
+Everything here is a draft for the owner to paste and post. Nothing has been submitted or posted. Final deadline: 2026-12-18 01:00 UTC. Post the launch thread at least 12 hours before (by 2026-12-17 13:00 UTC).
 
 ## Fields
 
 **Name:** Coalmine
-(No "Gno" prefix, no implied official connection.)
 
 **Short description (under 200 characters):**
-A Gno vault that stays safe when your secp256k1 key is public. Ownership moves to a seed proof plus Lamport signatures; leaked-key thefts are refused on chain and logged. Try it with no wallet.
-(Count: 193 characters. Re-count after any edit.)
+The quantum recovery fork, without the fork. Seal a gno.land account to its seed; after that its own key moves nothing, and thieves are logged on chain.
+(147 characters. Re-count after any edit.)
 
-**Category / tags:** dApp, Realm, Security. Tags: Gno.land, Smart Contracts, Security.
+**Category / tags:** dApp, Realm, Security. Tags: Gno.land, Smart Contracts, Security, Post-quantum.
 
 **Links**
-- Testnet realm (gnoweb): https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalmine
-- Drill vault: https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill
-- Live demo: https://coalmine-drab.vercel.app/try
+- Testnet registry (gnoweb): https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc
+- Live app: https://coalmine-drab.vercel.app
+- Judge page: https://coalmine-drab.vercel.app/judges
 - Repo (MIT): https://github.com/mohamedwael201193/coalmine
 - Demo video (YouTube, public, 2 to 5 min, English): TODO_PASTE_YOUTUBE_URL
 
-## Details field (paste as is; first two lines must stay first)
+## Details field (paste as is; the first two lines must stay first)
 
 ```
-Mainnet deployment link: TODO (gnoweb URL on https://gno.land, after mainnet deploy)
-Mainnet realm or package path: TODO (gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalmine after mainnet deploy)
+Mainnet deployment link: TODO (gnoweb URL on https://gno.land, from gno/MAINNET.md)
+Mainnet realm path: TODO (gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc, from gno/MAINNET.md)
 
-Testnet deployment (Onyx, onyx-1, live): https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalmine
+Testnet (Onyx, onyx-1, live): https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc
+Live app: https://coalmine-drab.vercel.app
 Repo: https://github.com/mohamedwael201193/coalmine
-Live demo (no wallet): https://coalmine-drab.vercel.app/try
 Demo video: TODO_PASTE_YOUTUBE_URL
 
-My key is public. My coins are not.
+THE QUANTUM RECOVERY FORK, WITHOUT THE FORK
 
-PROBLEM
-Every wallet address is protected by one secp256k1 key. If that key leaks, or a quantum computer recovers it from a public key, whoever has it owns the funds. Nothing on chain can tell the owner from the thief.
+OPEN THIS FIRST (Onyx, real addresses)
+1. A sealed account's own key, refused. g1wgnj7w4lezcp522xneyw69fdtzcyfhkf4nf3ys sealed in coalqrc, then its own key asked coalmine3 for 1.5 GNOT (block 1,870,965). The tx succeeded, the vault returned 0, the balance stayed 2 GNOT, and the Hall of Thieves logged "valid key, refused: account sealed". Tx Oq8ss4Jmy+QBrHrCsMQftOkA1UbaDVnH41ZoujHohpo=
+2. A thief's request, voided by a late seal. The published key of g1le2tcvyksts9atr37rm0y5drnftheuatevemzq opened request #2 for 1 GNOT. The seed holder sealed afterwards, and Settle(2) voided it "account sealed in coalqrc", 12 blocks before it would have paid (block 1,871,017). Tx yCYUz4iAknh19x4DK1vjI0JONZR77+YjRteK2apCBQM=
 
-WHAT COALMINE DOES
-Coalmine is a Gno realm vault where a leaked curve key cannot move coins once the owner claims or the canary trips (production pays it after the W-block window otherwise; the drill vault is tripped from the start).
-- Withdrawals clear through a window; a rightful owner can bind the account to a proof of the seed behind the key (BIP-32 account xpub, or the stronger coin-level ancestor) with commit-reveal, then spend only with hash-based Lamport one-time signatures.
-- A thief holding just the leaked key can call Attempt: the realm verifies the signature on chain, answers "valid key, refused", moves nothing and logs it in the Hall of Thieves.
-- A canary realm escrows a bounty at a hash-derived secp256k1 key. If anyone ever signs as it, the production vault trips and voids unsettled withdrawals.
-- A drill vault publishes a throwaway private key so anyone can rehearse the theft and the rescue on live testnet state.
+WHY
+LAWS.md asks every account to register a Quantum Recovery Commit: two Merkle roots of at least 64 Lamport keys, one SHA-256 and one from another hash family. It lets GovDAO freeze accounts that have none, and the v1.9.0 upgrade shipped the freeze (auth:p:frozen_addrs, issue #6633). PR #6537 was parked "per Jae's post of 2026-12-05: account safety comes from a seed-based recovery fork, not a new key type." Coalmine is that seed-anchored commit, live today.
 
-WHAT IS REAL ON CHAIN (Onyx testnet)
-Realms: coalmine, coaldrill, coalcanary. Packages: bip32proof (BIP-32, secp256k1, ECDSA in pure Gno), lamport (dual-root SHA-256 + Keccak-256), coalcore (state machine). A real relayed Attempt from /try is at block 1,869,358, tx 88DE956BFB10FBB23FBA3889D01C614F16077BFA3FE656FD5D962FD8FB8A7A73, verdict "valid key, refused". All gas numbers, tx hashes and limits are in the repo (gno/DEPLOY_V2.md).
+WHAT IT DOES
+- coalqrc is a public registry realm. Commit a hash, then Seal 5+ blocks later from the account itself with the account xpub, which proves the address came from your seed. 64 Lamport keys, SHA-256 and Keccak-256 roots.
+- Seal (prepared): after the seal, a curve-key Request in any vault that asks coalqrc is refused, returns 0 and is logged in the Hall of Thieves. Coins leave only on a one-time Lamport signature.
+- Rescue (leaked, never sealed): a thief's withdrawal waits W blocks. The seed holder seals inside that window (or Escalates from any wallet with the hardened m/44'/118' proof) and Settle voids the thief's request.
+- Bound to the seed, not the key: registries that accept the current key protect whoever registers first, which can be the thief. In coalqrc a key-only thief cannot seal, the earliest valid commit wins, and an ancestor proof overrides an xpub seal inside the dispute window.
+- Reusable: coaltipjar is a second consumer in 122 lines, with no seal logic of its own: coalqrc.IsSealed(to) and coalqrc.Authorize(...). Recorded: tip, Lamport withdrawal, replay refused, tip to an unsealed account refused.
+
+ON CHAIN (Onyx)
+Realms coalqrc, coalmine3, coaldrill3, coalcanary3, coaltipjar; packages qrc, coalcore3, bip32proof (pure-Gno secp256k1, BIP-32, ECDSA), lamport (dual root). Every step with block, gas and hash: gno/V3_LIVE_TEST.md. 118 Gno tests pass.
 
 HONEST LIMITS
-Testnet only so far; mainnet is pending (line 1 and 2 above will be filled in when deployed). Dispute window D2 is 20 blocks. Session-key refusal paths are coded but untested. Relayed attempts all appear under the relayer's address. Not audited.
+Mainnet pending (lines 1 and 2 above get filled when it is live). A refused Request still pays its gas and about 0.1 GNOT of storage deposit. A sweeper can block the owner's Seal; the fallback, Escalate, reveals the coin-type-118 key, so you migrate after it. A thief with key and xpub can seal first; the owner wins only with Escalate inside D2, so a watcher matters. 64 Lamport leaves per seal, shared, no rotation. Spends are CLI only (about 34 KB of arguments). Not audited.
 
 NO EXTERNAL DEPENDENCY
-The realms import only on-chain packages. The relayer and web app are optional clients.
-
-REUSABLE
-bip32proof and lamport are importable p/ packages, with a 5-line example in the README.
+The realms import only on-chain packages. The web app and the relayer are optional clients.
 ```
 
-Do not publish the Details block until the two TODO lines are real mainnet values. Do not write "mainnet" anywhere else until then.
+Do not publish the Details block until both TODO lines hold real values from `gno/MAINNET.md`. Do not write "mainnet live" anywhere before that.
 
-## Demo video script (target 3:30, limit 2 to 5 min, YouTube public, English)
+## Demo video script (target 3:40, limit 2 to 5 min, YouTube public, English)
 
-Record 1080p, browser at 100%, a clean profile. Voice-over in English. No music needed. Use only live pages; do not edit numbers. Before recording: open the three tabs below and confirm `https://coalmine-relayer.onrender.com/health` answers (free Render instances sleep, the first call is slow).
+Record 1080p, browser at 100%, a clean Chrome profile with Adena on Onyx. Voice-over in English. Use only live pages and do not edit numbers. Before recording, open the tabs below and confirm `https://coalmine-relayer.onrender.com/health` answers (free Render instances sleep, so the first call is slow).
 
-Tabs: (1) https://coalmine-drab.vercel.app/ (2) https://coalmine-drab.vercel.app/try (3) https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill:thieves
+Tabs: (1) https://coalmine-drab.vercel.app/ (2) https://coalmine-drab.vercel.app/app/seal/commit (3) https://coalmine-drab.vercel.app/app/rescue/start (4) https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalmine3:thieves (5) https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalqrc:import
 
-| Time | Shot | Voice-over (draft) |
-|---|---|---|
-| 0:00-0:15 | Landing hero, tagline visible | "My key is public. My coins are not. Coalmine is a Gno vault that keeps working after the owner's key has leaked." |
-| 0:15-0:40 | Short slide or landing section: wallet key leaks, thief signs | "On any chain, one secp256k1 key is the whole account. If it leaks, or a quantum computer recovers it, the thief is indistinguishable from you." |
-| 0:40-1:10 | Open /try; show the published drill key being read live from the realm, tagged LIVE | "This is a drill account on Onyx testnet. Its private key is published on purpose by the realm. I am going to steal from it, with a wallet-less browser." |
-| 1:10-1:50 | Press sign, then send; show relayer note about the shared address | "My browser signs a withdrawal with the leaked key and a small relayer pays gas. The relayer is optional; any wallet can call the same function." |
-| 1:50-2:20 | Result: "valid key, refused", tx hash, about 7 s; then open gnoweb :thieves, new row | "The realm verified the ECDSA signature on chain, confirmed it is valid, and refused. Nothing moved. The attempt is in the Hall of Thieves. Note the caller is the relayer; I say that on screen because it is how Attempt records callers." |
-| 2:20-2:55 | gnoweb coaldrill overview: DRILL banner, trip height, balances, bank vs owed | "Same code as the production vault, tripped from deploy. Deposits are backed: the realm asserts bank balance covers everything owed after every write." |
-| 2:55-3:30 | /judges page or README diagram: commit, claim, escalate, D2, Lamport spend | "The owner's side: commit-reveal claim of a seed proof, an ancestor proof beats an xpub-only claim during the dispute window, then spends only with Lamport one-time signatures, which are hash-based." |
-| 3:30-3:55 | gnoweb coalcanary: S1 address, escrow, `VerifyRecipe` | "A canary key escrows a bounty. If anyone ever signs as it, the curve is broken in practice, and the vault trips." |
-| 3:55-4:20 | README: import example, gas table, limits section | "bip32proof and lamport are plain p/ packages you can import. Gas is about 1.5 billion for an Attempt, and the limits are written down: a 20-block dispute window, untested session-key paths, a shared relayer address." |
-| 4:20-4:40 | Network table: Onyx live, mainnet row | "Testnet is live. Mainnet: [say the true state at recording time; if still pending, say pending]." |
-| 4:40-4:50 | Repo URL + live demo URL on screen | "Repo is MIT on GitHub. Try it at coalmine-drab dot vercel dot app slash try." |
+| Time | Part | Shot | Voice-over (draft) |
+|---|---|---|---|
+| 0:00-0:30 | The wound | Landing hero, then the "right key, no coins" section | "On gno.land, like everywhere, one secp256k1 key is the whole account. If it leaks, or a quantum computer recovers it, the thief looks exactly like you. The laws already say what to do about it: a Quantum Recovery Commit for every account, and a freeze for accounts without one. That freeze shipped in v1.9.0. What was missing is a commit the thief cannot make first. Coalmine anchors it to the seed." |
+| 0:30-1:30 | The seal | /app/seal: paste the commit JSON from the terminal, Commit in Adena; wait 5 blocks; paste the seal JSON, Seal; show the status card turn provisional, then final | "Sealing takes two transactions. A commit, which reveals nothing. Then the seal, from the account itself, with the account xpub, which proves this address came from my seed. The site never sees a seed: the rescue tool runs on my machine and prints only public data." |
+| 1:30-2:00 | The refusal | /app/vault Request with the same wallet; result 'Refused and logged'; open coalmine3:thieves, new row with my address | "Now the same key asks the vault for coins. The transaction succeeds. The vault pays nothing, and writes me into the Hall of Thieves. A valid signature is no longer ownership." |
+| 2:00-2:50 | The real rescue | /app/rescue/start: the recorded thief request #2, the late seal, the Settle that voided it, all as explorer links; then the Void tab | "What if the key leaked before you sealed? This is a real run on Onyx. The published key of a drill account opened a withdrawal. The seed holder sealed inside the delay, and Settle voided the thief's request twelve blocks before it would have paid. If a bot is draining your gas, Escalate works from any wallet, and the page tells you plainly what it costs: it reveals your coin-type-118 key, so you migrate after." |
+| 2:50-3:20 | coalqrc for everyone | coalqrc:import on gnoweb, then the tip jar page | "Any realm can use it. The tip jar is a hundred and twenty-two lines and has no seal logic of its own: IsSealed, then Authorize. Every account sealed for the vault is already sealed for the tip jar." |
+| 3:20-3:40 | The limits | Landing "What it does not do" section | "The limits are on the page. Mainnet is [say the true state at recording time]. A refused request still pays its storage. A sweeper can block a seal, and Escalate has a cost. Spends run from the command line. It is not audited. Try to break it." |
 
-Cut to 3 minutes if needed by dropping the 0:15-0:40 and 3:30-3:55 rows. Add English subtitles if the voice is not clear.
+If you need to cut to 3 minutes, shorten the seal part to the status card turning final.
 
-## Launch thread (6 tweets, draft, post yourself)
+## Launch thread (6 posts, draft, post yourself)
 
-1. Your Gno address is one secp256k1 key. If it leaks, or quantum recovers it, the thief looks exactly like you. I built Coalmine: a vault where the seed holder can veto a leaked-key withdrawal before it clears. My key is public. My coins are not. [demo video link]
+1. gno.land's laws already describe how accounts survive a quantum break: a Quantum Recovery Commit for every account, and a freeze for the ones without. The freeze shipped in v1.9.0. What was missing: a commit a thief with your key cannot make first. I built it, anchored to the seed. Coalmine: the quantum recovery fork, without the fork. [video]
 
-2. Try the theft yourself, no wallet: coalmine-drab.vercel.app/try. The realm publishes a drill key. Your browser signs a withdrawal with it. The realm checks the signature on chain and answers "valid key, refused". 7 seconds, one tx.
+2. Seal your account to its seed in two transactions. After that, a valid signature from your own key moves nothing: the vault returns 0 and logs the caller in the Hall of Thieves. On Onyx, block 1,870,965: https://coalmine-drab.vercel.app/judges
 
-3. Proof it landed: Hall of Thieves on the Onyx testnet, block 1,869,358, tx 88DE956B...FB8A7A73. https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaldrill:thieves
+3. Leaked before you sealed? A thief's withdrawal waits out a delay. Real run: the seed holder sealed late, and Settle voided the thief's request 12 blocks before it would have paid. Block 1,871,017.
 
-4. How the owner stays in control: clearing window on withdrawals, commit-reveal claim of a BIP-32 seed proof (an ancestor proof beats an xpub-only one), then spends only with Lamport one-time signatures (hash-based, post-quantum). Plus a canary key with an escrowed bounty that trips the vault.
+4. Bound to the seed, not the key. If a registry accepts the current key, whoever registers first is protected, and that can be the thief. In coalqrc a key-only thief cannot seal and the earliest commit wins.
 
-5. It is all Gno: bip32proof, lamport and coalcore are importable p/ packages. Five lines to verify a BIP-32 ownership proof or a Lamport signature in your own realm. Repo (MIT): https://github.com/mohamedwael201193/coalmine
+5. Any realm can use it. The tip jar is 122 lines with no seal logic of its own: coalqrc.IsSealed and coalqrc.Authorize. Repo (MIT): https://github.com/mohamedwael201193/coalmine
 
-6. Honest limits: testnet live, mainnet pending (I will post the link when it is real). 20-block dispute window, session-key paths untested, relayed attempts share one address, not audited. Break it, tell me. Feedback and issues welcome.
+6. Limits, plainly: testnet live, mainnet [pending, or the link once it is real]. A refused request still pays storage. Escalate reveals your coin-type-118 key. Spends are CLI. Not audited. Break it and tell me.
 
-Edit tweet 6 on the day mainnet lands. Never state "mainnet live" before the two Details lines are filled with a working link.
+Edit posts 6 (and 1 if needed) on the day mainnet lands. Never write "mainnet live" before `gno/MAINNET.md` exists with a working link.
 
 ## Community plan (all manual, by the owner)
 
-1. **gnoverse/awesome-gno PR.** Fork https://github.com/gnoverse/awesome-gno, read its CONTRIBUTING and list format first, add one line under the matching section (realms/tools/security), keep it to a single entry: `Coalmine - vault that stays safe when the curve key is public (bip32proof, lamport packages)` with the repo link. Open the PR with a short description and the testnet link. Do not claim mainnet.
-2. **Gno Discord.** Post in the showcase/hackathon channel: one paragraph, the /try link, the Hall of Thieves link, and a request to try breaking the drill. Answer replies the same day.
-3. **GitHub issue #6575 showcase.** https://github.com/gnolang/gno/issues/6575 is the open post-quantum signatures discussion ("accounts-first vs validators-first"). Read the thread first. Comment once, briefly, on-topic: a working in-realm approach (hash-based Lamport spend authority plus BIP-32 seed proof) with the repo link and the honest limits. Do not hijack the thread; offer the packages as a reference.
-4. **Retention (stated in the rules update):** keep >= 2 public updates a month, cut a release per month, and watch for another project importing the packages. Ask in the Discord post for anyone who wants to import `bip32proof` or `lamport`.
+1. **gnoverse/awesome-gno PR.** Read its CONTRIBUTING and list format first, then add one line in the matching section: `Coalmine - seed-anchored Quantum Recovery Commit registry (coalqrc) and vaults that refuse a sealed account's own key` with the repo link. Testnet link only until mainnet is real.
+2. **Gno Discord.** One paragraph in the showcase or hackathon channel: the judge page, the two headline transactions, and an open ask to seal a test account and try to steal from it. Answer replies the same day.
+3. **The post-quantum discussion on GitHub.** Read issue #6575 and PR #6537 first. Comment once, on topic: a working seed-anchored registry that matches the LAWS wording, with `IsSealed` as a signal a freeze process could read, the repo link, and the limits. Offer it as a reference, do not push it.
+4. **Find a second importer.** Ask in the Discord post for one realm author who wants `coalqrc.IsSealed` or `Authorize` in their realm, and help them wire it. One outside import is worth more than any post.
+5. **Keep it alive.** At least two public updates a month and a monthly release note, as the rules update asks.

@@ -221,7 +221,7 @@ function Tour() {
               : 'This build has no relayer address, so sending goes through your Adena wallet.'}
           </p>
           <ActionTheatre
-            title="Your theft attempt" from="Your browser" to="r/coaldrill" stages={RELAY} idx={st.idx} outcome={st.outcome} startedAt={st.startedAt}
+            title="Your theft attempt" from="Your browser" to="r/coaldrill3" stages={RELAY} idx={st.idx} outcome={st.outcome} startedAt={st.startedAt}
             onClose={() => st.reset()}
             receipt={res?.txHash ? (
               <Receipt heading="Attempt recorded" lines={[
@@ -261,7 +261,7 @@ function Tour() {
         <div className="cm-grid cm-grid--2">
           {[
             ['Withdrawals wait', 'Every withdrawal waits out a settle delay. Anything that trips the vault in that window voids it.'],
-            ['The drill vault is tripped', 'In this drill vault curve-key withdrawals are closed, so Attempt records a valid signature and refuses it. In the production vault a leaked-key withdrawal is paid after the clearing window unless the owner claims first or the canary trips.'],
+            ['The drill vault is tripped', 'In this drill vault curve-key withdrawals are closed, so Attempt records a valid signature and refuses it. In coalmine3 a leaked-key withdrawal is paid after the settle delay unless the seed holder seals first (the request is then voided) or the canary trips. A Request from a sealed account is refused outright and logged.'],
             ['The owner has a second key', 'A rescue binds the account to a Lamport root from the same mnemonic. Only a one-time Lamport signature moves the coins after that.'],
           ].map(([t, d]) => <div key={t} className="cm-card cm-card__pad"><h3 className="cm-display cm-h3" style={{ marginBottom: 8 }}>{t}</h3><p style={{ margin: 0 }} className="cm-muted">{d}</p></div>)}
         </div>

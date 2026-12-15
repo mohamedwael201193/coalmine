@@ -22,9 +22,11 @@ type Live = ReturnType<typeof useLive>;
 /* 2. Right now on chain */
 export function Now({ live }: { live: Live }) {
   const { net } = useNet();
-  const d = live.drill.data;
+  const d = live.prod.data;
   const drillOk = d?.state === 'ok' ? d.data : null;
   const settle = drillOk?.settleDelay;
+  const q = live.qrc.data;
+  const qrc = q?.state === 'ok' ? q.data : null;
   const label = net === 'testnet' ? 'Testnet' : 'Mainnet';
   return (
     <section className="cm-sec cm-sec--grid" aria-labelledby="now-h">
@@ -42,21 +44,21 @@ export function Now({ live }: { live: Live }) {
           </Reveal>
           <Reveal className="cm-card cm-card__pad cm-fig" delay={0.06}>
             <Tag kind={live.realmsKnown ? 'LIVE' : 'WAIT'}>{live.realmsKnown ? 'Live' : 'Checking'}</Tag>
-            <span className="cm-fig__n">{live.realmsKnown ? <>{live.deployed}<span className="cm-muted"> / 3</span></> : '…'}</span>
+            <span className="cm-fig__n">{live.realmsKnown ? <>{live.deployed}<span className="cm-muted"> / {live.realmCount}</span></> : '…'}</span>
             <span className="cm-fig__k">Realms answering</span>
-            <p className="cm-fig__s">coalmine, coaldrill and coalcanary under one namespace</p>
+            <p className="cm-fig__s">coalqrc, coalmine3, coaldrill3, coalcanary3 and coaltipjar under one namespace</p>
           </Reveal>
           <Reveal className="cm-card cm-card__pad cm-fig" delay={0.12}>
-            {drillOk ? <Tag kind="LIVE" /> : <Tag kind="WAIT">{d?.state === 'not-deployed' ? 'Not deployed' : 'Checking'}</Tag>}
-            <span className={`cm-fig__n ${drillOk ? '' : 'cm-fig__n--word'}`}>{drillOk?.thieves !== undefined ? <Count to={drillOk.thieves} /> : d?.state === 'not-deployed' ? 'Opens on deploy' : '…'}</span>
-            <span className="cm-fig__k">Thefts tried and refused</span>
-            <p className="cm-fig__s">signed with the published key, on the drill vault</p>
+            {qrc ? <Tag kind="LIVE" /> : <Tag kind={q?.state === 'not-deployed' ? 'PENDING' : 'WAIT'}>{q?.state === 'not-deployed' ? 'Not deployed' : 'Checking'}</Tag>}
+            <span className={`cm-fig__n ${qrc ? '' : 'cm-fig__n--word'}`}>{qrc?.sealed !== undefined ? <Count to={qrc.sealed} /> : q?.state === 'not-deployed' ? 'Opens on deploy' : '…'}</span>
+            <span className="cm-fig__k">Accounts sealed in coalqrc</span>
+            <p className="cm-fig__s">{drillOk?.thieves !== undefined ? `${drillOk.thieves} refusals in the coalmine3 Hall of Thieves` : 'provisional and final seals, read from the registry'}</p>
           </Reveal>
           <Reveal className="cm-card cm-card__pad cm-fig" delay={0.18}>
             <Tag kind={settle !== undefined ? 'LIVE' : 'RECORDED'} title={settle !== undefined ? undefined : 'SPEC.md, vault constants'} />
             <span className="cm-fig__n"><Count to={settle ?? SPEC_SETTLE[net]} /></span>
             <span className="cm-fig__k">Blocks before a withdrawal settles</span>
-            <p className="cm-fig__s">a trip inside this window voids every pending payout</p>
+            <p className="cm-fig__s">a seal inside this window voids the thief's pending withdrawal</p>
           </Reveal>
         </div>
       </div>
@@ -68,7 +70,7 @@ export function Now({ live }: { live: Live }) {
 const MOVES = [
   { k: 'steal', n: '1', h: 'Steal', p: 'Anyone copies the published key and signs a withdrawal to their own address.', call: 'Attempt(addr, to, amount, nonce, sig)' },
   { k: 'refuse', n: '2', h: 'Refuse', p: 'In the drill vault the realm verifies the signature, writes the caller into the Hall of Thieves, and moves nothing.', call: 'Hall of Thieves: caller, block, verdict' },
-  { k: 'rescue', n: '3', h: 'Rescue', p: 'The owner proves the seed with the hardened xpub, and binds the account to a one-time hash key.', call: 'Commit → Claim → SpendLamport' },
+  { k: 'rescue', n: '3', h: 'Rescue', p: 'The seed holder commits, then seals the account in coalqrc with the account xpub, and spends with a one-time Lamport key.', call: 'Commit → Seal → SpendLamport' },
 ];
 
 export function Mechanism() {
@@ -150,14 +152,15 @@ export function ThievesRows({ rows }: { rows: Thief[] }) {
   return (
     <div className="cm-scroll-x">
       <table className="cm-table">
-        <thead><tr><th>Block</th><th>Caller</th><th>Amount</th><th>Verdict</th></tr></thead>
+        <thead><tr><th>Block</th><th>Kind</th><th>Caller</th><th>Amount</th><th>Verdict</th></tr></thead>
         <tbody>
           {rows.map((t, i) => (
             <tr key={`${t.seq ?? i}-${t.caller}`}>
               <td className="cm-mono">{t.height?.toLocaleString('en-US') ?? 'Not shown'}</td>
+              <td>{t.source === 'request' ? 'Request' : 'Attempt'}</td>
               <td className="cm-mono">{shorten(t.caller, 10, 6)}</td>
               <td className="cm-mono">{t.amountUgnot !== undefined ? `${ugnotToGnot(t.amountUgnot)} GNOT` : 'Not shown'}</td>
-              <td><span className="cm-verdict cm-verdict--held">{t.kind === 'valid-key-refused' ? 'Real key, refused' : t.kind === 'bad-signature' ? 'Bad signature, refused' : t.reason}</span></td>
+              <td><span className="cm-verdict cm-verdict--held">{t.source === 'request' ? t.reason : t.kind === 'valid-key-refused' ? 'Real key, refused' : t.kind === 'bad-signature' ? 'Bad signature, refused' : t.reason}</span></td>
             </tr>
           ))}
         </tbody>
@@ -176,14 +179,14 @@ export function Thieves({ live }: { live: Live }) {
       <div className="cm-wrap cm-hall">
         <div className="cm-hall__copy">
           <Rise as="h2" id="thieves-h" className="cm-display cm-h2" text="The Hall of Thieves." />
-          <p className="cm-lead">Every signature made with the published key is checked on chain, refused, and written here with the caller and the block.</p>
+          <p className="cm-lead">Every refused move is written here with the caller and the block: a Request from a sealed account, and a signature made with a published key.</p>
           <div><Link className="cm-btn cm-btn--primary" to="/try"><span>Try to steal it</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link></div>
         </div>
         <div className="cm-ledger">
-          <div className="cm-ledger__bar"><span>Latest attempts, drill vault</span>{q.data?.state === 'ok' ? <Tag kind="LIVE" /> : <Tag kind="WAIT">{q.isError ? 'Retrying' : q.data ? 'Not deployed' : 'Checking'}</Tag>}</div>
+          <div className="cm-ledger__bar"><span>Latest entries, coalmine3</span>{q.data?.state === 'ok' ? <Tag kind="LIVE" /> : <Tag kind="WAIT">{q.isError ? 'Retrying' : q.data ? 'Not deployed' : 'Checking'}</Tag>}</div>
           {q.isLoading && <div className="cm-ledger__empty"><Skeleton h={18} /><Skeleton h={18} w="70%" /></div>}
           {q.isError && <div className="cm-ledger__empty"><b>The RPC did not answer.</b><span>{NETWORKS[net].rpc} is retried every 15 seconds.</span></div>}
-          {q.data?.state === 'not-deployed' && <div className="cm-ledger__empty"><b>The drill vault is not on {NETWORKS[net].label} yet.</b><span>The first attempt after it deploys gets the first line. Nothing is shown in its place.</span></div>}
+          {q.data?.state === 'not-deployed' && <div className="cm-ledger__empty"><b>coalmine3 is not on {NETWORKS[net].label} yet.</b><span>The first attempt after it deploys gets the first line. Nothing is shown in its place.</span></div>}
           {q.data?.state === 'ok' && rows.length === 0 && <div className="cm-ledger__empty"><b>No attempts yet.</b><span>The first thief gets the first line.</span></div>}
           {rows.length > 0 && <ThievesRows rows={rows} />}
         </div>
@@ -268,7 +271,7 @@ export function LiveReceipt() {
 }
 
 const STOPS: [string, string][] = [
-  ['Read the realm yourself', 'One gnokey or curl command returns the drill vault render straight from the RPC.'],
+  ['Read the realm yourself', 'One gnokey or curl command returns the coalmine3 Hall of Thieves and the coalqrc seal list straight from the RPC.'],
   ['Check the key is the account', 'The page derives the address from the published key and compares it with the one the realm names.'],
   ['Sign with it and watch it fail', 'Sign a withdrawal in your browser, submit it, and find the attempt in the Hall of Thieves.'],
 ];
@@ -299,12 +302,12 @@ export function Proof() {
 
 /* 8. FAQ */
 const FAQ: [string, string][] = [
-  ['If the key is public, why do the coins stay?', 'The vault never treats the key as proof of ownership. It checks the signature, records the attempt, and refuses. Ownership is proven with the hardened ancestor of that key, which only the seed holder has.'],
-  ['Which coins does Coalmine guard?', "Coins deposited into the vault realm, on accounts derived at 44'/118'/a'/0/i. Coins in an ordinary wallet follow ordinary wallet rules."],
-  ['What if the 24 words are lost?', 'Then the account cannot be rescued by anyone. Coalmine never sees a seed, so it cannot hold a copy.'],
-  ['Is the drill key real money?', 'The drill account is a throwaway key made for this page. What it holds is read from chain on the network you selected. Testnet and mainnet are never mixed.'],
-  ['What does a rescue reveal?', 'The default rescue publishes the account-level xpub, which is public data. Only if someone contests the claim does the owner escalate and reveal more, and the rescue tool says so in plain words first.'],
-  ['What would break this?', 'A flaw in the pure-Gno secp256k1 or BIP-32 code, or a break of SHA-512. The canary realm turns any such break into a public event: the first valid signature for its account trips the production vault.'],
+  ['What does a seal do, exactly?', 'It records in coalqrc that the account was bound to its seed: the account xpub that derives the address, plus two roots (SHA-256 and Keccak-256) over 64 Lamport keys. Every vault that asks coalqrc then refuses curve-key withdrawals for that account and pays out only on a one-time Lamport signature.'],
+  ['Why can a thief with my key not seal first?', 'Seal needs the account xpub with its chain code, which a signing key alone cannot produce, and a commit made at least 5 blocks earlier. If two people commit, the earliest valid commit wins. Escalate, with the hardened m/44\'/118\' ancestor, can replace an xpub seal only while that seal is provisional.'],
+  ['What does Escalate cost me?', 'It reveals the m/44\'/118\' private extended key on chain. Anyone can then derive every Cosmos-family account of that seed, so after an Escalate you move everything to a new seed. Seal first whenever you can.'],
+  ['Which coins does Coalmine guard?', "Coins deposited into coalmine3 (or held by any realm that asks coalqrc, like coaltipjar), on accounts derived at 44'/118'/a'/0/i. Coins in an ordinary wallet follow ordinary wallet rules."],
+  ['What if the 24 words are lost?', 'Then nobody can seal or rescue the account. Coalmine never sees a seed, and the site never asks for one: the rescue tool runs on your own machine and prints only public data.'],
+  ['What would break this?', 'A flaw in the pure-Gno secp256k1, BIP-32 or Lamport code, or a break of both SHA-256 and Keccak-256. The canary realm turns a curve break into a public event: the first valid signature for its account trips the production vault.'],
 ];
 
 export function Faq() {
@@ -329,31 +332,36 @@ export function Footer() {
     <footer className="cm-foot cm-sec--coal" data-dark>
       <div className="cm-wrap">
         <div className="cm-foot__close">
-          <h2 className="cm-display cm-h2" style={{ fontSize: 'clamp(2.1rem, 4.2vw, 3.6rem)', margin: 0 }}>The key is on the page.</h2>
+          <h2 className="cm-display cm-h2" style={{ fontSize: 'clamp(2.1rem, 4.2vw, 3.6rem)', margin: 0 }}>Seal it before you need it.</h2>
           <div className="cm-hero__doors">
-            <Link className="cm-btn cm-btn--primary" to="/try"><span>Try to steal it</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
+            <Link className="cm-btn cm-btn--primary" to="/app/seal/commit"><span>Seal an account</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
+            <Link className="cm-btn" to="/try">Try to steal it</Link>
             <Link className="cm-btn" to="/app">Open the app</Link>
           </div>
         </div>
         <div className="cm-foot__grid">
           <div>
             <Link to="/" style={{ textDecoration: 'none' }} aria-label="Coalmine, home"><Brand dark /></Link>
-            <p className="cm-foot__scope">Coins held in the vault realm, on accounts at 44'/118'/a'/0/i. Deployer namespace <span className="cm-mono cm-break">{NAMESPACE}</span>.</p>
+            <p className="cm-foot__scope">Coins held in coalmine3 and in any realm that asks coalqrc, on accounts at 44'/118'/a'/0/i. Deployer namespace <span className="cm-mono cm-break">{NAMESPACE}</span>.</p>
           </div>
           <div>
             <h2>Use it</h2>
             <ul>
               <li><Link to="/try">Try to steal it</Link></li>
-              <li><Link to="/app">Open the app</Link></li>
+              <li><Link to="/app/seal/commit">Seal an account</Link></li>
+              <li><Link to="/app/rescue/start">Rescue a leaked account</Link></li>
+              <li><Link to="/app/tipjar">Tip jar</Link></li>
               <li><Link to="/judges">For judges</Link></li>
             </ul>
           </div>
           <div>
             <h2>Read the source</h2>
             <ul>
-              <li><a href={realmSourceUrl(net, 'vault')} target="_blank" rel="noreferrer noopener">coalmine realm (production)</a></li>
-              <li><a href={realmSourceUrl(net, 'drillvault')} target="_blank" rel="noreferrer noopener">coaldrill realm (drill)</a></li>
-              <li><a href={realmSourceUrl(net, 'canary')} target="_blank" rel="noreferrer noopener">coalcanary realm</a></li>
+              <li><a href={realmSourceUrl(net, 'qrc')} target="_blank" rel="noreferrer noopener">coalqrc (the registry)</a></li>
+              <li><a href={realmSourceUrl(net, 'vault')} target="_blank" rel="noreferrer noopener">coalmine3 (vault)</a></li>
+              <li><a href={realmSourceUrl(net, 'drillvault')} target="_blank" rel="noreferrer noopener">coaldrill3 (drill)</a></li>
+              <li><a href={realmSourceUrl(net, 'canary')} target="_blank" rel="noreferrer noopener">coalcanary3</a></li>
+              <li><a href={realmSourceUrl(net, 'tipjar')} target="_blank" rel="noreferrer noopener">coaltipjar (second consumer)</a></li>
             </ul>
           </div>
         </div>
