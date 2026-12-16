@@ -18,11 +18,12 @@ Live on **gno.land mainnet** (`gnoland-1`) and on the Onyx testnet.
 
 ## The first thing to check: a thief got there first, and lost
 
-Three mainnet transactions, 16 December 2026, on a test account of ours (`g10slpt6ytpsmcauvyvcp8hg8krce89uqenj94wr`):
+Four mainnet transactions, 16 December 2026, on a test account of ours (`g10slpt6ytpsmcauvyvcp8hg8krce89uqenj94wr`):
 
 1. **Block 2,321,097.** The "thief" holds the account's real private key and seals the account to the thief's own keys. The chain accepts it: the signature is valid. Tx `aFhQEK7maR+2TP/u59hhN+C0bPi3L6c08OnrhrezdTk=`
 2. **Block 2,321,098.** The owner commits to a proof of the seed phrase. Tx `H5vYBKp4hBRsuAe544rc8UA9yR6bDtAcdzpCVKa1tik=`
 3. **Block 2,321,108.** The owner shows the proof. The realm derives the address from it on chain (BIP-32, in Gno) and replaces the thief's seal with the owner's. Tx `xxZ63+eaSEGw+QWZfi5bK6ITxoxBEQjr5lJl2hjOlEQ=`
+4. **Block 2,321,418.** The thief, still holding the real key, asks the vault for everything. The transaction succeeds, nothing is paid, and the attempt is on the [public list](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:thieves). Tx `2HT+rX1jtwPW2fjav2SXmtWhjUq602gJF4TwwNMtwvY=`
 
 Read the result from the node yourself:
 

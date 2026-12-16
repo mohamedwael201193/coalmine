@@ -1,6 +1,62 @@
 {
-  "note": "RECORDED hashes. v4 items (testnet, 2026-12-16) are the 39 transactions of gno/V4_LIVE_TEST.md, each checked on the Onyx RPC at its block with the gas recorded there (the reverted or refused ones are included on purpose). v3 items (coalqrc, coalmine3, coaldrill3, coaltipjar on Onyx, gno/V3_LIVE_TEST.md) follow.",
+  "note": "Mainnet items are the run in gno/MAINNET.md (2026-12-16, two test accounts of the team). RECORDED hashes. v4 items (testnet, 2026-12-16) are the 39 transactions of gno/V4_LIVE_TEST.md, each checked on the Onyx RPC at its block with the gas recorded there (the reverted or refused ones are included on purpose). v3 items (coalqrc, coalmine3, coaldrill3, coaltipjar on Onyx, gno/V3_LIVE_TEST.md) follow.",
   "items": [
+    {
+      "version": "v4",
+      "kind": "seal",
+      "net": "mainnet",
+      "hash": "BMhrBRohKT84AIymLyWUGETysgjyb5FkX72mTjF/A7c=",
+      "note": "Owner seals account 1 in one transaction. Block 2321096, gas 10.1M."
+    },
+    {
+      "version": "v4",
+      "kind": "seal",
+      "net": "mainnet",
+      "hash": "aFhQEK7maR+2TP/u59hhN+C0bPi3L6c08OnrhrezdTk=",
+      "note": "The thief seals account 2 first, with its real key. Accepted, provisional. Block 2321097."
+    },
+    {
+      "version": "v4",
+      "kind": "commit",
+      "net": "mainnet",
+      "hash": "H5vYBKp4hBRsuAe544rc8UA9yR6bDtAcdzpCVKa1tik=",
+      "note": "The owner of account 2 commits to a seed proof. Block 2321098."
+    },
+    {
+      "version": "v4",
+      "kind": "rescue",
+      "net": "mainnet",
+      "hash": "xxZ63+eaSEGw+QWZfi5bK6ITxoxBEQjr5lJl2hjOlEQ=",
+      "note": "The seed proof replaces the thief's seal. Block 2321108, gas 538M."
+    },
+    {
+      "version": "v4",
+      "kind": "deposit",
+      "net": "mainnet",
+      "hash": "nw8BZNRpmtRQxvEL8suTdyKXdcR+TWcIYIf62fUp2Lo=",
+      "note": "Account 1 deposits 1.5 GNOT. Block 2321416."
+    },
+    {
+      "version": "v4",
+      "kind": "deposit",
+      "net": "mainnet",
+      "hash": "tBGMPIDA9QPrV8IZwBrxttgwy+DOSykPkluqVu7DfXw=",
+      "note": "Account 2 deposits 1 GNOT. Block 2321417."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "mainnet",
+      "hash": "2HT+rX1jtwPW2fjav2SXmtWhjUq602gJF4TwwNMtwvY=",
+      "note": "The thief asks for everything in account 2 with its real key: refused, 0 paid. Block 2321418."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "mainnet",
+      "hash": "j/rkSkL6LvIsjY09dBtLQQRLSw/t0igYMUOpWsSNyk0=",
+      "note": "The thief asks for everything in account 1 with its real key: refused, 0 paid. Block 2321419."
+    },
     {
       "version": "v4",
       "kind": "seal",
