@@ -1,9 +1,9 @@
 # Coalmine — build spec (shared contract for all builders)
 
+> Superseded: this is the v1 design spec, kept for the record. The current design is in the README and [gno/SPEC_KEYS.md](../gno/SPEC_KEYS.md).
+
+
 Tagline: "My key is public. My coins are not."
-Design source: D:\route\QORE\gnome_tavern\research\DESIGN_COALMINE_V7.md (read the V7.1 section at the end).
-Toolchain: D:\route\gnotools\bin\gno.exe / gnokey.exe (v1.8.1-rc.1). Mainnet runs v1.8.1.
-Owner address (deployer, testnet + mainnet): g1ae4tram78uupm0zteed05hdq88f49sg52t5a26 (gnokey key `tavern-test`, home D:\route\gnotools\gnokey-home, password file D:\route\gnotools\.keypass — pass via stdin, NEVER print).
 
 ## Package paths (A = g1ae4tram78uupm0zteed05hdq88f49sg52t5a26)
 - gno.land/p/A/bip32proof — sha512, hmac, secp256k1 (signed w=4 window table, compact base64 constant), BIP-32, ECDSA verify
@@ -22,7 +22,7 @@ Repo layout: gno/p/bip32proof, gno/p/lamport, gno/r/coalcanary, gno/r/coalmine, 
 Tests: official BIP-32 test vectors 1 and 2 (public derivation parts), NIST SHA-512 vectors, gnokey-matched vectors from probe5/probe8 (public test mnemonic only), all negative cases, gas lines.
 
 ## lamport API
-- `Verify(msg []byte, leaf uint8, sig [][]byte /*256 preimages*/, pubLeafOther [][]byte, pathSHA, pathKec [][]byte, rootSHA, rootKec []byte) bool` (exact shape may differ; keep ≤ ~17 KB tx). Reuse D:\route\QORE\gnome_tavern\probe3 code.
+- `Verify(msg []byte, leaf uint8, sig [][]byte /*256 preimages*/, pubLeafOther [][]byte, pathSHA, pathKec [][]byte, rootSHA, rootKec []byte) bool` (exact shape may differ; keep ≤ ~17 KB tx). Reuse (local folder) code.
 
 ## vault semantics (state machine)
 - Constants (per instance): W settle delay (testnet 30 blocks ≈ 105 s; mainnet 1200 blocks ≈ 70 min), N commit delay (5 blocks), D2 dispute window (20 blocks), MaxPending 8.

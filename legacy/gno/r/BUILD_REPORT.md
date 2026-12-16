@@ -1,6 +1,6 @@
 # Build report: p/coalcore, r/coalcanary, r/coalmine, r/coaldrill
 
-Toolchain: `D:\route\gnotools\bin\gno.exe` v1.8.1-rc.1. Deployed v2 to Onyx 2026-12-15 (see gno/DEPLOY_V2.md).
+Toolchain: (local folder) v1.8.1-rc.1. Deployed v2 to Onyx 2026-12-15 (see gno/DEPLOY_V2.md).
 Tests use the REAL `p/bip32proof` and `p/lamport` (no test doubles). Only public test mnemonics (`abandon … about` = owner, `zoo … wrong` = attacker) and throwaway keys appear in test vectors.
 
 Run: `cd gno/p/coalcore && gno test -v .` (~22 s), same in `gno/r/coalcanary`, `gno/r/coalmine`, `gno/r/coaldrill` (2-5 s each).

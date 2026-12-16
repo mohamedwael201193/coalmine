@@ -1,7 +1,7 @@
 #!/bin/bash
 # usage: levels.sh <onyx|mainnet> "p/a p/b" "r/c" ... ; submits each level together, then waits until every package in it is enabled.
 net=$1; shift; D=$(cd "$(dirname "$0")" && pwd)
-A=g1ae4tram78uupm0zteed05hdq88f49sg52t5a26; B=/d/route/gnotools/bin
+A=g1ae4tram78uupm0zteed05hdq88f49sg52t5a26; B=${GNO_BIN:-$(dirname "$(command -v gnokey)")}
 if [ "$net" = mainnet ]; then R=https://rpc.gno.land:443; else R=https://rpc.onyx.testnets.gno.land:443; fi
 for lvl in "$@"; do
   NOWAIT=1 "$D/deploy.sh" $net $lvl

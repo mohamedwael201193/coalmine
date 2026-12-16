@@ -2,7 +2,7 @@
 
 Real transactions on testnet only, no deploy and no change under `gno/`. Namespace `A = g1ae4tram78uupm0zteed05hdq88f49sg52t5a26`, RPC `https://rpc.onyx.testnets.gno.land:443`, blocks 1892010 to 1892292. Contracts as deployed: `p/A/{lamport2,sealcore,vaultcore4}`, `r/A/{coalseal,coalvault,coaltips}`, plus the live `p/A/bip32proof` and `r/A/coalcanary3`. Chain parameters on chain: K = 40, D2 = 20, W = 30, commit age 5.
 
-Keys: every account and every set of recovery words is a new throwaway, made for this run. Mnemonics and recovery words live in `D:\route\gnotools\v4test\` (outside the repo) with a separate gnokey home there; they were never printed and went to the tools through stdin. The deployer `tavern-test` sent 25.0 GNOT in total (cap 25). Fees were set from a simulation (gas wanted about simulated x 1.05 to 1.3, fee = gas wanted / 1000 + 10 ugnot); see "Incidents" for what the simulation can and cannot be trusted for.
+Keys: every account and every set of recovery words is a new throwaway, made for this run. Mnemonics and recovery words are kept offline, outside the repository. The deployer `tavern-test` sent 25.0 GNOT in total (cap 25). Fees were set from a simulation (gas wanted about simulated x 1.05 to 1.3, fee = gas wanted / 1000 + 10 ugnot); see "Incidents" for what the simulation can and cannot be trusted for.
 
 ## Result
 

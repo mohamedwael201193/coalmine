@@ -1,6 +1,6 @@
 # Coalmine v3 live test on Onyx (onyx-1), 2026-12-15
 
-Real txs on testnet only, no code or deploy changes. Namespace `A = g1ae4tram78uupm0zteed05hdq88f49sg52t5a26`. RPC `https://rpc.onyx.testnets.gno.land:443`. Params on chain: D2 = 20, W = 30, N = 5. Gas price paid: 1 ugnot per 1000 gas (+20 ugnot). Mnemonics are throwaway and stored outside the repo (`D:\route\gnotools\coalmine-{owner,drill,payout,tipper}-v3.mnemonic`); signing used a separate gnokey home `D:\route\gnotools\v3-home`. Nothing printed.
+Real txs on testnet only, no code or deploy changes. Namespace `A = g1ae4tram78uupm0zteed05hdq88f49sg52t5a26`. RPC `https://rpc.onyx.testnets.gno.land:443`. Params on chain: D2 = 20, W = 30, N = 5. Gas price paid: 1 ugnot per 1000 gas (+20 ugnot). Mnemonics are throwaway and stored outside the repo ((local folder)); signing used a separate gnokey home (local folder). Nothing printed.
 
 ## Result
 

@@ -1,6 +1,6 @@
 # Build report: p/bip32proof and p/lamport
 
-Toolchain: `D:\route\gnotools\bin\gno.exe` (v1.8.1-rc.1). Deployed v2 to Onyx 2026-12-15 (see gno/DEPLOY_V2.md). Only the public BIP-39 test mnemonic and deterministic throwaway keys are used.
+Toolchain: (local folder) (v1.8.1-rc.1). Deployed v2 to Onyx 2026-12-15 (see gno/DEPLOY_V2.md). Only the public BIP-39 test mnemonic and deterministic throwaway keys are used.
 Run: `cd gno/p/bip32proof && gno test -v .` (about 20 s), `cd gno/p/lamport && gno test -v .` (about 2 s). Regenerate vectors/table: `cd tools/gen && GOFLAGS=-mod=mod GOPROXY=off go run .`
 
 ## Files

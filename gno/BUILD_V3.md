@@ -2,7 +2,7 @@
 
 Status: source and tests done, NOT deployed, NOT committed. v2 dirs (`p/coalcore`, `r/coalmine`, `r/coaldrill`, `r/coalcanary`) are untouched (they are live). `p/lamport` and `p/bip32proof` are unchanged and are imported from their existing paths.
 
-Namespace `A = g1ae4tram78uupm0zteed05hdq88f49sg52t5a26`. Toolchain: `D:\route\gnotools\bin\gno.exe` (`develop`, based on v1.8.1). Mainnet runs v1.9.0 and Onyx v1.9.0-rc.2: gas below is approximate (VM fixes change costs), re-measure on Onyx.
+Namespace `A = g1ae4tram78uupm0zteed05hdq88f49sg52t5a26`. Toolchain: `gno` (`develop`, based on v1.8.1). Mainnet runs v1.9.0 and Onyx v1.9.0-rc.2: gas below is approximate (VM fixes change costs), re-measure on Onyx.
 
 ## 1. Idea in one paragraph
 

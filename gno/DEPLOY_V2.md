@@ -62,7 +62,7 @@ The cost of the lazy decode is about +1.1M gas per table entry (at most 65 per k
 
 Submit flags: `-gas-fee 6000000ugnot -gas-wanted 2900000000 -max-deposit 30000000ugnot`. Deployer balance went from 179.68 to 121.87 GNOT (fees, storage deposits, and the 5 GNOT drill deposit).
 
-Published drill account: `g16vyr5atf44wsh8w0c9judtjg455fsrl26w4j7x` (m/44'/118'/0'/0/0, pub `02a060af43dd782849120ce1d053bba7d6437545d57cfcfc10da60e64ce118f79a`). Its private key is public on purpose (shown by the realm). It comes from a fresh throwaway drill mnemonic kept outside the repo at `D:\route\gnotools\coalmine-drill-v2.mnemonic`, which is needed for a rescue (Escalate) demo. Never commit it.
+Published drill account: `g16vyr5atf44wsh8w0c9judtjg455fsrl26w4j7x` (m/44'/118'/0'/0/0, pub `02a060af43dd782849120ce1d053bba7d6437545d57cfcfc10da60e64ce118f79a`). Its private key is public on purpose (shown by the realm). It comes from a fresh throwaway drill mnemonic kept outside the repo at (local folder), which is needed for a rescue (Escalate) demo. Never commit it.
 
 Live checks: `coalcanary.TripHeight() = 0`, `coalcanary.VerifyRecipe() = true`, `coalmine.Tripped() = false`, `coaldrill.TripHeight() = 1869233`, `coaldrill.BalanceOf(drill) = 5000000`, and Hall of Thieves shows 1 attempt.
 

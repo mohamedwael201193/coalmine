@@ -1,7 +1,7 @@
 # Coalmine rescue demo, live on Onyx (onyx-1), 2026-12-15
 
 Real transactions, testnet only. Realm namespace `A = g1ae4tram78uupm0zteed05hdq88f49sg52t5a26`.
-Actors: **owner/thief key** = published drill account `g16vyr5atf44wsh8w0c9judtjg455fsrl26w4j7x` (private key is public on purpose, shown by the realm); **thief payee** `g1gq90rzquhvqj4nxer0xxxanrwrznj03vwla8d7`; **fresh payout address** `g1dq9k7qd0083vyd9uhx6mdzkqslfg6vq05y4224` (created for this demo, balance 0 before). The owner mnemonic was fed to `tools/rescue` via stdin only; signing used a separate gnokey home (`D:\route\gnotools\drill-home`). The drill account was funded with 14 GNOT of gas from the deployer. Total deployer spend about 16 GNOT, of which about 4.5 GNOT is gas left on the drill account.
+Actors: **owner/thief key** = published drill account `g16vyr5atf44wsh8w0c9judtjg455fsrl26w4j7x` (private key is public on purpose, shown by the realm); **thief payee** `g1gq90rzquhvqj4nxer0xxxanrwrznj03vwla8d7`; **fresh payout address** `g1dq9k7qd0083vyd9uhx6mdzkqslfg6vq05y4224` (created for this demo, balance 0 before). The owner mnemonic was fed to `tools/rescue` via stdin only; signing used a separate gnokey home ((local folder)). The drill account was funded with 14 GNOT of gas from the deployer. Total deployer spend about 16 GNOT, of which about 4.5 GNOT is gas left on the drill account.
 
 Vaults: DRILL `.../r/A/coaldrill` (tripped from deploy block 1869233) and PRODUCTION `.../r/A/coalmine` (not tripped). Both run the same `p/coalcore` rules. Every step ran on both where the rules allow; the drill refuses Request outright, so the "voided Request" is shown on production.
 
