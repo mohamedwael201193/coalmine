@@ -39,6 +39,8 @@ export interface CallSpec {
   review: { k: string; v: string; strong?: boolean }[];
   /** Plain warning shown in the sheet, if any. */
   warning?: string;
+  /** Storage deposit the sender pays for the bytes this call adds, as measured on chain (ugnot). */
+  depositUgnot?: number;
   /** Shown as a red danger block: the call publishes something that cannot be taken back. */
   danger?: string;
 }
@@ -48,7 +50,7 @@ export interface CallSpec {
  * times 1.30, rounded up to 0.1M. Onyx charges the declared fee in full, so the limits stay tight, but a limit below
  * the real use fails the call and still pays its fee.
  *   light    Commit, Deposit, Tip, Request, Settle: measured 7.1M to 12.6M
- *   key      SealWithKey: 10.1M (first seal) to 23.2M (mainnet, later seals); it grows with each seal
+ *   key      SealWithKey: 10.1M (first seal) to 23.2M (mainnet, later seals); it grows slowly with the number of seals, so the limit leaves room
  *   spend    Spend: 31.1M to 32.8M
  *   withdraw coaltips.Withdraw (Authorize inside it): 25.9M
  *   rotate   Rotate: 36.5M
@@ -56,27 +58,34 @@ export interface CallSpec {
  *   escalate Escalate replacing a key seal: 811.7M
  *   fund     canary Fund: not measured yet, kept at the old value
  */
-/** Gas limit for coalkeys.Register, for now. */
-export const KEYS_REGISTER_GAS = 120_000_000;
+/** Gas limit for coalkeys.Register. Measured on Onyx: 29.6M for 1 key, 222.6M for 64, 418.7M for 128; about 30 percent above that. */
+export const keysRegisterGas = (keys: number): number => 36_000_000 + 4_100_000 * keys;
 
 export const GAS = {
   light: 16_400_000,
-  key: 30_200_000,
+  key: 45_000_000,
   spend: 42_700_000,
   withdraw: 33_800_000,
   rotate: 47_500_000,
   xpub: 708_700_000,
   escalate: 1_055_300_000,
   fund: 40_000_000,
-  /** coalkeys.Register: a fixed guess until it is measured on a chain (gno/SPEC_KEYS.md). */
-  register: KEYS_REGISTER_GAS,
-  /** coalkeys.Revoke: one Authorize plus a small write; a guess until measured. */
-  revoke: 60_000_000,
+  /** coalkeys.Revoke of a full batch: measured 109.6M on Onyx (gno/SPEC_KEYS.md). */
+  revoke: 143_000_000,
 } as const;
 
-/** 2 ugnot per 1000 gas (twice the chain minimum of 1), so the fee is never below the floor. */
+/** The chain minimum is 1 ugnot per 1000 gas and the declared fee is charged in full; 10 percent on top of the minimum. */
 export function gasFeeFor(gasWanted: number): number {
-  return Math.ceil(gasWanted / 1000) * 2;
+  return Math.ceil((gasWanted / 1000) * 1.1) + 10;
+}
+
+/**
+ * What a one-off fee-paying key needs for a call: its fee, the storage deposit (the SENDER pays it), and room to spare.
+ * The leftover goes back to the account. Deposits measured on chain: Spend 0.35, Rotate 1.67, Register 0.45 plus about
+ * 0.014 per key, Withdraw and Revoke next to nothing.
+ */
+export function helperFundUgnot(spec: CallSpec): bigint {
+  return BigInt(Math.ceil((gasFeeFor(spec.gasWanted) * 1.3 + (spec.depositUgnot ?? 400_000) * 1.3 + 50_000) / 10_000) * 10_000);
 }
 
 /** Hex argument as the realm wants it: lowercase, no 0x prefix. */
@@ -258,6 +267,7 @@ export function rotate(addr: string, newRootSha: string, newRootKec: string, lea
     func: 'Rotate',
     args,
     gasWanted: GAS.rotate,
+    depositUgnot: 1_680_000,
     review: [
       { k: 'Realm', v: realmPath('seal') },
       { k: 'Function', v: 'Rotate(addr, newRootSha, newRootKec, leaf, proof)' },
@@ -278,6 +288,7 @@ export function spend(addr: string, to: string, _ugnot: bigint, gnotLabel: strin
     func: 'Spend',
     args,
     gasWanted: GAS.spend,
+    depositUgnot: 350_000,
     review: [
       { k: 'Realm', v: realmPath('vault') },
       { k: 'Function', v: 'Spend(addr, to, amount, leaf, proof)' },
@@ -297,7 +308,8 @@ export function registerKeys(addr: string, n: number, count: number, leaf: numbe
     realm: 'keys',
     func: 'Register',
     args,
-    gasWanted: GAS.register,
+    gasWanted: keysRegisterGas(count),
+    depositUgnot: 450_000 + 14_000 * count,
     review: [
       { k: 'Realm', v: realmPath('keys') },
       { k: 'Function', v: 'Register(addr, leaf, entries, proof)' },
@@ -319,6 +331,7 @@ export function revokeKeys(addr: string, n: number, leaf: number, args: string[]
     func: 'Revoke',
     args,
     gasWanted: GAS.revoke,
+    depositUgnot: 5_000,
     review: [
       { k: 'Realm', v: realmPath('keys') },
       { k: 'Function', v: 'Revoke(addr, leaf, n, proof)' },

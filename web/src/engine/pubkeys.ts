@@ -72,8 +72,8 @@ export function parseKeyLines(input: string): ParseResult {
   return { entries, errors };
 }
 
-/** The batch exactly as the realm takes it: entries joined with a newline, no trailing newline. */
-export const batchText = (entries: KeyEntry[]): string => entries.map((e) => e.text).join('\n');
+/** The batch exactly as the realm takes it: lines in strictly ascending byte order (all ASCII), no trailing newline. */
+export const batchText = (entries: KeyEntry[]): string => entries.map((e) => e.text).sort().join('\n');
 
 const enc = (s: string) => new TextEncoder().encode(s);
 export const sha256Hex = (s: string): string => bytesToHex(sha256(enc(s)));

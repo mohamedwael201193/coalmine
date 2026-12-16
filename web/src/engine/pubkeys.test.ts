@@ -81,3 +81,13 @@ describe('signed calls', () => {
     expect(() => revokeCall(lam, { chainId: 'onyx-1', addr, epoch: 0, leaf: 63, n: 2 })).toThrow();
   });
 });
+
+describe('batch order', () => {
+  it('the batch text is sorted whatever order the keys were typed in, as the realm requires', () => {
+    const a = parseKeyLines(`zeta ${'11'.repeat(32)}\nalpha ${'22'.repeat(32)}\nalpha ${'33'.repeat(32)}`).entries;
+    const lines = batchText(a).split('\n');
+    expect(lines).toHaveLength(3);
+    for (let i = 1; i < lines.length; i++) expect(lines[i] > lines[i - 1]).toBe(true);
+    expect(batchText([...a].reverse())).toBe(batchText(a));
+  });
+});

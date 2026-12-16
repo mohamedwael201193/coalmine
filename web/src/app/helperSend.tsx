@@ -11,7 +11,7 @@ import { Notice } from '../ui/bits';
 import { useNet } from '../ui/NetContext';
 import { useWallet } from './wallet';
 import { NETWORKS, realmPath, txUrl } from '../chain/networks';
-import type { CallSpec } from '../chain/calls';
+import { helperFundUgnot, type CallSpec } from '../chain/calls';
 import * as rpc from '../engine/chain';
 import { randomKey, sendAllBack, sendMeasured, type TxRecord } from '../engine/relay';
 import { bytesToHex, hexToBytes } from '../lib/hex';
@@ -19,8 +19,6 @@ import { shorten, ugnotToGnot } from '../lib/format';
 import { plainError } from '../ui/theatre/useStagedAction';
 import { hexToB64 } from '../chain/rpc';
 
-/** What the one-off key is funded with. A Spend or Rotate costs a few thousand ugnot; the rest comes back. */
-export const HELPER_FUND_UGNOT = 100_000n;
 
 /** Hex hashes become the base64 the explorer link wants. */
 const linkHash = (h: string) => (/^[0-9a-f]{64}$/i.test(h) ? hexToB64(h) : h);
@@ -71,7 +69,7 @@ export function HelperSend({ spec, onSent }: { spec: CallSpec; onSent: (r: { has
       const priv = hexToBytes(key.priv);
       if (!key.funded) {
         setStage('fund');
-        await w.sendCoins(key.address, HELPER_FUND_UGNOT);
+        await w.sendCoins(key.address, helperFundUgnot(spec));
         key = { ...key, funded: true }; save(key);
       }
       setStage('arrive');
@@ -82,7 +80,7 @@ export function HelperSend({ spec, onSent }: { spec: CallSpec; onSent: (r: { has
         setStage('send');
         const st = await rpc.status(n.rpc, signal);
         r = await sendMeasured({
-          rpc: n.rpc, chainId: st.chainId, priv, from: key.address, cap: 200_000_000, floor: 5_000_000, signal,
+          rpc: n.rpc, chainId: st.chainId, priv, from: key.address, cap: 1_200_000_000, floor: 5_000_000, signal,
           msgs: [{ kind: 'call', caller: key.address, pkgPath: realmPath(spec.realm), func: spec.func, args: spec.args }],
         });
         key = { ...key, sent: true }; save(key); setRec(r);
@@ -105,7 +103,7 @@ export function HelperSend({ spec, onSent }: { spec: CallSpec; onSent: (r: { has
   return (
     <div className="cm-act">
       <p style={{ margin: 0 }}>
-        This tab makes a one-off key, Adena sends it <b>{ugnotToGnot(HELPER_FUND_UGNOT)} GNOT</b>, the key sends your call, and what is left goes back to you.
+        This tab makes a one-off key, Adena sends it <b>{ugnotToGnot(helperFundUgnot(spec))} GNOT</b>, the key sends your call and pays its fee and storage deposit, and what is left goes back to you.
         The fee is a few thousand ugnot; the key is kept in this tab only until the leftover is back.
       </p>
       {stage !== 'idle' && (

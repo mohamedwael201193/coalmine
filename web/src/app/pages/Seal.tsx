@@ -130,7 +130,7 @@ export default function Seal() {
             <div className="cm-sunk" role="group" aria-labelledby="sl-cost">
               <h3 id="sl-cost" style={{ margin: '0 0 8px', font: '650 17px var(--cm-body)' }}>What it costs and what changes</h3>
               <ul className="cm-steps-list" style={{ margin: 0 }}>
-                <li><b>Cost:</b> about 1.6 GNOT as a storage deposit, plus about 0.03 GNOT in fees (the wallet may reserve up to {(calls.gasFeeFor(calls.GAS.key) / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 2 })} GNOT). The deposit is not returned, because nothing removes a seal.</li>
+                <li><b>Cost:</b> about 1.6 GNOT as a storage deposit, plus about {(calls.gasFeeFor(calls.GAS.key) / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 2 })} GNOT in fees. The deposit is not returned, because nothing removes a seal.</li>
                 <li><b>From that moment</b>, withdrawals from the vault with your wallet key stop.</li>
                 <li><b>For {blocksToWords(win.K, secs)}</b> ({win.K.toLocaleString('en-US')} blocks on {NETWORKS[net].label}) nobody can withdraw, you included.</li>
                 <li><b>After that</b>, only your 24 recovery words can.</li>

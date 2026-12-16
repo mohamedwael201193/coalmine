@@ -22,6 +22,7 @@ const GAS: [string, string, string][] = [
   ["Escalate", "811.7M", "804M"],
   ["Spend / Withdraw (Authorize through coaltips)", "31.1M to 32.8M / 25.9M", "277M to 282M"],
   ["Rotate (renew keys)", "36.5M", "v3 had no such call"],
+  ["Register 1 / 64 / 128 new keys (coalkeys)", "29.6M / 222.6M / 418.7M", "v3 had no such call"],
   ["Deposit / Request / Settle / Tip", "7.9M to 9.3M / 12.0M to 12.5M / 12.6M / 8.2M", "8M to 12.5M"],
 ];
 
