@@ -144,12 +144,13 @@ type fakeChain struct {
 	used          map[int]bool
 	rootUsed      bool
 	refuse        string
-	noCommit      bool // the ancestor commit is not on chain
+	noCommit      bool  // the ancestor commit is not on chain
 	commitNow     int64 // the chain height reported by CommitInfo (0: old enough)
-	sims, asked   int  // simulate calls, and accounts looked up
+	sims, asked   int   // simulate calls, and accounts looked up
 	ugnot         int64
 	sent          [][]byte
 	sendFail      error
+	batches       int64 // coalkeys.BatchCount of the account
 }
 
 func (f *fakeChain) account(string) (account, error) {
@@ -180,6 +181,8 @@ func (f *fakeChain) qeval(pkg, expr string) (string, error) {
 			now = f.commitNow
 		}
 		return "(true bool)(90 int64)(95 int64)(" + strconv.FormatInt(now, 10) + " int64)", nil
+	case strings.HasPrefix(expr, "BatchCount("):
+		return "(" + strconv.FormatInt(f.batches, 10) + " int64)", nil
 	case strings.HasPrefix(expr, "IsSealed("):
 		return yes(f.sealed)
 	case strings.HasPrefix(expr, "IsBound("):

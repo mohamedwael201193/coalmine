@@ -244,8 +244,37 @@ func cmdVectors(args []string) error {
 			return err
 		}
 	}
+	// ---- coalkeys: one Register (batch 1, leaf 0) and one Revoke (batch 1, leaf 1) of a two-key batch
+	{
+		keysPath := gnoAddrRealm(deployer, "coalkeys")
+		rawA, rawB := vecKeys()
+		entA, entB := keyEntry("ed25519", rawA), keyEntry("ml-dsa-44", rawB)
+		batch := entA + "\n" + entB
+		var b strings.Builder
+		b.WriteString(e.common("coalkeys"))
+		b.WriteString(e.rootsBlock())
+		fmt.Fprintf(&b, "// raw public keys (algo, hex) and their entries <algo>:<length>:<sha256>:<keccak256>\nconst tvKeyAlgoA = %q\nconst tvKeyHexA = %q\nconst tvEntryA = %q\n", "ed25519", hx(rawA), entA)
+		fmt.Fprintf(&b, "const tvKeyAlgoB = %q\nconst tvKeyHexB = %q\nconst tvEntryB = %q\n", "ml-dsa-44", hx(rawB), entB)
+		fmt.Fprintf(&b, "// batch 1 of account tvAddr02: entries A, B; payload %q\nconst tvBatch = %q\nconst tvRegLeaf = 0\nconst tvRevLeaf = 1\n", registerPayload(1, batch), batch)
+		b.WriteString(e.proofConst("tvRegProof", e.a, sealPath, keysPath, k2.Addr, 0, 0, registerPayload(1, batch)))
+		b.WriteString(e.proofConst("tvRevProof", e.a, sealPath, keysPath, k2.Addr, 0, 1, revokePayload(1)))
+		if err := writeVec(filepath.Join(gno, "r", "coalkeys"), b.String()); err != nil {
+			return err
+		}
+	}
 	// ---- vaultcore4 has no keys; nothing to write
 	_ = k0
 	fmt.Fprintln(stdout, "vectors written under", gno)
 	return nil
+}
+
+// vecKeys are the two public keys of the coalkeys vectors: 32 bytes, and 1312 bytes (the size of an ML-DSA-44
+// public key; only digests go on chain, so the size does not matter).
+func vecKeys() (a, b []byte) {
+	a = shaH([]byte("coalkeys/vector/A"))
+	b = make([]byte, 1312)
+	for i := 0; i < len(b); i += 32 {
+		copy(b[i:], shaH([]byte("coalkeys/vector/B/"+strconv.Itoa(i))))
+	}
+	return a, b
 }

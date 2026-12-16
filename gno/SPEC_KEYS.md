@@ -14,3 +14,9 @@ LAWS.md, "User Accounts", first item: the Quantum Recovery Commit must be one "t
 - `Render`: home (what it is, live counters, how to import), `account/<addr>` (batches, entries with digests shortened, revoked flag, block), `ai` JSON like the other v4 realms. Validate the path; never echo raw input.
 - Events: `Register` (addr, batch, count, leaf), `Revoke` (addr, batch, leaf).
 - An account with no FINAL seal is refused by Authorize.
+
+## As built (gno/r/coalkeys)
+
+- Same API as above. `Revoke` checks that the batch exists and is not revoked before it looks at the signature, so a refused call burns no leaf. `Batch` returns `""` for a batch that does not exist. `KeyCount` counts distinct live keys: a key held by two live batches counts once, and stays registered until both are revoked (an index entry per `addr|entry` keeps the number of live batches that hold it).
+- `Render`: `""`, `ai`, `account/<addr>[/<page>]` (10 batches a page, newest first), `account/<addr>/batch/<n>` (at most 128 rows). Anything else is "Not found" and nothing from the path is echoed.
+- Measured in the test VM (`gno test -v`, one call alone, the Authorize proof check included): Register 1 key 18.6M gas, 64 keys 217M, 128 keys 430M; Revoke of a 128-key batch 216M; `IsRegistered` of a 32-byte key 4.6M. Storage (filetest, first batch of a new account): +5,468 B for 1 key, +161,177 B for 64, +319,514 B for 128 (about 2.5 KB a key: the batch text and one index node per key). At 100 ugnot per byte that is 0.55 GNOT for 1 key and about 32 GNOT for 128. Not measured on a node.

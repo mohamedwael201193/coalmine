@@ -97,8 +97,12 @@ Third-review safety (`gno/BUILD_V4.md`, "Changes after third review"): `escalate
 | `rotate --addr G --epoch E --out F` | wallet phrase, old recovery, new recovery | unsigned `Rotate` tx (always leaf 63, the leaf reserved for it; the new words must be brand new) |
 | `authorize --addr G --consumer C --payload P --leaf L --epoch E` | recovery | base64 proof for `coalseal.Authorize` |
 | `spend --addr G --consumer coalvault\|coaltips --to T --amount N --leaf L --epoch E --out F` | recovery | unsigned `Spend` / `Withdraw` tx |
+| `keys --addr G --keys FILE --batch N --leaf L --epoch E --out F` | recovery | unsigned `coalkeys.Register` of 1 to 128 public keys. FILE has one key per line, `<algo> <hex>`; the tool hashes them (SHA-256 and Keccak-256), prints the entries `<algo>:<length>:<sha256>:<keccak256>`, and signs `register:N:...` with one-time key L. N must be `coalkeys.BatchCount + 1` (checked on chain) |
+| `keys-revoke --addr G --batch N --leaf L --epoch E --out F` | recovery | unsigned `coalkeys.Revoke` of batch N (signs `revoke:N`; checked against `BatchCount`) |
 | `derive --account N --index I [--ancestor]` | wallet | address, account xpub, coin key with `--ancestor` |
 | `vectors --repo DIR` | none | writes the Gno test vector files (see below) |
+
+`keys` and `keys-revoke` take the same `--net`, `--chain-id`, `--remote` and `--epoch` flags as `spend`, ask the RPC which network it is before signing, check the seal, the epoch, the recovery words and the leaf on chain, and record the leaf in the same ledger. `keys` asks for `40M + 7M per key` gas (measured in the test VM: 18.6M for 1 key, 217M for 64, 430M for 128), `keys-revoke` for 500M (216M measured for 128 keys). A key file is refused when it has a bad algorithm name (1 to 32 characters of `a-z`, `0-9`, `-`), odd or empty hex, a key over 1,000,000 bytes, a repeated key, no key, or more than 128 keys.
 
 All flags accept `--json`. The proof argument is standard base64 of 33,152 bytes (44,204 characters), which is
 how a `[]byte` argument is passed to a realm function.
@@ -107,7 +111,7 @@ how a `[]byte` argument is passed to a realm function.
 
 `lamport.go` implements the one-time signatures from the spec without sharing any code with the Gno
 packages. `rescue vectors --repo ../..` writes `vectors_test.gno` into `gno/p/lamport2`, `gno/p/sealcore`,
-`gno/r/coalseal`, `gno/r/coalvault` and `gno/r/coaltips`; the Gno tests verify the Go tool's proofs, commit hash
+`gno/r/coalseal`, `gno/r/coalvault`, `gno/r/coaltips` and `gno/r/coalkeys`; the Gno tests verify the Go tool's proofs, commit hash
 and messages, and `go test` checks that the committed files are exactly what the tool writes now.
 
 ```

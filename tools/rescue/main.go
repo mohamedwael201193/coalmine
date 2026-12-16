@@ -52,6 +52,8 @@ const usage = `rescue <command> [flags]   (secret phrases on stdin, never in arg
   authorize        recovery words, --addr --consumer --payload --leaf: one-time proof for coalseal.Authorize (base64)
   spend            recovery words, --addr --consumer coalvault|coaltips --to --amount --leaf --out: unsigned MsgCall
                    of Spend / Withdraw; the proof is ~44 KB of base64, so use --out
+  keys             recovery words, --addr --keys FILE (one "<algo> <hex>" per line) --batch N --leaf --out: unsigned coalkeys.Register of up to 128 public keys
+  keys-revoke      recovery words, --addr --batch N --leaf --out: unsigned coalkeys.Revoke
   derive           wallet words: address, account xpub; coin key with --ancestor
 
 common: --registry (default coalseal) --consumer (default coalvault) --owner (default ` + deployer + `)
@@ -279,6 +281,10 @@ func run(args []string) error {
 		return cmdAuthorize(rest)
 	case "spend":
 		return cmdSpend(rest)
+	case "keys":
+		return cmdKeys(rest)
+	case "keys-revoke":
+		return cmdKeysRevoke(rest)
 	case "vectors":
 		return cmdVectors(rest)
 	}
@@ -319,7 +325,7 @@ func (c *common) needAddr() error {
 
 func (c *common) maybeTx(from, pkg, fn string, callArgs []string, gas int64) ([][2]string, error) {
 	var kv [][2]string
-	if fn != "Rotate" && fn != "Spend" && fn != "Withdraw" { // the proof is ~44 KB: keep it out of the console
+	if fn != "Rotate" && fn != "Spend" && fn != "Withdraw" && fn != "Register" && fn != "Revoke" { // the proof is ~44 KB: keep it out of the console
 		argsJSON, _ := json.Marshal(callArgs)
 		kv = append(kv, [2]string{"call", pkg + "." + fn}, [2]string{"args_json", string(argsJSON)})
 	} else {

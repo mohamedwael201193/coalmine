@@ -594,7 +594,7 @@ func TestCommittedVectorsAreCurrent(t *testing.T) {
 	if _, _, err := runCmd(t, "", "vectors", "--repo", tmp); err != nil {
 		t.Fatal(err)
 	}
-	for _, rel := range []string{"p/lamport2", "p/sealcore", "r/coalseal", "r/coalvault", "r/coaltips"} {
+	for _, rel := range []string{"p/lamport2", "p/sealcore", "r/coalseal", "r/coalvault", "r/coaltips", "r/coalkeys"} {
 		want, err := os.ReadFile(filepath.Join(tmp, "gno", filepath.FromSlash(rel), "vectors_test.gno"))
 		if err != nil {
 			t.Fatal(err)
