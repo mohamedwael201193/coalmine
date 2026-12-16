@@ -108,7 +108,7 @@ func TestSecretsNeverPrinted(t *testing.T) {
 		{lines(testRecA), []string{"seal-key"}},
 		{lines(testMnemonic, testRecA), []string{"commit"}},
 		{lines(testMnemonic, testRecA), []string{"seal-xpub", "--salt", strings.Repeat("ab", 32)}},
-		{lines(testRecA, testRecB), []string{"rotate", "--addr", "g1x", "--leaf", "1"}},
+		{lines(testRecA, testRecB), []string{"rotate", "--addr", "g1x"}},
 		{lines(testRecA), []string{"authorize", "--addr", "g1x", "--payload", "p", "--leaf", "1"}},
 	} {
 		o, e, err := runCmd(t, tc.in, tc.args...)
@@ -168,7 +168,7 @@ func TestLamportSignVerifyAndTamper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	msg := []byte(authMessage("onyx-1", "gno.land/r/x/coalseal", "gno.land/r/x/coaltips", "g1abc", hx(l.RootSha), 0, 3, "withdraw:g1to:1000"))
+	msg := []byte(authMessage("onyx-1", "gno.land/r/x/coalseal", "gno.land/r/x/coaltips", "g1abc", hx(l.RootSha), hx(l.RootKec), 0, 3, "withdraw:g1to:1000"))
 	p, err := l.Sign(3, msg)
 	if err != nil || len(p) != lProofLen {
 		t.Fatal("sign", err, len(p))
@@ -284,9 +284,25 @@ func TestCommitAndSealXpubConsistent(t *testing.T) {
 		args[4] != hx(l.RootSha) || args[5] != hx(l.RootKec) || args[6] != salt {
 		t.Fatalf("SealWithXpub args %v", args)
 	}
-	want := sha([]byte("coalseal:commit:v4:"), []byte(k.Addr), l.RootSha, l.RootKec, mustHex(salt), sha(k.XPub, k.XChain))
-	if c["h"] != hx(want) {
+	want := sha([]byte("coalseal:commit:v4:xpub:"), []byte(k.Addr), l.RootSha, l.RootKec, mustHex(salt), sha(k.XPub, k.XChain))
+	if c["h"] != hx(want) || c["h_xpub"] != hx(want) {
 		t.Fatal("h formula mismatch")
+	}
+	wantA := sha([]byte("coalseal:commit:v4:ancestor:"), []byte(k.Addr), l.RootSha, l.RootKec, mustHex(salt), k.Coin.k[:], k.Coin.c[:], []byte{0, 0, 0, 0}, []byte{0, 0, 0, 0})
+	if c["h_ancestor"] != hx(wantA) || c["h_ancestor"] == c["h_xpub"] {
+		t.Fatal("ancestor commit formula mismatch: it must bind k, c, account, index")
+	}
+	// each tier has its own Commit transaction
+	ca := jsonOut(t, in, "commit", "--salt", salt, "--kind", "ancestor")
+	if ca["h"] != hx(wantA) {
+		t.Fatal("--kind ancestor must commit the ancestor hash")
+	}
+	if _, _, err := runCmd(t, in, "commit", "--salt", salt, "--kind", "nope"); err == nil {
+		t.Fatal("bad --kind")
+	}
+	// the escalate output carries the ancestor commit hash
+	if e := jsonOut(t, in, "escalate", "--salt", salt); e["h"] != hx(wantA) {
+		t.Fatal("escalate must report the ancestor commit")
 	}
 	if _, _, err := runCmd(t, in, "seal-xpub"); err == nil {
 		t.Fatal("seal-xpub without salt must fail")
@@ -305,13 +321,17 @@ func TestCommitHashVector(t *testing.T) {
 	k, _ := derive(testMnemonic, 0, 0)
 	seed, _ := recoverySeed(testRecA)
 	l, _ := newLamport(seed)
-	h := commitHash(k.Addr, l.RootSha, l.RootKec, bytes.Repeat([]byte{0x42}, 32), k.XPub, k.XChain)
+	h := commitHashXpub(k.Addr, l.RootSha, l.RootKec, bytes.Repeat([]byte{0x42}, 32), k.XPub, k.XChain)
 	data, err := os.ReadFile(filepath.Join("..", "..", "gno", "p", "sealcore", "vectors_test.gno"))
 	if err != nil {
 		t.Skip("gno vectors not present")
 	}
 	if m := regexp.MustCompile(`const tvCommitA = "([0-9a-f]+)"`).FindSubmatch(data); m == nil || string(m[1]) != hx(h) {
 		t.Fatal("commit hash differs from the committed Gno vector")
+	}
+	ha := commitHashAncestor(k.Addr, l.RootSha, l.RootKec, bytes.Repeat([]byte{0x42}, 32), k.Coin.k[:], k.Coin.c[:], 0, 0)
+	if m := regexp.MustCompile(`const tvCommitAncA = "([0-9a-f]+)"`).FindSubmatch(data); m == nil || string(m[1]) != hx(ha) {
+		t.Fatal("ancestor commit hash differs from the committed Gno vector")
 	}
 }
 
@@ -340,7 +360,7 @@ func TestEscalateArgsAndWarning(t *testing.T) {
 func TestRotateArgsAndProof(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "rot.json")
 	addr := "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773"
-	m := jsonOut(t, lines(testRecA, testRecB), "rotate", "--addr", addr, "--leaf", "4", "--epoch", "2", "--out", out)
+	m := jsonOut(t, lines(testRecA, testRecB), "rotate", "--addr", addr, "--epoch", "2", "--out", out)
 	b, err := os.ReadFile(out)
 	if err != nil {
 		t.Fatal(err)
@@ -354,7 +374,7 @@ func TestRotateArgsAndProof(t *testing.T) {
 	sb, _ := recoverySeed(testRecB)
 	la, _ := newLamport(sa)
 	lb, _ := newLamport(sb)
-	if a[0] != addr || a[1] != hx(lb.RootSha) || a[2] != hx(lb.RootKec) || a[3] != "4" {
+	if a[0] != addr || a[1] != hx(lb.RootSha) || a[2] != hx(lb.RootKec) || a[3] != "63" {
 		t.Fatalf("rotate args %v", a[:4])
 	}
 	proof, err := base64.StdEncoding.DecodeString(a[4])
@@ -362,18 +382,18 @@ func TestRotateArgsAndProof(t *testing.T) {
 		t.Fatal("proof is standard base64 of 33152 bytes")
 	}
 	registry := realmPath(deployer, "coalseal")
-	msg := authMessage("onyx-1", registry, registry, addr, hx(la.RootSha), 2, 4, rotatePayload(hx(lb.RootSha), hx(lb.RootKec)))
-	if m["message"] != msg || !lamportVerify([]byte(msg), 4, proof, la.RootSha, la.RootKec) {
+	msg := authMessage("onyx-1", registry, registry, addr, hx(la.RootSha), hx(la.RootKec), 2, 63, rotatePayload(hx(lb.RootSha), hx(lb.RootKec)))
+	if m["message"] != msg || !lamportVerify([]byte(msg), 63, proof, la.RootSha, la.RootKec) {
 		t.Fatal("the rotation proof must verify under the OLD roots over the documented message (epoch 2)")
 	}
-	if lamportVerify([]byte(msg), 4, proof, lb.RootSha, lb.RootKec) {
+	if lamportVerify([]byte(msg), 63, proof, lb.RootSha, lb.RootKec) {
 		t.Fatal("not under the new roots")
 	}
-	if _, _, err := runCmd(t, lines(testRecA, testRecB), "rotate", "--leaf", "4"); err == nil {
+	if _, _, err := runCmd(t, lines(testRecA, testRecB), "rotate"); err == nil {
 		t.Fatal("rotate needs --addr")
 	}
-	if _, _, err := runCmd(t, lines(testRecA, testRecB), "rotate", "--addr", addr, "--leaf", "64"); err == nil {
-		t.Fatal("leaf range")
+	if _, _, err := runCmd(t, lines(testRecA, testRecB), "rotate", "--addr", addr, "--leaf", "4"); err == nil {
+		t.Fatal("rotate has no --leaf: it always uses the reserved leaf 63")
 	}
 }
 
@@ -384,7 +404,7 @@ func TestAuthorizeProofAndEpoch(t *testing.T) {
 	seed, _ := recoverySeed(testRecA)
 	l, _ := newLamport(seed)
 	want := "coalseal:authorize:v4:gnoland-1:gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaltips:" +
-		addr + ":" + hx(l.RootSha) + ":3:9:withdraw:g1to:5"
+		addr + ":" + hx(l.RootSha) + ":" + hx(l.RootKec) + ":3:9:withdraw:g1to:5"
 	if m["message"] != want {
 		t.Fatalf("message %s", m["message"])
 	}
@@ -398,6 +418,7 @@ func TestAuthorizeProofAndEpoch(t *testing.T) {
 	for _, args := range [][]string{
 		{"authorize", "--addr", addr, "--leaf", "1"},                          // no payload
 		{"authorize", "--addr", addr, "--payload", "x", "--leaf", "64"},       // leaf out of range
+		{"authorize", "--addr", addr, "--payload", "x", "--leaf", "63"},       // reserved for rotate
 		{"authorize", "--payload", "x", "--leaf", "1"},                        // no addr
 		{"authorize", "--addr", addr, "--payload", "x", "--leaf", "1", "--epoch", "-1"},
 		{"authorize", "--addr", addr, "--payload", strings.Repeat("x", 1025), "--leaf", "1"},
@@ -435,7 +456,7 @@ func TestSpendTxFiles(t *testing.T) {
 		if err != nil || len(msg.Args[4]) != 44204 {
 			t.Fatal("proof argument must be 44204 base64 characters")
 		}
-		full := authMessage("onyx-1", realmPath(deployer, "coalseal"), msg.PkgPath, addr, hx(l.RootSha), 1, 7, tc.payload)
+		full := authMessage("onyx-1", realmPath(deployer, "coalseal"), msg.PkgPath, addr, hx(l.RootSha), hx(l.RootKec), 1, 7, tc.payload)
 		if !lamportVerify([]byte(full), 7, proof, l.RootSha, l.RootKec) {
 			t.Fatal("proof does not verify over the documented message")
 		}
@@ -448,6 +469,7 @@ func TestSpendTxFiles(t *testing.T) {
 		{"spend", "--addr", addr, "--to", to, "--amount", "5", "--leaf", "1"},                                 // no --out
 		{"spend", "--addr", addr, "--to", to, "--amount", "0", "--leaf", "1", "--out", "x"},                   // amount
 		{"spend", "--addr", addr, "--to", to, "--amount", "5", "--leaf", "64", "--out", filepath.Join(t.TempDir(), "x")},
+		{"spend", "--addr", addr, "--to", to, "--amount", "5", "--leaf", "63", "--out", filepath.Join(t.TempDir(), "x")},
 		{"spend", "--addr", addr, "--consumer", "gno.land/r/other/thing", "--to", to, "--amount", "5", "--leaf", "1", "--out", filepath.Join(t.TempDir(), "x")},
 	} {
 		if _, _, err := runCmd(t, lines(testRecA), args...); err == nil {

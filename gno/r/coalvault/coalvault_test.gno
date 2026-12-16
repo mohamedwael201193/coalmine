@@ -18,7 +18,7 @@ var (
 	gasReqID   int64
 	thiefReqID int64
 	sgThief    = newSigner("vault-thief", 0, 1)
-	sgOwner    = newSigner("vault-owner", 0, 1, 2, 3)
+	sgOwner    = newSigner("vault-owner", 0, 1, 2, 3, 63)
 	ownerSalt  = fill32(0x51)
 	spendProof []byte
 )
@@ -26,7 +26,11 @@ var (
 func roots(s *tsigner) (string, string) { return hx(s.rootSha), hx(s.rootKec) }
 
 func spendMsg(addr, to address, amount int64, leaf int, rootSha string, epoch int) []byte {
-	return []byte(sealcore.AuthMessage("dev", sealPath, realmPath, addr, rootSha, epoch, leaf, vaultcore4.SpendPayload(to, amount)))
+	kec := hx(sgThief.rootKec)
+	if rootSha == hx(sgOwner.rootSha) {
+		kec = hx(sgOwner.rootKec)
+	}
+	return []byte(sealcore.AuthMessage("dev", sealPath, realmPath, addr, rootSha, kec, epoch, leaf, vaultcore4.SpendPayload(to, amount)))
 }
 
 func TestMainnetParamsSelected(cur realm, t *testing.T) {
@@ -50,6 +54,7 @@ func TestGas01Deposit(cur realm, t *testing.T) {
 	asPaying(carol, 1000000)
 	testing.SetRealm(testing.NewUserRealm(carol))
 	Deposit(cross(cur))
+	testing.SetOriginSend(nil) // one call per transaction: no coins on the next one
 	if BalanceOf(carol) != 1000000 {
 		t.Fatal("deposit")
 	}
@@ -139,6 +144,7 @@ func TestOwnerDepositAndThiefRequest(cur realm, t *testing.T) {
 	asPaying(tvAddr00, 5000000)
 	testing.SetRealm(testing.NewUserRealm(tvAddr00))
 	Deposit(cross(cur))
+	testing.SetOriginSend(nil) // one call per transaction: no coins on the next one
 	// a thief holding the leaked key of tvAddr00 requests everything: before any seal it is pending
 	thiefReqID = Request(cross(cur), tvAtkAddr, 5000000)
 	if thiefReqID <= 0 || BalanceOf(tvAddr00) != 0 {
@@ -302,6 +308,7 @@ func TestCanaryTrip(cur realm, t *testing.T) {
 	asPaying(alice, 1000)
 	testing.SetRealm(testing.NewUserRealm(alice))
 	Deposit(cross(cur))
+	testing.SetOriginSend(nil) // one call per transaction: no coins on the next one
 	as(alice)
 	testing.SetRealm(testing.NewUserRealm(alice))
 	pend := Request(cross(cur), bob, 500)

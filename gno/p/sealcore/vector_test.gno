@@ -17,9 +17,13 @@ func b64d(t *testing.T, s string) []byte {
 // messages and its proofs are accepted here, and nothing else is.
 func TestVectorsFromGoTool(t *testing.T) {
 	// commit formula
-	h := CommitHash(tvAddr00, unhex(tvRootShaA), unhex(tvRootKecA), unhex(tvSalt), XpubDigest(unhex(tvAcct0Pub), unhex(tvAcct0Chain)))
+	h := CommitHashXpub(tvAddr00, unhex(tvRootShaA), unhex(tvRootKecA), unhex(tvSalt), XpubDigest(unhex(tvAcct0Pub), unhex(tvAcct0Chain)))
 	if hx(h) != tvCommitA {
-		t.Fatal("commit hash differs from the Go tool: " + hx(h))
+		t.Fatal("xpub commit hash differs from the Go tool: " + hx(h))
+	}
+	ha := CommitHashAncestor(tvAddr00, unhex(tvRootShaA), unhex(tvRootKecA), unhex(tvSalt), unhex(tvKCoin), unhex(tvCCoin), 0, 0)
+	if hx(ha) != tvCommitAncA {
+		t.Fatal("ancestor commit hash differs from the Go tool: " + hx(ha))
 	}
 	r := newR(t)
 	if r.Config().Instance != tvRegistry || testConsumer != tvConsumer {
@@ -38,6 +42,9 @@ func TestVectorsFromGoTool(t *testing.T) {
 	mustErrHas(t, r.Authorize(tvAddr02, tvAuthLeaf, testConsumer, tvAuthPayload, proofA, 141), "already used", "replay")
 
 	// rotate A -> B with the Go-made rotation proof; relayed by anyone
+	if tvRotLeaf != RotateLeaf {
+		t.Fatal("the vector rotates with the reserved leaf")
+	}
 	rot := RotateInput{Caller: bob, Addr: tvAddr02, NewShaHex: tvRootShaB, NewKecHex: tvRootKecB, Leaf: tvRotLeaf, Proof: b64d(t, tvRotProofAB)}
 	bad := rot
 	bad.NewKecHex = tvRootKecA
@@ -59,8 +66,8 @@ func TestVectorsFromGoTool(t *testing.T) {
 
 // The message text is exactly what the Go tool signs.
 func TestAuthMessageFormat(t *testing.T) {
-	got := AuthMessage("dev", "gno.land/r/x/coalseal", "gno.land/r/x/coalvault", tvAddr00, tvRootShaA, 2, 9, "spend:g1to:5")
-	want := "coalseal:authorize:v4:dev:gno.land/r/x/coalseal:gno.land/r/x/coalvault:" + string(tvAddr00) + ":" + tvRootShaA + ":2:9:spend:g1to:5"
+	got := AuthMessage("dev", "gno.land/r/x/coalseal", "gno.land/r/x/coalvault", tvAddr00, tvRootShaA, tvRootKecA, 2, 9, "spend:g1to:5")
+	want := "coalseal:authorize:v4:dev:gno.land/r/x/coalseal:gno.land/r/x/coalvault:" + string(tvAddr00) + ":" + tvRootShaA + ":" + tvRootKecA + ":2:9:spend:g1to:5"
 	if got != want {
 		t.Fatal("message format: " + got)
 	}

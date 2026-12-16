@@ -7,10 +7,10 @@ import (
 
 // Four independent root sets. Leaves 0..3 of each are real one-time keys.
 var (
-	sgA = newSigner("A", 0, 1, 2, 3)
-	sgB = newSigner("B", 0, 1, 2, 3)
-	sgC = newSigner("C", 0, 1, 2, 3)
-	sgD = newSigner("D", 0, 1, 2, 3)
+	sgA = newSigner("A", 0, 1, 2, 3, 63)
+	sgB = newSigner("B", 0, 1, 2, 3, 63)
+	sgC = newSigner("C", 0, 1, 2, 3, 63)
+	sgD = newSigner("D", 0, 1, 2, 3, 63)
 )
 
 func roots(s *tsigner) (string, string) { return hx(s.rootSha), hx(s.rootKec) }
@@ -119,16 +119,17 @@ func TestMalformedInputEveryEntry(t *testing.T) {
 	}
 	// Authorize and Rotate on an unbound account, and with garbage arguments
 	mustErrHas(t, r.Authorize(tvAddr00, 0, testConsumer, "x", nil, 200), "not sealed", "authorize unbound")
+	mustErrHas(t, r.Authorize(tvAddr00, 63, testConsumer, "x", nil, 200), "reserved", "leaf 63 is reserved for Rotate")
 	mustErrHas(t, r.Authorize(tvAddr00, -1, testConsumer, "x", nil, 200), "leaf must be", "authorize leaf -1")
 	mustErrHas(t, r.Authorize(tvAddr00, 64, testConsumer, "x", nil, 200), "leaf must be", "authorize leaf 64")
 	mustErrHas(t, r.Authorize(tvAddr00, 0, testConsumer, strings.Repeat("x", MaxPayload+1), nil, 200), "payload too long", "payload cap")
-	_, err = r.Rotate(RotateInput{Caller: alice, Addr: tvAddr00, NewShaHex: sha, NewKecHex: kec, Leaf: 0}, 200)
+	_, err = r.Rotate(RotateInput{Caller: alice, Addr: tvAddr00, NewShaHex: sha, NewKecHex: kec, Leaf: 63}, 200)
 	mustErr(t, err, "rotate unbound")
 	_, err = r.Rotate(RotateInput{Caller: alice, Addr: address("zz"), NewShaHex: sha, NewKecHex: kec}, 200)
 	mustErr(t, err, "rotate bad address")
 	_, err = r.Rotate(RotateInput{Caller: alice, Addr: tvAddr00, NewShaHex: "00", NewKecHex: kec}, 200)
 	mustErr(t, err, "rotate bad roots")
-	if r.Totals().Sealed != 0 || r.Totals().Events != 0 || r.Totals().Commits != 1 {
+	if r.Totals().Sealed != 0 || r.Totals().Events != 0 || r.Totals().Commits != 2 {
 		t.Fatal("malformed input must change nothing")
 	}
 	if r.NextLeaf(tvAddr00) != -1 || r.LeafUsed(tvAddr00, 0) || r.LeafUsed(tvAddr00, 99) {
@@ -219,61 +220,71 @@ func TestR2HigherTierReplacesProvisional(t *testing.T) {
 	}
 }
 
-// R3: same tier, strictly earlier commit wins, ties keep the existing; a lower tier never replaces a higher one.
-func TestR3SameTierEarlierCommitAndNoDowngrade(t *testing.T) {
+// R3: within a tier the first binding stands; a lower or equal tier never replaces. Only a
+// strictly higher tier does, so a seal is replaced at most twice.
+func TestR3FirstBindingOfATierStands(t *testing.T) {
 	a, ak := roots(sgA)
 	b, bk := roots(sgB)
 	c, ck := roots(sgC)
 
-	// xpub vs xpub
+	// xpub vs xpub: even a strictly EARLIER commit does not replace
 	r := newR(t)
-	r.ownerCommit(t, alice, a, ak, salt(1), 100) // first
-	r.ownerCommit(t, bob, b, bk, salt(2), 101)   // later
-	r.ownerCommit(t, bob, c, ck, salt(3), 101)   // ties with B
+	r.ownerCommit(t, alice, a, ak, salt(1), 100) // first commit
+	r.ownerCommit(t, bob, b, bk, salt(2), 101)   // later commit
 	_, err := r.SealWithXpub(xpubIn(tvAddr00, b, bk, salt(2)), 110)
 	mustOK(t, err, "B seals first with the later commit")
-	_, err = r.SealWithXpub(xpubIn(tvAddr00, c, ck, salt(3)), 111)
-	mustErrHas(t, err, "earlier or equal commit", "tie keeps the existing")
+	_, err = r.SealWithXpub(xpubIn(tvAddr00, a, ak, salt(1)), 111)
+	mustErrHas(t, err, "higher tier", "an earlier commit does not replace the first xpub seal")
 	_, err = r.SealWithXpub(xpubIn(tvAddr00, b, bk, salt(2)), 111)
-	mustErrHas(t, err, "already sealed", "same roots again")
-	v, err := r.SealWithXpub(xpubIn(tvAddr00, a, ak, salt(1)), 112)
-	mustOK(t, err, "the strictly earlier commit overrides")
-	if v.RootShaHex != a || v.Overrides != 1 || v.BindHeight != 112 {
-		t.Fatal("override view")
+	mustErrHas(t, err, "higher tier", "same roots again")
+	if v := r.Binding(tvAddr00, 112); v.RootShaHex != b || v.BindHeight != 110 || v.Overrides != 0 {
+		t.Fatal("the first xpub seal must stand untouched")
 	}
-	_, err = r.SealWithXpub(xpubIn(tvAddr00, b, bk, salt(2)), 113)
-	mustErrHas(t, err, "earlier or equal commit", "the later commit cannot come back")
 
-	// ancestor vs ancestor
+	// ancestor vs ancestor: the first stands, an earlier commit changes nothing
 	r = newR(t)
 	r.ownerCommit(t, alice, a, ak, salt(1), 100)
 	r.ownerCommit(t, bob, b, bk, salt(2), 101)
 	_, err = r.Escalate(escIn(bob, b, bk, salt(2)), 110)
 	mustOK(t, err, "ancestor B")
 	_, err = r.Escalate(escIn(bob, b, bk, salt(2)), 111)
-	mustErrHas(t, err, "already sealed", "same ancestor roots")
-	v, err = r.Escalate(escIn(alice, a, ak, salt(1)), 112)
-	mustOK(t, err, "earlier ancestor commit overrides")
-	if v.RootShaHex != a || v.BindHeight != 112 {
-		t.Fatal("ancestor override view")
+	mustErrHas(t, err, "higher tier", "same ancestor roots")
+	_, err = r.Escalate(escIn(alice, a, ak, salt(1)), 112)
+	mustErrHas(t, err, "higher tier", "an earlier ancestor commit does not replace the first ancestor seal")
+	if v := r.Binding(tvAddr00, 113); v.RootShaHex != b || v.BindHeight != 110 {
+		t.Fatal("the first ancestor seal must stand")
 	}
-	_, err = r.Escalate(escIn(bob, b, bk, salt(2)), 113)
-	mustErrHas(t, err, "earlier or equal commit", "later ancestor commit loses")
 
-	// no downgrade: an xpub proof never replaces an ancestor binding, even with an earlier commit
+	// no downgrade: an xpub proof never replaces an ancestor binding, a key seal neither
 	r = newR(t)
 	r.ownerCommit(t, alice, a, ak, salt(1), 90)
 	r.ownerCommit(t, bob, b, bk, salt(2), 100)
 	_, err = r.Escalate(escIn(bob, b, bk, salt(2)), 110)
 	mustOK(t, err, "ancestor")
 	_, err = r.SealWithXpub(xpubIn(tvAddr00, a, ak, salt(1)), 111)
-	mustErrHas(t, err, "outranks", "xpub vs ancestor")
-	// ... and a key seal cannot either (R1)
+	mustErrHas(t, err, "higher tier", "xpub vs ancestor")
 	_, err = r.SealWithKey(keyIn(tvAddr00, c, ck), 111)
 	mustErr(t, err, "key vs ancestor")
 	if r.Binding(tvAddr00, 111).RootShaHex != b {
 		t.Fatal("ancestor binding must stay")
 	}
+
+	// a seal is replaced at most twice: key -> xpub -> ancestor, then nothing
+	r = newR(t)
+	r.ownerCommit(t, bob, a, ak, salt(1), 90)
+	r.ownerCommit(t, bob, b, bk, salt(2), 90)
+	r.ownerCommit(t, bob, c, ck, salt(3), 90)
+	_, err = r.SealWithKey(keyIn(tvAddr00, a, ak), 100)
+	mustOK(t, err, "key")
+	_, err = r.SealWithXpub(xpubIn(tvAddr00, b, bk, salt(2)), 101)
+	mustOK(t, err, "xpub replaces key")
+	_, err = r.Escalate(escIn(bob, c, ck, salt(3)), 102)
+	mustOK(t, err, "ancestor replaces xpub")
+	if v := r.Binding(tvAddr00, 103); v.Overrides != 2 || v.Tier != TierAncestor {
+		t.Fatal("two replacements at most")
+	}
+	_, err = r.Escalate(escIn(bob, a, ak, salt(1)), 103)
+	mustErr(t, err, "no third replacement")
 }
 
 // R4: every replacement restarts the window of the new tier.
@@ -359,22 +370,18 @@ func TestR5BoundaryHeights(t *testing.T) {
 			mustErrHas(t, err, "final", "ancestor at D2")
 		}
 	}
-	// tier 2, D2 = 20: bound at 110, final at 130; an earlier ancestor commit replaces only before that
+	// tier 2, D2 = 20: bound at 110, final at 130; nothing replaces it, before or at finality
 	for _, tc := range []struct {
-		h  int64
-		ok bool
-	}{{129, true}, {130, false}} {
+		h    int64
+		want string
+	}{{129, "higher tier"}, {130, "final"}} {
 		r := newR(t)
 		r.ownerCommit(t, bob, a, ak, salt(1), 90)
 		r.ownerCommit(t, bob, c, ck, salt(2), 100)
 		_, err := r.Escalate(escIn(bob, c, ck, salt(2)), 110)
 		mustOK(t, err, "ancestor seal")
 		_, err = r.Escalate(escIn(bob, a, ak, salt(1)), tc.h)
-		if tc.ok {
-			mustOK(t, err, "earlier ancestor commit at D2-1")
-		} else {
-			mustErrHas(t, err, "final", "earlier ancestor commit at D2")
-		}
+		mustErrHas(t, err, tc.want, "second ancestor proof")
 	}
 }
 
@@ -463,7 +470,7 @@ func TestR8ReplayMatrix(t *testing.T) {
 	mustOK(t, r.Authorize(tvAddr00, 2, testConsumer, "spend:to:7", p2, h), "untampered proof still valid")
 }
 
-// R6: Rotate.
+// R6: Rotate (leaf 63 is reserved for it).
 func TestR6Rotate(t *testing.T) {
 	a, ak := roots(sgA)
 	b, bk := roots(sgB)
@@ -472,35 +479,37 @@ func TestR6Rotate(t *testing.T) {
 	_, err := r.SealWithKey(keyIn(tvAddr00, a, ak), 100) // final at 140
 	mustOK(t, err, "key seal")
 	rp := RotatePayload(b, bk)
-	proof := signAuth(t, r, sgA, tvAddr00, testInstance, 0, rp, 100)
-	in := RotateInput{Caller: alice, Addr: tvAddr00, NewShaHex: b, NewKecHex: bk, Leaf: 0, Proof: proof}
+	proof := signAuth(t, r, sgA, tvAddr00, testInstance, 63, rp, 100)
+	in := RotateInput{Caller: alice, Addr: tvAddr00, NewShaHex: b, NewKecHex: bk, Leaf: 63, Proof: proof}
 
 	// a provisional binding cannot rotate (final minus one), a final one can (final)
 	_, err = r.Rotate(in, 139)
 	mustErrHas(t, err, "provisional", "rotate at final-1")
-	// a session key is refused, even with a valid signature
-	sess := in
-	sess.IsSession = true
-	_, err = r.Rotate(sess, 140)
-	mustErrHas(t, err, "session", "session key rotate")
-	// the new roots must differ from the current ones (either root equal is refused)
+	// only leaf 63 rotates
+	other := in
+	other.Leaf = 5
+	_, err = r.Rotate(other, 140)
+	mustErrHas(t, err, "leaf 63", "rotate with another leaf")
+	// roots this account has already used are refused, either root (the current roots count)
 	same := in
 	same.NewShaHex = a
 	_, err = r.Rotate(same, 140)
-	mustErrHas(t, err, "differ", "same sha root")
+	mustErrHas(t, err, "already used", "same sha root")
 	same = in
 	same.NewKecHex = ak
 	_, err = r.Rotate(same, 140)
-	mustErrHas(t, err, "differ", "same kec root")
+	mustErrHas(t, err, "already used", "same kec root")
 	// the signed payload names the new roots: a relayer cannot swap them
 	swap := in
 	swap.NewShaHex, swap.NewKecHex = c, ck
 	_, err = r.Rotate(swap, 140)
 	mustErrHas(t, err, "rejected", "relayer swaps the new roots")
-	if r.LeafUsed(tvAddr00, 0) {
+	if r.LeafUsed(tvAddr00, 63) {
 		t.Fatal("refused rotations must not burn leaves")
 	}
-	// spend one leaf first so the map is non-empty, then rotate
+	// Authorize can never use leaf 63, so rotation is always possible
+	mustErrHas(t, r.Authorize(tvAddr00, 63, testConsumer, rp, proof, 140), "reserved", "Authorize refuses leaf 63")
+	// spend leaf 3 first so the map is non-empty, then rotate
 	sp := signAuth(t, r, sgA, tvAddr00, testConsumer, 3, "spend:x:1", 140)
 	mustOK(t, r.Authorize(tvAddr00, 3, testConsumer, "spend:x:1", sp, 140), "spend leaf 3")
 	before := r.Binding(tvAddr00, 140)
@@ -517,23 +526,64 @@ func TestR6Rotate(t *testing.T) {
 	_, err = r.Rotate(in, 141)
 	mustErr(t, err, "replay of the same rotation")
 	// new roots work at once; the pre-rotation spend signature is useless
-	old := signAuth(t, r, sgB, tvAddr00, testConsumer, 1, "spend:x:2", 141) // signed now under B, epoch 1
-	mustOK(t, r.Authorize(tvAddr00, 1, testConsumer, "spend:x:2", old, 141), "new roots work at once")
+	fresh1 := signAuth(t, r, sgB, tvAddr00, testConsumer, 1, "spend:x:2", 141)
+	mustOK(t, r.Authorize(tvAddr00, 1, testConsumer, "spend:x:2", fresh1, 141), "new roots work at once")
 	mustErrHas(t, r.Authorize(tvAddr00, 3, testConsumer, "spend:x:1", sp, 141), "rejected", "pre-rotation spend signature")
 
-	// rotating BACK to the old roots does not revive pre-rotation signatures (epoch is in the message)
+	// rotating BACK to roots this account used before is refused: a burned leaf can never revive
 	back := RotatePayload(a, ak)
-	bp := signAuth(t, r, sgB, tvAddr00, testInstance, 2, back, 141)
-	v, err = r.Rotate(RotateInput{Caller: bob, Addr: tvAddr00, NewShaHex: a, NewKecHex: ak, Leaf: 2, Proof: bp}, 142)
-	mustOK(t, err, "rotate back to A")
-	if v.Epoch != 2 || v.RootShaHex != a || v.LeafMask != 0 {
-		t.Fatal("rotate back view")
+	bp := signAuth(t, r, sgB, tvAddr00, testInstance, 63, back, 141)
+	_, err = r.Rotate(RotateInput{Caller: bob, Addr: tvAddr00, NewShaHex: a, NewKecHex: ak, Leaf: 63, Proof: bp}, 142)
+	mustErrHas(t, err, "already used", "rotate back to A")
+	// a half-old pair is refused too
+	half := RotatePayload(c, ak)
+	hp := signAuth(t, r, sgB, tvAddr00, testInstance, 63, half, 141)
+	_, err = r.Rotate(RotateInput{Caller: bob, Addr: tvAddr00, NewShaHex: c, NewKecHex: ak, Leaf: 63, Proof: hp}, 142)
+	mustErrHas(t, err, "already used", "new sha with an old kec")
+	// but a brand-new pair works, again relayed by anyone
+	cp := signAuth(t, r, sgB, tvAddr00, testInstance, 63, RotatePayload(c, ck), 141)
+	v, err = r.Rotate(RotateInput{Caller: bob, Addr: tvAddr00, NewShaHex: c, NewKecHex: ck, Leaf: 63, Proof: cp}, 142)
+	mustOK(t, err, "rotate to C")
+	if v.Epoch != 2 || v.RootShaHex != c || v.LeafMask != 0 {
+		t.Fatal("second rotation view")
 	}
-	mustErrHas(t, r.Authorize(tvAddr00, 3, testConsumer, "spend:x:1", sp, 142), "rejected", "pre-rotation signature after rotating back")
-	_, err = r.Rotate(in, 142)
-	mustErr(t, err, "the first rotation proof cannot be replayed after rotating back")
+	mustErrHas(t, r.Authorize(tvAddr00, 3, testConsumer, "spend:x:1", sp, 142), "rejected", "pre-rotation signature after two rotations")
 	if err := r.CheckInvariants(200); err != nil {
 		t.Fatal(err.Error())
+	}
+}
+
+// NextLeaf never offers 63; after leaves 0..62 are used only Rotate remains.
+func TestLeaf63ReservedForRotate(t *testing.T) {
+	a, ak := roots(sgA)
+	b, bk := roots(sgB)
+	r := newR(t)
+	_, err := r.SealWithKey(keyIn(tvAddr00, a, ak), 100)
+	mustOK(t, err, "key seal")
+	if r.NextLeaf(tvAddr00) != 0 {
+		t.Fatal("first leaf")
+	}
+	// burn leaf 0..3 for real, then pretend the rest are used by setting the mask through Authorize failures: use the real signer for 0..3
+	for l := 0; l < 4; l++ {
+		p := signAuth(t, r, sgA, tvAddr00, testConsumer, l, "p", 140)
+		mustOK(t, r.Authorize(tvAddr00, l, testConsumer, "p", p, 140), "burn leaf")
+	}
+	if r.NextLeaf(tvAddr00) != 4 {
+		t.Fatal("NextLeaf after four")
+	}
+	b0 := r.get(tvAddr00)
+	var all62 uint64 = 1<<63 - 1
+	b0.leaves = all62 // leaves 0..62 used (state access in the same package)
+	if r.NextLeaf(tvAddr00) != -1 {
+		t.Fatal("NextLeaf must never offer leaf 63")
+	}
+	mustErrHas(t, r.Authorize(tvAddr00, 63, testConsumer, "p", make([]byte, 33152), 140), "reserved", "63 refused")
+	// exhausted, yet Rotate still works
+	p := signAuth(t, r, sgA, tvAddr00, testInstance, 63, RotatePayload(b, bk), 140)
+	_, err = r.Rotate(RotateInput{Caller: bob, Addr: tvAddr00, NewShaHex: b, NewKecHex: bk, Leaf: 63, Proof: p}, 140)
+	mustOK(t, err, "rotation after all 63 usable leaves are spent")
+	if r.NextLeaf(tvAddr00) != 0 {
+		t.Fatal("fresh leaves after rotation")
 	}
 }
 
@@ -545,8 +595,8 @@ func TestRotateKeepsTierAndHeights(t *testing.T) {
 	r.ownerCommit(t, bob, a, ak, salt(1), 100)
 	_, err := r.SealWithXpub(xpubIn(tvAddr00, a, ak, salt(1)), 110)
 	mustOK(t, err, "xpub seal")
-	p := signAuth(t, r, sgA, tvAddr00, testInstance, 0, RotatePayload(b, bk), 130)
-	v, err := r.Rotate(RotateInput{Caller: tvAddr00, Addr: tvAddr00, NewShaHex: b, NewKecHex: bk, Leaf: 0, Proof: p}, 130)
+	p := signAuth(t, r, sgA, tvAddr00, testInstance, 63, RotatePayload(b, bk), 130)
+	v, err := r.Rotate(RotateInput{Caller: tvAddr00, Addr: tvAddr00, NewShaHex: b, NewKecHex: bk, Leaf: 63, Proof: p}, 130)
 	mustOK(t, err, "rotate")
 	if v.Tier != TierXpub || v.BindHeight != 110 || v.CommitHeight != 100 || v.FinalHeight != 130 || !v.Final {
 		t.Fatal("tier and original heights must be kept")
@@ -614,22 +664,44 @@ func TestThreat2KeyThiefSealsFirstOwnerOverturns(t *testing.T) {
 	}
 }
 
-// Threat 3: a thief with the key AND the xpub seals tier 1; an ancestor proof inside D2 overturns it.
+// Threat 3: a thief with the key AND the xpub seals tier 1 (even with a pre-dated commit);
+// the owner's ancestor proof inside D2 overturns it, and the thief cannot answer it: the
+// first ancestor binding stands. (The review's attack: the thief copies k and c out of the
+// owner's Escalate and re-escalates with an old commit. It no longer works.)
 func TestThreat3KeyAndXpubThiefOverturnedByAncestor(t *testing.T) {
 	a, ak := roots(sgA) // thief
 	b, bk := roots(sgB) // owner
+	d, dk := roots(sgD) // thief's second try
 	r := newR(t)
-	r.ownerCommit(t, tvAddr00, a, ak, salt(1), 90) // the thief committed first
+	r.ownerCommit(t, tvAddr00, a, ak, salt(1), 1) // the thief committed long ago
 	r.ownerCommit(t, bob, b, bk, salt(2), 100)
 	_, err := r.SealWithXpub(xpubIn(tvAddr00, a, ak, salt(1)), 106)
 	mustOK(t, err, "thief seals with key + xpub")
-	// a tier 1 answer cannot win: the thief's commit is earlier
+	// a tier 1 answer cannot win: the first xpub seal stands
 	_, err = r.SealWithXpub(xpubIn(tvAddr00, b, bk, salt(2)), 110)
-	mustErrHas(t, err, "earlier or equal", "owner xpub answer loses by commit order")
+	mustErrHas(t, err, "higher tier", "owner xpub answer loses")
 	v, err := r.Escalate(escIn(bob, b, bk, salt(2)), 125)
 	mustOK(t, err, "ancestor proof at D2-1")
 	if v.RootShaHex != b || v.Kind != KindAncestor {
 		t.Fatal("owner ancestor binding")
+	}
+	// the thief now knows k and c from the owner's transaction. It commits for tier 2 NOW (the old
+	// pre-dated commits are useless: they bind the xpub, not the ancestor secret)...
+	_, _, err = r.Commit(tvAddr00, ancCommitHex(tvAddr00, d, dk, salt(5), tvKCoin, tvCCoin, 0, 0), 126)
+	mustOK(t, err, "thief commits for tier 2 after the owner's reveal")
+	// ... and a pre-dated commit made for the xpub path does not open Escalate
+	r.ownerCommit(t, tvAddr00, d, dk, salt(6), 1)
+	for _, h := range []int64{131, 140} {
+		_, err = r.Escalate(escIn(tvAddr00, d, dk, salt(5)), h)
+		mustErr(t, err, "thief re-escalates")
+		_, err = r.Escalate(escIn(tvAddr00, d, dk, salt(6)), h)
+		mustErr(t, err, "thief re-escalates with the pre-dated commit")
+	}
+	if cur := r.Binding(tvAddr00, 140); cur.RootShaHex != b || cur.Tier != TierAncestor || cur.BindHeight != 125 {
+		t.Fatal("the owner's binding must stand and its window must not restart")
+	}
+	if !r.IsSealed(tvAddr00, 145) {
+		t.Fatal("final D2 after the owner's escalate")
 	}
 	// the same answer one block later would have been too late
 	r = newR(t)
@@ -639,6 +711,66 @@ func TestThreat3KeyAndXpubThiefOverturnedByAncestor(t *testing.T) {
 	mustOK(t, err, "thief seals again")
 	_, err = r.Escalate(escIn(bob, b, bk, salt(2)), 126)
 	mustErrHas(t, err, "final", "ancestor proof at D2 is too late")
+}
+
+// The ancestor commit binds the ancestor secret: an xpub commit, a commit with another k, c,
+// account or index, or no commit at all does not open Escalate.
+func TestEscalateNeedsItsOwnCommit(t *testing.T) {
+	b, bk := roots(sgB)
+	r := newR(t)
+	_, _, err := r.Commit(bob, commitHex(tvAddr00, b, bk, salt(1), tvAcct0Pub, tvAcct0Chain), 100) // xpub commit only
+	mustOK(t, err, "xpub commit")
+	_, err = r.Escalate(escIn(bob, b, bk, salt(1)), 110)
+	mustErrHas(t, err, "no commit", "an xpub commit does not serve Escalate")
+	for _, h := range []string{
+		ancCommitHex(tvAddr00, b, bk, salt(1), tvAtkKCoin, tvAtkCCoin, 0, 0), // someone else's k, c
+		ancCommitHex(tvAddr00, b, bk, salt(1), tvKCoin, tvCCoin, 1, 0),       // other account
+		ancCommitHex(tvAddr00, b, bk, salt(1), tvKCoin, tvCCoin, 0, 1),       // other index
+		ancCommitHex(tvAddr00, b, bk, salt(9), tvKCoin, tvCCoin, 0, 0),       // other salt
+	} {
+		r.Commit(bob, h, 100)
+	}
+	_, err = r.Escalate(escIn(bob, b, bk, salt(1)), 110)
+	mustErrHas(t, err, "no commit", "commits for other secrets do not open Escalate")
+	r.ancCommit(t, bob, b, bk, salt(1), 100)
+	_, err = r.Escalate(escIn(bob, b, bk, salt(1)), 104)
+	mustErrHas(t, err, "too recent", "N-1 old")
+	_, err = r.Escalate(escIn(bob, b, bk, salt(1)), 105)
+	mustOK(t, err, "N old")
+	// and the xpub path refuses an ancestor commit
+	r2 := newR(t)
+	r2.ancCommit(t, bob, b, bk, salt(1), 100)
+	_, err = r2.SealWithXpub(xpubIn(tvAddr00, b, bk, salt(1)), 110)
+	mustErrHas(t, err, "no commit", "an ancestor commit does not serve SealWithXpub")
+}
+
+// The review's ladder attack: any number of pre-dated commits freeze nothing now, because a
+// binding is replaced only by a higher tier and the window restarts at most twice.
+func TestNoCommitLadderFreeze(t *testing.T) {
+	a, ak := roots(sgA)
+	b, bk := roots(sgB)
+	r := newR(t)
+	for i := 0; i < 30; i++ {
+		x := fill32(byte(0x80 + i))
+		r.ownerCommit(t, tvAddr00, x, x, salt(byte(i%200)), int64(1+i))
+	}
+	r.ownerCommit(t, bob, b, bk, salt(2), 50)
+	_, err := r.SealWithKey(keyIn(tvAddr00, a, ak), 100)
+	mustOK(t, err, "thief key seal")
+	_, err = r.Escalate(escIn(bob, b, bk, salt(2)), 110)
+	mustOK(t, err, "owner escalates")
+	fh := r.Binding(tvAddr00, 110).FinalHeight
+	for i := 0; i < 30; i++ {
+		x := fill32(byte(0x80 + i))
+		_, e1 := r.Escalate(escIn(tvAddr00, x, x, salt(byte(i%200))), 111+int64(i%5))
+		_, e2 := r.SealWithXpub(xpubIn(tvAddr00, x, x, salt(byte(i%200))), 111+int64(i%5))
+		if e1 == nil || e2 == nil {
+			t.Fatal("a ladder rung was accepted")
+		}
+	}
+	if v := r.Binding(tvAddr00, fh); !v.Final || v.RootShaHex != b || v.FinalHeight != fh {
+		t.Fatal("the seal must become final on schedule")
+	}
 }
 
 // Threat 5: the seed leaks after the seal is final: nothing changes.
@@ -714,12 +846,10 @@ func TestThreat7SessionKeyRefused(t *testing.T) {
 	}
 	_, err = r.SealWithKey(keyIn(tvAddr00, a, ak), 110)
 	mustOK(t, err, "master key seal")
-	p := signAuth(t, r, sgA, tvAddr00, testInstance, 0, RotatePayload(b, bk), 150)
-	_, err = r.Rotate(RotateInput{Caller: tvAddr00, IsSession: true, Addr: tvAddr00, NewShaHex: b, NewKecHex: bk, Leaf: 0, Proof: p}, 150)
-	mustErrHas(t, err, "session", "session rotate")
-	_, err = r.Rotate(RotateInput{Caller: tvAddr00, Addr: tvAddr00, NewShaHex: b, NewKecHex: bk, Leaf: 0, Proof: p}, 150)
-	mustOK(t, err, "master key rotate with the same proof")
-}
+	// Rotate has no session flag: anyone, session keys included, may relay it, the signature is the authority
+	p := signAuth(t, r, sgA, tvAddr00, testInstance, 63, RotatePayload(b, bk), 150)
+	_, err = r.Rotate(RotateInput{Caller: tvAddr00, Addr: tvAddr00, NewShaHex: b, NewKecHex: bk, Leaf: 63, Proof: p}, 150)
+	mustOK(t, err, "rotate relayed by anyone")}
 
 // Threat 9: a thief seals provisionally to lock the owner's coins: nothing can be
 // authorized while provisional, and R2 lets the owner take the account back.
@@ -762,7 +892,7 @@ func TestEventsAndPaging(t *testing.T) {
 	if got := r.Sealed(1, 5); len(got) != 1 || got[0] != tvAddr01 {
 		t.Fatal("sealed paging 2")
 	}
-	if tt := r.Totals(); tt.Sealed != 2 || tt.Events != 3 || tt.Commits != 1 {
+	if tt := r.Totals(); tt.Sealed != 2 || tt.Events != 3 || tt.Commits != 2 {
 		t.Fatal("totals: replacements must not double count accounts")
 	}
 }

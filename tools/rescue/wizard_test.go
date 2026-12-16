@@ -253,10 +253,10 @@ func TestWizardRotateWritesTx(t *testing.T) {
 		t.Fatal("rotate tx file:", err)
 	}
 	var tx callTx
-	if err := json.Unmarshal(b, &tx); err != nil || tx.Msg[0].Func != "Rotate" || tx.Msg[0].Args[3] != "1" {
-		t.Fatal("rotate must use the first unused leaf (1) and say so")
+	if err := json.Unmarshal(b, &tx); err != nil || tx.Msg[0].Func != "Rotate" || tx.Msg[0].Args[3] != "63" {
+		t.Fatal("rotate must use the reserved leaf 63")
 	}
-	if lf := loadLeaves(prot); len(lf.Used) != 1 || lf.Used[0] != 1 {
+	if lf := loadLeaves(prot); len(lf.Used) != 1 || lf.Used[0] != 63 {
 		t.Fatal("the leaf must be recorded")
 	}
 }

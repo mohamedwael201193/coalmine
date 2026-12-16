@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -368,8 +369,9 @@ func wizard() (err error) {
 		if step == "5" {
 			fmt.Fprintln(stdout)
 			fmt.Fprintln(stdout, "!!! Escalate publishes your seed's coin-level key (m/44'/118'). Coin type 118 is shared with")
-			fmt.Fprintln(stdout, "!!! Cosmos: every account of this seed, on gno.land, Cosmos Hub, Osmosis and the rest, becomes")
-			fmt.Fprintln(stdout, "!!! spendable by anyone once it lands. Move everything else this seed holds to a new seed first.")
+			fmt.Fprintln(stdout, "!!! Cosmos: afterwards EVERY other account of this seed, gno.land addresses included, Cosmos Hub, Osmosis and")
+			fmt.Fprintln(stdout, "!!! the rest, can be sealed by strangers and drained. Move the coins out of all of them to a new seed FIRST.")
+			fmt.Fprintln(stdout, "!!! It needs the h_ancestor commit from choice 3 to have landed at least 5 blocks ago.")
 			fmt.Fprintln(stdout, "!!! If you can still send from the account, choose 4 (seal with your seed) instead.")
 			a, err := ask("Type ESCALATE to build it, or press Enter to stop: ")
 			if err != nil {
@@ -394,7 +396,8 @@ func wizard() (err error) {
 	showAndCopy(text)
 	switch step {
 	case "3":
-		fmt.Fprintln(stdout, "Now go back to the site: Defend, Commit. Paste it into the box and press Commit.")
+		fmt.Fprintln(stdout, "Now go back to the site: Defend, Commit. Paste it into the box and press Commit (it commits h_xpub).")
+		fmt.Fprintln(stdout, "If you may need the last resort (choice 5), also commit h_ancestor now, the same way: each tier has its own commit.")
 		fmt.Fprintln(stdout, "Adena must be on", addr, "when you approve.")
 		fmt.Fprintln(stdout, "When it has landed, wait about a minute, then run this tool again and choose 4.")
 	case "4":
@@ -447,26 +450,18 @@ func wizardRotate() error {
 	}
 	lf := loadLeaves(addr)
 	leaf := -1
-	for i := 0; i < lLeaves && leaf < 0; i++ {
-		used := false
-		for _, u := range lf.Used {
-			used = used || u == i
+	// Rotate always uses leaf 63, the one reserved for it. Record it before signing.
+	leaf = rotateLeaf
+	if slices.Contains(lf.Used, leaf) {
+		fmt.Fprintln(stdout, "Note: this tool already signed a rotation for this address once. If it did not land, it can be tried again with the same words only if the chain still shows leaf 63 unused.")
+	} else {
+		lf.Used = append(lf.Used, leaf)
+		if err := saveLeaves(lf); err != nil {
+			return err
 		}
-		if !used {
-			if r, qerr := ch.qeval(realmPath(deployer, "coalseal"), fmt.Sprintf(`LeafUsed("%s", %d)`, addr, i)); qerr == nil && !isTrue(r) {
-				leaf = i
-			}
-		}
-	}
-	if leaf < 0 {
-		return errors.New("no unused one-time key is left, so the roots cannot be rotated")
-	}
-	lf.Used = append(lf.Used, leaf)
-	if err := saveLeaves(lf); err != nil {
-		return err
 	}
 	out := filepath.Join(saltDir(), "coalmine-rotate-"+addr+".json")
-	_, text, err := runCaptured([]string{old, nw}, "rotate", "--addr", addr, "--leaf", strconv.Itoa(leaf), "--epoch", strconv.FormatInt(epoch, 10), "--out", out, "--json")
+	_, text, err := runCaptured([]string{old, nw}, "rotate", "--addr", addr, "--epoch", strconv.FormatInt(epoch, 10), "--out", out, "--json")
 	if err != nil {
 		return err
 	}

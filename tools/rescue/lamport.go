@@ -221,19 +221,28 @@ func lamportVerify(msg []byte, leaf int, proof, rootSha, rootKec []byte) bool {
 }
 
 // authMessage mirrors sealcore.AuthMessage: the text whose per-tree digest a leaf signs.
-func authMessage(chainID, registry, consumer, addr, rootShaHex string, epoch, leaf int, payload string) string {
-	return "coalseal:authorize:v4:" + chainID + ":" + registry + ":" + consumer + ":" + addr + ":" + rootShaHex + ":" +
+func authMessage(chainID, registry, consumer, addr, rootShaHex, rootKecHex string, epoch, leaf int, payload string) string {
+	return "coalseal:authorize:v4:" + chainID + ":" + registry + ":" + consumer + ":" + addr + ":" + rootShaHex + ":" + rootKecHex + ":" +
 		strconv.Itoa(epoch) + ":" + strconv.Itoa(leaf) + ":" + payload
 }
 
 // rotatePayload mirrors sealcore.RotatePayload.
 func rotatePayload(newShaHex, newKecHex string) string { return "rotate:" + newShaHex + ":" + newKecHex }
 
-// commitHash = sha256("coalseal:commit:v4:" || addr_ascii || rootSha32 || rootKec32 || salt32 || sha256(xpub33 || xchain32)).
-func commitHash(addr string, rootSha, rootKec, salt, xpub, xchain []byte) []byte {
+// commitHashXpub = sha256("coalseal:commit:v4:xpub:" || addr_ascii || rootSha32 || rootKec32 || salt32 || sha256(xpub33 || xchain32)).
+func commitHashXpub(addr string, rootSha, rootKec, salt, xpub, xchain []byte) []byte {
 	digest := sha(xpub, xchain)
-	return sha([]byte("coalseal:commit:v4:"), []byte(addr), rootSha, rootKec, salt, digest)
+	return sha([]byte("coalseal:commit:v4:xpub:"), []byte(addr), rootSha, rootKec, salt, digest)
 }
+
+// commitHashAncestor = sha256("coalseal:commit:v4:ancestor:" || addr_ascii || rootSha32 || rootKec32 || salt32 || k32 || c32 || be32(account) || be32(index)).
+// It binds the ancestor secret itself.
+func commitHashAncestor(addr string, rootSha, rootKec, salt, k, c []byte, account, index uint32) []byte {
+	return sha([]byte("coalseal:commit:v4:ancestor:"), []byte(addr), rootSha, rootKec, salt, k, c, be32(account), be32(index))
+}
+
+// rotateLeaf is the one-time leaf reserved for Rotate; authorize and spend refuse it.
+const rotateLeaf = lLeaves - 1
 
 func spendPayload(to string, amount int64) string { return "spend:" + to + ":" + strconv.FormatInt(amount, 10) }
 

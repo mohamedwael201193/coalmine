@@ -28,6 +28,7 @@ type mdl struct {
 	epoch   int
 	leaves  uint64
 	commits map[string]int64
+	hist    map[int]bool // root sets this account was ever bound to
 }
 
 func (m *mdl) final(now int64) bool {
@@ -45,9 +46,10 @@ var sgs = []*tsigner{sgA, sgB, sgC, sgD}
 
 func ckey(ri, si int) string { return strconv.Itoa(ri) + "/" + strconv.Itoa(si) }
 
-func commitOf(ri, si int) string {
+func commitOf(ri, si int) (string, string) {
 	sha, kec := roots(sgs[ri])
-	return commitHex(tvAddr00, sha, kec, salt(byte(si)), tvAcct0Pub, tvAcct0Chain)
+	return commitHex(tvAddr00, sha, kec, salt(byte(si)), tvAcct0Pub, tvAcct0Chain),
+		ancCommitHex(tvAddr00, sha, kec, salt(byte(si)), tvKCoin, tvCCoin, 0, 0)
 }
 
 func sameView(a, b BindingView) bool {
@@ -83,7 +85,7 @@ func runRandom(t *testing.T, seed uint64, episodes, steps int) {
 
 func runEpisode(t *testing.T, g *lcg, seed uint64, steps int, counts, okCounts map[string]int) {
 	r := newR(t)
-	m := &mdl{commits: map[string]int64{}}
+	m := &mdl{commits: map[string]int64{}, hist: map[int]bool{}}
 	now := int64(100)
 	where := func(step int, name string) string {
 		return "seed " + strconv.FormatUint(seed, 10) + " step " + strconv.Itoa(step) + " op " + name + " at height " + strconv.FormatInt(now, 10) + ": "
@@ -117,7 +119,11 @@ func runEpisode(t *testing.T, g *lcg, seed uint64, steps int, counts, okCounts m
 			if _, ok := m.commits[ckey(ri, si)]; !ok {
 				m.commits[ckey(ri, si)] = now
 			}
-			if _, _, err = r.Commit(alice, commitOf(ri, si), now); err != nil {
+			cx, ca := commitOf(ri, si)
+			if _, _, err = r.Commit(alice, cx, now); err != nil {
+				t.Fatal(where(step, "commit") + err.Error())
+			}
+			if _, _, err = r.Commit(alice, ca, now); err != nil {
 				t.Fatal(where(step, "commit") + err.Error())
 			}
 			counts["commit"]++
@@ -130,6 +136,7 @@ func runEpisode(t *testing.T, g *lcg, seed uint64, steps int, counts, okCounts m
 			_, err = r.SealWithKey(keyIn(tvAddr00, sha, kec), now)
 			if want {
 				m.bound, m.tier, m.ri, m.commitH, m.bindH = true, TierKey, ri, 0, now
+				m.hist[ri] = true
 			}
 		case 4, 5: // xpub seal / ancestor seal
 			ri, si := g.n(4), 1+g.n(3)
@@ -145,11 +152,7 @@ func runEpisode(t *testing.T, g *lcg, seed uint64, steps int, counts, okCounts m
 				switch {
 				case m.final(now): // R5
 					want = false
-				case m.tier > tier: // R3: no downgrade
-					want = false
-				case m.tier == tier && m.ri == ri: // same roots again
-					want = false
-				case m.tier == tier && c >= m.commitH: // R3: strictly earlier commit only
+				case tier <= m.tier: // R2, R3: only a strictly higher tier replaces
 					want = false
 				}
 			}
@@ -160,16 +163,20 @@ func runEpisode(t *testing.T, g *lcg, seed uint64, steps int, counts, okCounts m
 			}
 			if want {
 				m.bound, m.tier, m.ri, m.commitH, m.bindH = true, tier, ri, c, now // R2, R4
+				m.hist[ri] = true
 			}
 		case 6, 7, 8: // authorize
 			name = "authorize"
-			leaf := g.n(4)
+			leaf := g.n(5)
+			if leaf == 4 {
+				leaf = 63 // reserved for Rotate: Authorize must always refuse it
+			}
 			payload := "pay:" + strconv.Itoa(step)
 			signer := sgs[m.ri]
 			tamper := g.n(4) == 0
-			want = m.bound && m.final(now) && m.leaves&(uint64(1)<<uint(leaf)) == 0 && !tamper
-			sha, _ := roots(signer)
-			msg := AuthMessage(tvChainID, testInstance, testConsumer, tvAddr00, sha, m.epoch, leaf, payload)
+			want = m.bound && m.final(now) && m.leaves&(uint64(1)<<uint(leaf)) == 0 && !tamper && leaf != 63
+			sha, kec := roots(signer)
+			msg := AuthMessage(tvChainID, testInstance, testConsumer, tvAddr00, sha, kec, m.epoch, leaf, payload)
 			if tamper {
 				msg += "x"
 			}
@@ -180,17 +187,21 @@ func runEpisode(t *testing.T, g *lcg, seed uint64, steps int, counts, okCounts m
 			}
 		case 9: // rotate
 			name = "rotate"
-			leaf := g.n(4)
+			leaf := 63
+			if g.n(6) == 0 {
+				leaf = g.n(4) // a wrong leaf for Rotate must be refused
+			}
 			rj := g.n(4)
 			shaN, kecN := roots(sgs[rj])
-			shaC, _ := roots(sgs[m.ri])
-			msg := AuthMessage(tvChainID, testInstance, testInstance, tvAddr00, shaC, m.epoch, leaf, RotatePayload(shaN, kecN))
+			shaC, kecC := roots(sgs[m.ri])
+			msg := AuthMessage(tvChainID, testInstance, testInstance, tvAddr00, shaC, kecC, m.epoch, leaf, RotatePayload(shaN, kecN))
 			proof := sgs[m.ri].Sign([]byte(msg), leaf)
-			want = m.bound && m.final(now) && rj != m.ri && m.leaves&(uint64(1)<<uint(leaf)) == 0
+			want = m.bound && m.final(now) && leaf == 63 && !m.hist[rj] && m.leaves&(uint64(1)<<uint(leaf)) == 0
 			_, err = r.Rotate(RotateInput{Caller: bob, Addr: tvAddr00, NewShaHex: shaN, NewKecHex: kecN, Leaf: leaf, Proof: proof}, now)
 			if want {
 				m.ri, m.leaves = rj, 0
 				m.epoch++
+				m.hist[rj] = true
 				rotated = true
 			}
 		}

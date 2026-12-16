@@ -79,9 +79,17 @@ func (v *Vault) Render(path string, ctx RenderCtx) string {
 	case path == "ai":
 		return v.JSON(ctx)
 	case strings.HasPrefix(path, "ai/account/"):
-		return v.AccountJSON(address(strings.TrimPrefix(path, "ai/account/")), ctx)
+		a := address(strings.TrimPrefix(path, "ai/account/"))
+		if !a.IsValid() {
+			return "{\"error\":\"invalid address\"}"
+		}
+		return v.AccountJSON(a, ctx)
 	case strings.HasPrefix(path, "account/"):
-		return v.renderAccount(address(strings.TrimPrefix(path, "account/")), ctx)
+		a := address(strings.TrimPrefix(path, "account/"))
+		if !a.IsValid() {
+			return "# Not found\n\nThat is not a valid gno.land address.\n"
+		}
+		return v.renderAccount(a, ctx)
 	case strings.HasPrefix(path, "outflow/"):
 		id, err := strconv.ParseUint(strings.TrimPrefix(path, "outflow/"), 10, 64)
 		if err != nil {
@@ -98,7 +106,7 @@ func (v *Vault) Render(path string, ctx RenderCtx) string {
 	if p, ok := pageArg(path, "accounts"); ok {
 		return v.renderAccounts(ctx, p)
 	}
-	return "# Not found\n\nUnknown path `" + path + "`. Try [the overview](" + v.link(ctx, "") + ").\n"
+	return "# Not found\n\nThis page does not exist. Try [the overview](" + v.link(ctx, "") + ").\n"
 }
 
 func gnowebPath(p string) string {

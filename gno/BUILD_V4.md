@@ -4,21 +4,38 @@ Status: source, tests and the Go tool are done and committed on branch `v4` (wor
 
 Design: `gno/SPEC_V4.md`. This file is the contract the website builds against.
 
+## Changes after review (read this first, it overrides everything below)
+
+An independent review found a theft path and smaller problems. These are the changes, all implemented, tested and committed (the attack tests of the review are in the suite with the expectation reversed):
+
+1. **Replacement.** Only a strictly HIGHER tier replaces a binding that is not final. Within a tier the first binding stands. The "earlier commit wins" rule is gone (it let a thief who knew the xpub copy `k` and `c` out of the owner's pending Escalate and win with an old commit, and let a ladder of pre-dated commits freeze an account). A seal is replaced at most twice: key, xpub, ancestor.
+2. **One commit per tier.** xpub commit: `sha256("coalseal:commit:v4:xpub:" || addr || rootSha || rootKec || salt || sha256(pub33 || chain32))`. Ancestor commit: `sha256("coalseal:commit:v4:ancestor:" || addr || rootSha || rootKec || salt || k32 || c32 || be32(account) || be32(index))`; it binds the ancestor secret itself, so it cannot be made without knowing it. One commit no longer serves both paths: the site must commit `h_xpub` for SealWithXpub and `h_ancestor` for Escalate. `rescue commit` prints both (`h_xpub`, `h_ancestor`); `--kind xpub|ancestor` picks which one goes in the unsigned Commit tx.
+3. **Rotation never reuses roots.** `Rotate` refuses any root (SHA tree or Keccak tree, either one) this account was ever bound to, including its current roots. Recovery words are single use: new roots need NEW recovery words. History is two small avl entries per binding or rotation.
+4. **Leaf 63 is reserved for Rotate.** `Authorize` refuses leaf 63 (so do Spend and Withdraw), `NextLeaf` returns only 0..62 (or -1), and `Rotate` must be signed with leaf 63 (its `leaf` argument must be 63). 63 usable keys per root pair.
+5. **Signed message** now holds both roots: `...:<addr>:<rootSha>:<rootKec>:<epoch>:<leaf>:<payload>`. Anyone may relay a Rotate, session keys included (the session refusal for Rotate is gone; sealing and requests still refuse session keys).
+6. **No coins on calls that take none.** Every coalseal write, `coalvault.Request/Settle/Spend/Sync` and `coaltips.Withdraw` abort when coins are attached (only Deposit, DepositTo and Tip take coins). `Authorize` is exempt: coins go to the realm that was called.
+7. **Pages never echo input.** Invalid path arguments give a fixed "Not found" page (`account/<addr>` needs a valid address, `commit/<hex>` exactly 64 hex characters, `ai/account/<addr>` gives `{"error":"invalid address"}`). No page contains raw user input.
+8. **Refused requests are validated first.** A vault `Request` with an invalid `to` or `amount <= 0` aborts and is not logged.
+9. **Escalate warning** now says that afterwards every other account of the seed, gno.land addresses included, can be sealed by strangers, so the coins must be moved out of all of them first. It is on the home, events and ai pages, in the tool and in the wizard.
+10. **Vault label** follows the chain id: `MAINNET gnoland-1`, `TESTNET onyx-1`, `LOCAL dev`; the word PRODUCTION is gone.
+
+Gas after the changes (VM gas, develop build): SealWithKey 2.6M, Authorize 15.3M, Spend 16.3M, Withdraw 15.7M, Rotate 17.5M, SealWithXpub 527M, Escalate 792M (the commit is now checked before the derivation, so a bad Escalate fails cheaply). The proof format, key derivation and the 33,152-byte layout are unchanged. Sections 0 to 9 below were updated accordingly where they differ; the tables of decisions 2, 3, 8, 11 are superseded by the list above.
+
 ## 0. Decisions where the design was open (read first)
 
 | # | Point | Choice and reason |
 |---|---|---|
 | 1 | Proof argument type | `proof []byte`, passed as standard base64 in a transaction. The spec said `proof string`. Measured: a hex string decoded in the VM costs 595M gas (own tight decoder 216M), a base64 string through `encoding/base64` 219M, a text-hash string format with hex-encoding of revealed elements about 72M for one tree (about 145M for two). A `[]byte` argument is decoded by the node before the VM runs: Authorize costs 15M. Risk: the node must support `[]byte` call arguments. It does in the gno source used here (`convertArgToGno`, base64) and the code is old upstream, but it was NOT verified against a running v1.9.0 chain. First deploy step on Onyx: call `coaltips.Withdraw` once. If the node refuses `[]byte`, the only fallback is a string format costing about 150M+, with the design changed. |
-| 2 | Message includes a rotation epoch | The spec lists chain, registry, consumer, address, rootSha, leaf. Rotating A to B and back to A clears the leaf map, so a spend signature made under A before the rotations would be valid again, and money could be paid twice. The message therefore also carries `epoch` (number of rotations of that seal). Old signatures die at every rotation, even to the same roots. |
-| 3 | Rotate | Both new roots must differ from the current ones (either equal is refused). The new roots must be signed in the payload, so a relayer cannot swap them. A session key is refused (threat 7) even though the signature is the authority. |
+| 2 | Message includes a rotation epoch | Kept as defence in depth: old signatures die at every rotation. After the review, rotating back to used roots is also refused outright (see "Changes after review"). |
+| 3 | Rotate | Signed by leaf 63 under the current roots; the new roots are signed in the payload (a relayer cannot swap them); any root ever used by the account is refused; anyone, session keys included, may relay it. |
 | 4 | Recovery words checksum | `tm2` `bip39.IsMnemonicValid` only checks word count and word list, not the checksum. A mistyped word that is still a real word would give other keys and a seal nobody can sign. The Go tool enforces the BIP-39 checksum on recovery words. The website must never accept words without it. |
 | 5 | Authorize and Rotate need a FINAL seal | Provisional seals cannot spend or rotate (R7). |
-| 6 | Who may send what | `SealWithKey`, `SealWithXpub`, `Rotate`: master key only (session refused). `SealWithKey`/`SealWithXpub` also need caller == account. `Escalate` and `Commit`: any caller, session keys too (the proof is the deed). |
+| 6 | Who may send what | `SealWithKey`, `SealWithXpub`: master key only (session refused) and caller == account. `Rotate`, `Escalate`, `Commit`: any caller, session keys too (the signature or the proof is the deed). |
 | 7 | R1 | Any existing binding, provisional or final, any tier, blocks `SealWithKey`. |
-| 8 | Same roots, higher tier | Allowed while not final (upgrades the tier, restarts the window, keeps the leaf map). Same tier and same roots is refused. |
+| 8 | Same roots, higher tier | Allowed while not final (upgrades the tier, restarts the window). Same or lower tier is refused. |
 | 9 | Hex arguments | Exactly the right length, either case, no `0x`, no spaces. Stored lowercase. |
 | 10 | Vault with a provisional seal | A normal-key `Request` is refused and logged with a distinct reason (`seal not final yet`); `Settle` voids pending requests at once; `Spend` aborts (no final seal). The vault keeps working on a tripped canary: `Spend` is still allowed. |
-| 11 | Commit hash | Gained the prefix `coalseal:commit:v4:`. One commit still serves both SealWithXpub and Escalate (same digest). |
+| 11 | Commit hash | One commit per tier (see "Changes after review"). |
 | 12 | Test chains | K = 40 is longer than D2 = 20 there. Mainnet K = 21,600, D2 = 1,200, W = 1,200 (any chain id not in the test list gets these). |
 | 13 | Session keys | The test harness cannot simulate a session transaction. The refusal is tested in `p/sealcore` and `p/vaultcore4` (flag passed in), and the realms pass `runtime.GetSessionInfo()` into it. Check on Onyx with a real session key. |
 | 14 | Gas and storage numbers | Gas is from `gno test` (VM gas, no package load, no store reads). Real transactions cost more. Storage deposit was NOT measured on a node (see section 7). |
@@ -45,7 +62,7 @@ func SealWithKey(cur realm, rootSha, rootKec string)
 func Commit(cur realm, hHex string) int64
 func SealWithXpub(cur realm, addr address, pub, chainCode string, index int64, rootSha, rootKec, salt string)
 func Escalate(cur realm, addr address, k, c string, account, index int64, rootSha, rootKec, salt string)
-func Rotate(cur realm, addr address, newRootSha, newRootKec string, leaf int64, proof []byte)
+func Rotate(cur realm, addr address, newRootSha, newRootKec string, leaf int64, proof []byte) // leaf must be 63
 func Authorize(cur realm, addr address, leaf int64, payload string, proof []byte) // realm callers only; PANICS unless valid; no return value
 
 func IsSealed(addr address) bool                     // FINAL seal
@@ -55,7 +72,7 @@ func Roots(addr address) (string, string)            // sha, kec hex; "" "" if n
 func Epoch(addr address) int64                       // rotations so far
 func LeafMask(addr address) uint64                   // bit i set = leaf i used
 func LeafUsed(addr address, leaf int64) bool
-func NextLeaf(addr address) int64                    // lowest unused leaf, -1 if none or unsealed
+func NextLeaf(addr address) int64                    // lowest unused leaf 0..62, -1 if none or unsealed (63 is reserved for Rotate)
 func Windows() (k, d2, n int64)                      // K, D2, commit age N (5)
 func Render(path string) string
 ```
@@ -103,7 +120,7 @@ coalseal: `Commit(h,height)`, `Seal(addr,kind,root_sha256,root_keccak256,final_h
 
 Tiers: 0 `key` (final after K blocks), 1 `xpub` (D2), 2 `ancestor` (D2). Final means `height >= bindHeight + window`; at `final - 1` a replacement still works, at `final` it does not (tested for every tier).
 
-- R1 `SealWithKey` only on an account with no seal. R2 a tier 1 or 2 proof replaces any lower tier while not final, any commit order. R3 same tier: strictly earlier commit wins, a tie keeps the existing, a lower tier never replaces a higher one. R4 every replacement restarts the window of the new tier. R5 final is final, the seed included. R6 `Rotate`. R7 provisional: blocks normal-key Request, voids at Settle, cannot Authorize. R8 message format below.
+- R1 `SealWithKey` only on an account with no seal. R2 only a strictly higher tier replaces a seal, while it is not final, any commit order. R3 the first binding of a tier stands, nothing of the same or a lower tier replaces it. R4 every replacement restarts the window of the new tier. R5 final is final, the seed included. R6 `Rotate` (leaf 63, fresh roots only). R7 provisional: blocks normal-key Request, voids at Settle, cannot Authorize. R8 message format below. R9 one commit per tier. R10 no coins, no echoed input, label by chain.
 - Windows: chain ids `onyx-1`, `dev`, `test`, `test3`, `test4`, `test5`, `staging`, `portal-loop`, `tendermint_test`: K 40, D2 20, W 30. Everything else (mainnet `gnoland-1`): K 21600, D2 1200, W 1200.
 
 ## 4. Byte formats
@@ -111,14 +128,19 @@ Tiers: 0 `key` (final after K blocks), 1 `xpub` (D2), 2 `ancestor` (D2). Final m
 ### Signed message (R8)
 
 ```
-coalseal:authorize:v4:<chain_id>:<coalseal path>:<consumer realm path>:<addr>:<rootSha hex>:<epoch>:<leaf>:<payload>
+coalseal:authorize:v4:<chain_id>:<coalseal path>:<consumer realm path>:<addr>:<rootSha hex>:<rootKec hex>:<epoch>:<leaf>:<payload>
 ```
 
-`<rootSha hex>` is the lowercase hex of the account's CURRENT SHA-256 root, `<epoch>` and `<leaf>` decimal. Consumers: `coalvault` payload `spend:<to>:<amount>`; `coaltips` payload `withdraw:<to>:<amount>`. Rotate: consumer = the coalseal path, payload `rotate:<newRootSha hex>:<newRootKec hex>`.
+`<rootSha hex>` and `<rootKec hex>` are the lowercase hex of the account's CURRENT roots, `<epoch>` and `<leaf>` decimal. Consumers: `coalvault` payload `spend:<to>:<amount>`; `coaltips` payload `withdraw:<to>:<amount>`. Rotate: consumer = the coalseal path, leaf 63, payload `rotate:<newRootSha hex>:<newRootKec hex>`.
 
-### Commit hash
+### Commit hashes (one per tier)
 
-`h = sha256("coalseal:commit:v4:" || addr_ascii || rootSha32 || rootKec32 || salt32 || sha256(pub33 || chain32))`, with `pub33 || chain32` the ACCOUNT-level xpub m/44'/118'/a'. An Escalate reveal uses the xpub derived from the coin-level key, so the same commit works for either.
+```
+h_xpub     = sha256("coalseal:commit:v4:xpub:"     || addr_ascii || rootSha32 || rootKec32 || salt32 || sha256(pub33 || chain32))
+h_ancestor = sha256("coalseal:commit:v4:ancestor:" || addr_ascii || rootSha32 || rootKec32 || salt32 || k32 || c32 || be32(account) || be32(index))
+```
+
+`pub33 || chain32` is the ACCOUNT-level xpub m/44'/118'/a'. `be32` is 4 bytes big-endian. Call `Commit(h)` with the one for the tier you will reveal, wait 5 blocks. An Escalate needs `h_ancestor`; an xpub reveal needs `h_xpub`.
 
 ### One-time keys
 
@@ -157,16 +179,16 @@ Produced by the Go tool: recovery words = `abandon` x23 + `art` (public test wor
 ```
 rootSha  e6326a66cdec520b5bcfcddac7effdabe6e032de1fa31119068f45a18c4b7ad0
 rootKec  a3b404ef82fcd93c39ff7b79318441f02e22181591516aa9440fdf0c759853b9
-message  coalseal:authorize:v4:onyx-1:gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaltips:g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773:e6326a66cdec520b5bcfcddac7effdabe6e032de1fa31119068f45a18c4b7ad0:0:3:withdraw:g1veex2umgta047h6lta047h6lta047h6lthkk3k:5
-SHA-256(message)             674a4b082ff7105fe316738b1ad83b5f52bfa4cc45f3895a9bb9fa3e40056cc7   first bits 0110 0111
-proof length                 33152 bytes; SHA-256(proof) 0140348e06d5ed3712934b86600f60e9cc65ef4c512f4637cb5420e0fd394f46
+message  coalseal:authorize:v4:onyx-1:gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaltips:g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773:e6326a66cdec520b5bcfcddac7effdabe6e032de1fa31119068f45a18c4b7ad0:a3b404ef82fcd93c39ff7b79318441f02e22181591516aa9440fdf0c759853b9:0:3:withdraw:g1veex2umgta047h6lta047h6lta047h6lthkk3k:5
+SHA-256(message)             3c811310e8b511064d1687e5882dee831853c86c76b5522fc51693b049c5a4c3   first bits 0011 1100
+proof length                 33152 bytes; SHA-256(proof) a2d71f96f71cd791120a34000c8c99b621cf5b77938382e77b1dd4467c910042
 proof[0:32]       (SHA tree, secret for bit 0 = 0)   af4cc802f474cbdcdbda855bed7680bef92f60b0cb38d72356c581da28b40e1e
 proof[8192:8224]  (first unrevealed element)          8f8ae767e4994c9b1a06784645d74883a6da9726d7c296827b1f854306474a3f
 proof[16384:16416] (first Merkle sibling, leaf 3)     491ed869b3aabae91cf82af27be81f27b019a5858942222f975df82c43760eec
-proof[16576:16608] (Keccak tree, first secret)        5917d3fde520c69eb8c61a04b703140d51de807e7c773cf3c15c403fc9df00b7
+proof[16576:16608] (Keccak tree, first secret)        c2823b356aa908abe767d39d033bc289f74f5f991722c4f37b202df9efe277db
 ```
 
-Further vectors with the full proofs (base64) live in `gno/*/vectors_test.gno`, generated by the Go tool and verified by the Gno tests: `lvProofB64` (lamport2, with derivation samples), `tvAuthProofA`, `tvRotProofAB`, `tvAuthProofB` (sealcore, coalseal), `tvSpendProof` (coalvault, coaltips). Constants for the account `m/44'/118'/0'/0/2` of the public phrase `abandon x11 about`.
+Further vectors with the full proofs (base64) live in `gno/*/vectors_test.gno`, generated by the Go tool and verified by the Gno tests: `lvProofB64` (lamport2, with derivation samples), `tvAuthProofA`, `tvRotProofAB` (leaf 63), `tvAuthProofB`, `tvCommitA`, `tvCommitAncA` (sealcore, coalseal), `tvSpendProof` (coalvault, coaltips). Constants for the account `m/44'/118'/0'/0/2` of the public phrase `abandon x11 about`.
 
 ## 5. Gas per call
 
@@ -174,32 +196,32 @@ Further vectors with the full proofs (base64) live in `gno/*/vectors_test.gno`, 
 
 | Call | Gas |
 |---|---|
-| `SealWithKey` | 2.6M |
+| `SealWithKey` | 2.6M (after review) |
 | `Commit` | about 1M (4.3M with test setup) |
 | `SealWithXpub` | 527M (BIP-32 derivation) |
 | `Escalate` | 792M |
-| `Authorize` via a consumer (coaltips Withdraw) | 15.2M (Withdraw 15.7M) |
+| `Authorize` via a consumer (coaltips Withdraw) | 15.3M (Withdraw 15.7M) |
 | `coalvault.Spend` | 16.3M |
-| `Rotate` | 17.3M |
+| `Rotate` | 17.5M |
 | `lamport2.Check` alone | 14.0M |
 | rejected proof (first tree fails) | about 7M |
 | Request / Settle / Deposit | about 1M to 2M |
 
-Target was Authorize under 60M: reached at 15.2M. Where the gas goes: 512 element hashes and two 16 KB leaf hashes are native and cheap (about 2M per tree); the rest is interpreted copy loops. Encodings measured for the same data: hex string in the VM 595M; own tight hex decoder 216M; base64 string 219M; text-hash design 72M per tree; `[]byte` 14M. The expensive calls are SealWithXpub and Escalate, as in v3 (unchanged cryptography). Suggested `-gas-wanted` in the tool: SealWithKey and Commit 30M, SealWithXpub 1.2G, Escalate 1.5G, Rotate/Spend/Withdraw 150M. Re-measure all on Onyx.
+Target was Authorize under 60M: reached at 15.3M. Where the gas goes: 512 element hashes and two 16 KB leaf hashes are native and cheap (about 2M per tree); the rest is interpreted copy loops. Encodings measured for the same data: hex string in the VM 595M; own tight hex decoder 216M; base64 string 219M; text-hash design 72M per tree; `[]byte` 14M. The expensive calls are SealWithXpub and Escalate, as in v3 (unchanged cryptography). Suggested `-gas-wanted` in the tool: SealWithKey and Commit 30M, SealWithXpub 1.2G, Escalate 1.5G, Rotate/Spend/Withdraw 150M. Re-measure all on Onyx.
 
 ## 6. Tests (all PASS)
 
 | Package | Tests | What they prove |
 |---|---|---|
-| `p/lamport2` | 10 | round trip; every region of the proof is covered (bit flips at 18 offsets); both trees required (halves zeroed, swapped, mixed with another key); malformed input never panics (leaf -1/64, nil, short, long, roots); Go-made proof verifies; HMAC key derivation equals the Go tool |
-| `p/sealcore` | 25 | R1 to R8; boundary heights final-1 and final for every tier; rotation (final only, session refused, swapped roots refused, replay, rotate back does not revive old signatures); replay matrix (other consumer, payload, leaf, chain, registry, account, tamper, lengths); threats 1, 2, 3, 5, 6, 7, 9; malformed input to every entry; events and paging; two randomised sequences of 14 episodes x 34 steps checked against a reference model and rule properties after every step; Go vectors |
-| `p/vaultcore4` | 10 | deposit/request/settle rules, void on seal or trip, refusal log, pending cap, spend checks, 600-step random walk with the accounting invariant after every step, render pages |
-| `r/coalseal` | 21 + 3 filetests | real cross-realm flows; user call of Authorize refused; threat 2 (thief seals, owner overturns); malformed input to each entry; leaf accounting; rotation; render and JSON; three filetests with a consumer that ignores everything and even tries `recover()`: the panic of `Authorize` aborts the transaction (threat 8) |
-| `r/coalvault` | 16 | threats 1, 2, 8, 9 through the vault; refused request logged without abort; void on provisional seal; spend with relay, replay, wrong destination/amount/leaf, thief signature; invalid proof moves nothing; canary trip; accounting invariant and bank cover checked after every test |
-| `r/coaltips` | 7 | final seal needed to tip; withdraw, wrong signature/destination/amount, replay |
-| `tools/rescue` (Go) | 34 | derivation, recovery words, both trees, sign/verify/tamper, every command's arguments and tx files, guided mode, send bytes equal gno's own `vm.MsgCall` encoding, committed vectors equal what the tool writes now |
+| `p/lamport2` | 10 | round trip; every region of the proof is covered; both trees required; malformed input never panics; Go-made proof verifies; HMAC key derivation equals the Go tool |
+| `p/sealcore` | 28 | R1 to R8; boundary heights final-1 and final for every tier; first binding of a tier stands; at most two replacements; the review's attacks reversed (pre-dated commit after the owner's Escalate, ladder of commits, copied k and c, commit for another tier or secret); rotation (final only, leaf 63 only, fresh roots only, rotate back and half-old pairs refused, relay by anyone); leaf 63 reserved and NextLeaf never offers it; replay matrix; threats 1, 2, 3, 5, 6, 7, 9; malformed input to every entry; two randomised sequences of 14 episodes x 34 steps against a reference model and rule properties after every step; Go vectors (both commit hashes, messages, proofs) |
+| `p/vaultcore4` | 11 | deposit/request/settle rules, void on seal or trip, refusal log, pending cap, spend checks, 600-step random walk with the accounting invariant after every step, render pages, no echoed input |
+| `r/coalseal` | 24 + 3 filetests | real cross-realm flows; user call of Authorize refused; threat 2; malformed input to each entry; rotation by leaf 63; no coins accepted on every write; render attacks of the review (nothing echoed); Escalate warning on every page; three filetests with a consumer that ignores everything and even tries `recover()` (threat 8) |
+| `r/coalvault` | 19 | threats 1, 2, 8, 9 through the vault; refusal logged without abort, malformed requests not logged; spend with relay, replay, wrong destination/amount/leaf; no coins accepted; label by chain; render attacks; accounting invariant after every test |
+| `r/coaltips` | 9 | final seal needed to tip; withdraw, wrong signature/destination/amount, replay; no coins on Withdraw; render attack |
+| `tools/rescue` (Go) | 34 | derivation, recovery words with checksum, both trees, sign/verify/tamper, every command's arguments and tx files (two commits, rotate with leaf 63, leaf 63 refused elsewhere), guided mode, send bytes equal gno's own `vm.MsgCall` encoding, committed vectors equal what the tool writes now |
 
-Run per package from `gno/`: `gno test -v ./p/lamport2` (and the others). The randomised sealcore test takes about 20 s. Mutation checks done by hand: changing R3 to `>` or finality to `>` fails the tests.
+Run per package from `gno/`: `gno test -v ./p/lamport2` (and the others). The randomised sealcore test takes about 20 s. Mutation checks done by hand: allowing a same-tier replacement, dropping the leaf 63 refusal, dropping the root history, or accepting an xpub commit for Escalate each fail the tests.
 
 ## 7. Storage
 
@@ -211,4 +233,4 @@ Commands, stdin rules and the JSON keys are in `tools/rescue/README.md`. For the
 
 ## 9. Known limits
 
-1. `[]byte` arguments are unverified on a live v1.9.0 chain (decision 1). 2. A thief with only the key who seals first wins if the owner does not answer within K blocks (threat 6, by design). 3. `SealWithKey` seals the account that sends it; a sweeper that drains the leaked account of gas can block the owner's own transaction (fund it first). 4. `Escalate` exposes the hardened m/44'/118' key and every Cosmos-family account of the seed. 5. 64 one-time keys per root pair; `Rotate` needs one unused key, so rotate before the last one. 6. Voided request funds return to the free balance at `Settle`, so someone must call it. 7. Hall of Thieves, commits and events grow with use, paid by the callers; lists are paged. 8. Session-key refusal is not exercised by the harness end to end (decision 13). 9. Gas and storage figures come from the test VM, not a chain.
+1. `[]byte` arguments are unverified on a live v1.9.0 chain (decision 1). 2. A thief with only the key who seals first wins if the owner does not answer within K blocks (threat 6, by design). 3. `SealWithKey` seals the account that sends it; a sweeper that drains the leaked account of gas can block the owner's own transaction (fund it first). 4. `Escalate` exposes the hardened m/44'/118' key and every Cosmos-family account of the seed. 5. 63 usable one-time keys per root pair (the 64th is reserved for Rotate, so a rotation is always possible). Recovery words are single use: a rotation needs brand-new words. 6. Voided request funds return to the free balance at `Settle`, so someone must call it. 7. Hall of Thieves, commits and events grow with use, paid by the callers; lists are paged. 8. Session-key refusal is not exercised by the harness end to end (decision 13). 9. Gas and storage figures come from the test VM, not a chain.
