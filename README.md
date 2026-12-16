@@ -129,7 +129,7 @@ At 1 ugnot per 1,000 gas a seal costs about 0.02 GNOT in fees. The deposit is th
 
 ## Limits you should know
 
-- **Watch your account until your seal is final.** A thief's seal that you leave alone for 24 hours becomes final too.
+- **Watch your account until your seal is final.** A thief's seal that you leave alone for 24 hours becomes final too. Get a push on your phone when anything changes: [tools/watch](tools/watch) (ntfy, a scheduled GitHub workflow, no account with us), or the watch panel on the site.
 - **It guards coins held in realms that ask the registry**, not coins left in the wallet.
 - **A seed phrase that leaks before your seal is final defeats it.** After the seal is final, a leaked seed changes nothing for the sealed coins.
 - **The seed proof reveals something.** `SealWithXpub` publishes the account's extended public key. Together with one leaked key, that opens the other addresses of the same wallet account, so move those first. `Escalate` reveals the parent key of all Cosmos-type accounts of that seed, so move everything afterwards. A normal one-click seal reveals neither.
