@@ -121,7 +121,7 @@ export function Import() {
         </div>
         <Reveal className="cm-card cm-card__pad">
           <Code text={IMPORT_SNIPPET} />
-          <p className="cm-muted" style={{ margin: '14px 0 0' }}><code>proof</code> is a <code>[]byte</code> of 33,152 bytes (base64 in a transaction). The signed message is <code>coalseal:authorize:v4:chain:registry:consumer:addr:rootSha:epoch:leaf:payload</code>. <Link to="/app/tipjar">Open the tip jar</Link></p>
+          <p className="cm-muted" style={{ margin: '14px 0 0' }}><code>proof</code> is a <code>[]byte</code> of 33,152 bytes (base64 in a transaction). The signed message is <code>coalseal:authorize:v4:chain:registry:consumer:addr:rootSha:rootKec:epoch:leaf:payload</code>. <Link to="/app/tipjar">Open the tip jar</Link></p>
         </Reveal>
       </div>
     </section>
