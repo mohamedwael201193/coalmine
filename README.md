@@ -15,6 +15,8 @@ Live on **gno.land mainnet** (`gnoland-1`) and on the Onyx testnet.
 | Page for judges | https://coalmine-drab.vercel.app/judges |
 | Check every claim | [JUDGES.md](JUDGES.md), and `node tools/verify/verify.mjs` (Node 18+, no install, read-only; `--net onyx` for testnet) |
 | Threat model and limits | [SECURITY.md](SECURITY.md) |
+| Use it from your own realm (guide, tested example, paste-to-your-AI prompt) | [INTEGRATE.md](INTEGRATE.md) |
+| Mutation testing: 623 mutants, 579 killed, 0 unexplained survivors | [tools/mutate/README.md](tools/mutate/README.md) |
 | Registry on mainnet | https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal |
 | Vault on mainnet | https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault |
 

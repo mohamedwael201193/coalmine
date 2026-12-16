@@ -1,0 +1,51 @@
+{
+ "p/lamport2": {
+  "26": "A short root only changes the final string comparison of the Merkle root, which already fails; the length check is a fast-path duplicate."
+ },
+ "p/sealcore": {
+  "25": "c.height >= now is implied by now-c.height < N for N >= 1 (equal heights give 0 < N), so '>=' vs '>' never changes the result.",
+  "82": "After held is set true the iteration may continue instead of stopping; held can never be reset, so only speed differs.",
+  "84": "A retired root is always also recorded as a holder (remember() never deletes), so the first two terms are redundant with anyHolder.",
+  "114": "leaf 64 shifts a uint64 by 64, giving 0, so the bit test is false either way.",
+  "157": "The 'used' counter in CheckInvariants is computed and discarded (_ = used); the loop bound has no effect.",
+  "158": "Same dead 'used' counter in CheckInvariants.",
+  "159": "Same dead 'used' counter in CheckInvariants.",
+  "165": "Bit 64 of a uint64 shift is 0, so the extra iteration adds nothing to the count.",
+  "168": "Padding with Repeat(\"0\", 20-len) is a no-op at len 20.",
+  "169": "Padding with Repeat(\"0\", 20-len) is a no-op at len 20.",
+  "170": "Only differs for 19-digit event ids, which would need 10^18 events."
+ },
+ "r/coalseal": {
+  "18": "A user call always has an empty PkgPath and a realm call never does, so IsUserCall() and PkgPath()==\"\" are the same condition.",
+  "22": "Authorize's own range check duplicates sealcore.authorize's, which refuses the same leaves with the identical message 'leaf must be in 0..63'.",
+  "23": "Same duplicate range check: leaf 64 is refused by sealcore with the identical message.",
+  "25": "Deleting the panic still reaches sealcore.authorize, which returns the same 'leaf must be in 0..63' error, and check() panics with it.",
+  "1": "init() panics only if sealcore.New rejects the fixed configuration (constant N, K, D2 >= 1, non-empty instance and chain id): unreachable."
+ },
+ "p/vaultcore4": {
+  "23": "gnowebPath: a path whose first '/' is at index 0 returns p[0:], which is p itself; '>= 0' vs '>= 1' only differ there.",
+  "36": "pager: a non-empty builder is always longer than 1 byte (every link text is far longer), so '> 0' and '> 1' agree.",
+  "135": "idKey: Repeat(\"0\", 20-len) is a no-op at len 20.",
+  "136": "idKey: Repeat(\"0\", 20-len) is a no-op at len 20.",
+  "137": "idKey: only differs for 19-digit ids (10^18 outflows).",
+  "22": "gnowebPath: a path whose first '/' is at index 0 returns p[0:], which is p itself; '>= 0' vs '> 0' only differ there."
+ },
+ "r/coalvault": {
+  "1": "init() panics only if vaultcore4.New rejects the fixed configuration (constant W and MaxPending, non-empty label): unreachable.",
+  "24": "pay() is only reached with Pay true, which Settle/Spend set only for amounts > 0, so '<=' vs '<' at 0 never differs.",
+  "26": "UNTESTABLE: needs a session key; the gno test runtime has no way to create a session (no testing.SetSession). vaultcore4 tests the same refusal with isSession=true.",
+  "27": "UNTESTABLE: needs a session key; the gno test runtime has no way to create a session. Same guard as Deposit.",
+  "28": "UNTESTABLE: needs a session key; the gno test runtime has no way to create a session. vaultcore4 Request refuses isSession=true (tested).",
+  "44": "TripHeight() returns core's height if set, else the canary's; core only copies the canary's value, so both branches return the same number.",
+  "7": "Trip(0) is ignored by vaultcore4 (height <= 0), so syncing at '>= 0' changes nothing."
+ },
+ "r/coalkeys": {
+  "90": "A bad address can never have batches (Register refuses it), so get() returns nil and the result is false either way.",
+  "92": "length < 1 always makes validEntry false too (num rejects '0' and a sign), so the two guards are redundant.",
+  "94": "length 0 is rejected by validEntry (num refuses a leading zero), so '< 0' and '< 1' agree.",
+  "103": "With lo == hi the probed line is empty and never equals a non-empty entry, then the loop ends.",
+  "113": "The equal case already returned true on the line above, so '<' and '<=' agree.",
+  "116": "A key of length 0 or over maxKeyLen reaches IsRegisteredDigest, which refuses length 0 and lengths over maxKeyLen via validEntry.",
+  "119": "len(key) < 0 never happens; length 0 is refused by IsRegisteredDigest."
+ }
+}
