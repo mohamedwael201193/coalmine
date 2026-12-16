@@ -4,7 +4,7 @@ import type { Chain } from './chain.js';
 import { ChainError, SEND_GAS } from './chain.js';
 import type { Config } from './config.js';
 import { clientIp, SlidingWindow } from './ratelimit.js';
-import { attemptSchema, fundSchema, isValidGnoAddress, verifyAttemptSig } from './validate.js';
+import { fundSchema, isValidGnoAddress } from './validate.js';
 
 export const FUND_NOTE =
   'This is test GNOT on the Onyx testnet. It has no value. A practice run sends whatever is left back to this relayer when it ends.';
@@ -21,14 +21,11 @@ interface Deps {
 export function createApp(deps: Deps) {
   const { cfg, chain } = deps;
   const now = deps.now ?? Date.now;
-  const perIp = new SlidingWindow(cfg.ipPerMin, 60_000, now);
-  const global = new SlidingWindow(cfg.globalPerMin, 60_000, now);
-  const done = new Map<string, { at: number; body: unknown }>();
   const fundIp = new SlidingWindow(cfg.fundIpPerHour, 3_600_000, now);
   const fundDay = new SlidingWindow(cfg.fundPerDay, 86_400_000, now);
   const granted = new Map<string, { at: number; body: Record<string, unknown> }>();
   const granting = new Set<string>();
-  const stats = { funded: 0, relayed: 0, refusedLocally: 0, failed: 0, lastTx: '', lastAt: 0, started: now() };
+  const stats = { funded: 0, failed: 0, started: now() };
   let balCache = { at: 0, v: 0 };
 
   async function balance(): Promise<number> {
@@ -69,81 +66,6 @@ export function createApp(deps: Deps) {
       req.on('end', () => resolve(Buffer.concat(parts).toString('utf8')));
       req.on('error', reject);
     });
-  }
-
-  async function attempt(req: IncomingMessage, res: ServerResponse) {
-    const ip = clientIp(req.headers['x-forwarded-for'] as string | undefined, req.socket.remoteAddress, cfg.trustHops);
-    let raw: string;
-    try {
-      raw = await readBody(req);
-    } catch (e) {
-      return send(res, (e as { code?: number }).code ?? 400, { ok: false, error: (e as Error).message });
-    }
-    let json: unknown;
-    try { json = JSON.parse(raw); } catch { return send(res, 400, { ok: false, error: 'body is not JSON' }); }
-    const parsed = attemptSchema.safeParse(json);
-    if (!parsed.success) {
-      return send(res, 400, { ok: false, error: parsed.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ') });
-    }
-    const body = parsed.data;
-    if (BigInt(body.amount) <= 0n) return send(res, 400, { ok: false, error: 'amount must be greater than zero' });
-
-    // Same request again: return the earlier answer, spend nothing.
-    const key = createHash('sha256').update(JSON.stringify([body.addr, body.to, body.amount, body.nonce, body.sig64.toLowerCase()])).digest('hex');
-    const prev = done.get(key);
-    if (prev && now() - prev.at < 10 * 60_000) return send(res, 200, { ...(prev.body as object), repeated: true });
-
-    if (!perIp.take(ip)) {
-      return send(res, 429, { ok: false, error: 'rate limit: too many attempts from your address, try again shortly' }, { 'retry-after': String(perIp.retryAfterSec(ip)) });
-    }
-    if (!global.take('*')) {
-      perIp.refund(ip);
-      return send(res, 429, { ok: false, error: 'the relayer is busy: global per-minute cap reached' }, { 'retry-after': String(global.retryAfterSec('*')) });
-    }
-    const giveBack = () => { perIp.refund(ip); global.refund('*'); };
-
-    try {
-      const bal = await balance();
-      if (bal < cfg.minBalanceUgnot) {
-        giveBack();
-        return send(res, 503, { ok: false, error: 'the relayer is out of test GNOT; call Attempt from your own wallet instead' });
-      }
-      // Never spend gas on a request the realm would only record as a bad signature.
-      const pub = await chain.published(body.addr);
-      if (!pub.published || !pub.pub) {
-        giveBack();
-        stats.refusedLocally++;
-        return send(res, 422, { ok: false, error: 'that account has no published key in this realm' });
-      }
-      if (!verifyAttemptSig(cfg.chainId, body, pub.pub)) {
-        giveBack();
-        stats.refusedLocally++;
-        return send(res, 422, { ok: false, error: 'signature does not verify against the published key; not submitted' });
-      }
-      const memo = `coalmine relay${body.thief ? ` thief=${body.thief}` : ''}`;
-      const r = await chain.attempt(body, memo);
-      stats.relayed++;
-      stats.lastTx = r.txHash;
-      stats.lastAt = now();
-      balCache.at = 0;
-      const out = {
-        ok: true,
-        txHash: r.txHash,
-        height: r.height,
-        outcome: r.outcome,
-        gasUsed: r.gasUsed,
-        relayer: chain.address(),
-        thief: body.thief,
-        note: SHARED_ADDRESS_NOTE,
-      };
-      done.set(key, { at: now(), body: out });
-      if (done.size > 500) for (const k of done.keys()) { done.delete(k); if (done.size <= 400) break; }
-      return send(res, 200, out);
-    } catch (e) {
-      stats.failed++;
-      const ce = e instanceof ChainError ? e : undefined;
-      return send(res, ce?.kind === 'rejected' ? 422 : 502, { ok: false, error: (e as Error).message.slice(0, 400) });
-    }
   }
 
   /** POST /fund: a small grant of test GNOT to one brand-new address, so a browser tab can run the practice flow. */
@@ -211,15 +133,10 @@ export function createApp(deps: Deps) {
     send(res, 200, {
       ok: true,
       chainId: cfg.chainId,
-      realm: cfg.realm,
       relayer: chain.address(),
       balanceUgnot: bal,
       chainHeight: height,
-      relayed: stats.relayed,
-      refusedLocally: stats.refusedLocally,
       failed: stats.failed,
-      lastTx: stats.lastTx || null,
-      limits: { perIpPerMin: cfg.ipPerMin, globalPerMin: cfg.globalPerMin, maxGas: cfg.gasWanted },
       fund: {
         amountUgnot: cfg.fundUgnot,
         perIpPerHour: cfg.fundIpPerHour,
@@ -230,7 +147,6 @@ export function createApp(deps: Deps) {
         remainingByBalance: bal === null ? null : Math.max(0, Math.floor((bal - cfg.minBalanceUgnot) / (cfg.fundUgnot + Math.ceil((SEND_GAS / 1000) * cfg.gasPricePer1000)))),
       },
       uptimeSec: Math.floor((now() - stats.started) / 1000),
-      note: SHARED_ADDRESS_NOTE,
     });
   }
 
@@ -242,7 +158,6 @@ export function createApp(deps: Deps) {
       if (req.method === 'GET' && url === '/health') return send(res, 200, { ok: true });
       if (req.method === 'GET' && url === '/status') return await status(res);
       if (req.method === 'POST' && url === '/fund') return await fund(req, res);
-      if (req.method === 'POST' && url === '/attempt') return await attempt(req, res);
       return send(res, 404, { ok: false, error: 'not found' });
     } catch (e) {
       return send(res, 500, { ok: false, error: 'internal error' });

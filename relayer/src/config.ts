@@ -4,7 +4,6 @@ export interface Config {
   port: number;
   rpc: string;
   chainId: string;
-  realm: string;
   mnemonic: string;
   gasWanted: number;
   simulate: boolean;
@@ -21,11 +20,11 @@ export interface Config {
   fundPerDay: number;
 }
 
-/** What one full practice run needs (measured on Onyx, see notes in relayer/README.md). */
-export const DEFAULT_FUND_UGNOT = 3_200_000;
+/**
+ * What one full practice run of the dearer scenario needs. Measured on a local v4 chain: see relayer/README.md.
+ */
+export const DEFAULT_FUND_UGNOT = 2_500_000;
 export const MAX_FUND_UGNOT = 50_000_000;
-
-const DEFAULT_OWNER = 'g1ae4tram78uupm0zteed05hdq88f49sg52t5a26';
 
 function int(env: Record<string, string | undefined>, k: string, d: number): number {
   const v = env[k];
@@ -49,7 +48,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     port: int(env, 'PORT', 8787),
     rpc: env.RELAYER_RPC || 'https://rpc.onyx.testnets.gno.land:443',
     chainId,
-    realm: env.RELAYER_REALM || `gno.land/r/${DEFAULT_OWNER}/coaldrill3`,
     mnemonic,
     gasWanted,
     simulate: (env.RELAYER_SIMULATE ?? '1') !== '0',
