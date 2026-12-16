@@ -175,25 +175,25 @@ describe('POST /fund', () => {
 
   it('says so plainly when the balance is low, and reports the grants left in /status', async () => {
     const f = new FakeChain();
-    f.bal = 5_000_000; // reserve 3M + a 2.5M grant does not fit
+    f.bal = 7_000_000; // reserve 3M + a 5M grant does not fit
     const call = await boot(f, fcfg());
     const r = await call('POST', '/fund', { addr: ADDRS[0] }, ip(1));
     expect(r.status).toBe(503);
     expect(r.json.error).toMatch(/low on test GNOT/);
     expect(f.funds.length).toBe(0);
     const s = (await call('GET', '/status')).json;
-    expect(s.fund).toMatchObject({ amountUgnot: 2_500_000, perIpPerHour: 3, perDay: 60, remainingToday: 60, remainingByBalance: 0, grantedTotal: 0 });
-    f.bal = 33_000_000;
-    // (33M - 3M reserve) / (2.5M + 2000 fee) = 11
+    expect(s.fund).toMatchObject({ amountUgnot: 5_000_000, perIpPerHour: 3, perDay: 60, remainingToday: 60, remainingByBalance: 0, grantedTotal: 0 });
+    f.bal = 58_000_000;
+    // (58M - 3M reserve) / (5M + 2000 fee) = 10
     expect((await call('GET', '/status')).json.fund.remainingByBalance).toBe(0); // balance is cached for 15 s
   });
 
   it('remaining grants follow the balance after the cache expires', async () => {
     const f = new FakeChain();
-    f.bal = 33_000_000;
+    f.bal = 58_000_000;
     const t = 5_000_000;
     const call = await boot(f, fcfg(), () => t);
-    expect((await call('GET', '/status')).json.fund.remainingByBalance).toBe(11);
+    expect((await call('GET', '/status')).json.fund.remainingByBalance).toBe(10);
   });
 
   it('a chain failure becomes 502, keeps no grant and returns the slot', async () => {
@@ -209,7 +209,7 @@ describe('POST /fund', () => {
   it('config validates the grant size and never runs on mainnet', () => {
     expect(() => cfg({ RELAYER_FUND_UGNOT: '0' })).toThrow(/RELAYER_FUND_UGNOT/);
     expect(() => cfg({ RELAYER_FUND_UGNOT: '999999999' })).toThrow(/RELAYER_FUND_UGNOT/);
-    expect(cfg().fundUgnot).toBe(2_500_000);
+    expect(cfg().fundUgnot).toBe(5_000_000);
     expect(cfg({ RELAYER_FUND_IP_PER_HOUR: '5', RELAYER_FUND_PER_DAY: '7' })).toMatchObject({ fundIpPerHour: 5, fundPerDay: 7 });
   });
 });

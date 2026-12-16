@@ -23,7 +23,7 @@ export interface Config {
 /**
  * What one full practice run of the dearer scenario needs. Measured on a local v4 chain: see relayer/README.md.
  */
-export const DEFAULT_FUND_UGNOT = 2_500_000;
+export const DEFAULT_FUND_UGNOT = 5_000_000;
 export const MAX_FUND_UGNOT = 50_000_000;
 
 function int(env: Record<string, string | undefined>, k: string, d: number): number {

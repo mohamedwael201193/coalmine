@@ -14,7 +14,7 @@ Small Node 20 + TypeScript service with one job: give a browser tab a few test G
 
 ## Grant size
 
-The default grant is 2.5 GNOT (`RELAYER_FUND_UGNOT`). It is sized for the dearer practice scenario (the thief seals first: Commit and SealWithXpub, 527M gas each way plus the storage deposits of two seals). It is a placeholder until the full run is measured on a live v4 chain: see `notes/WEB4.md`. The run sends the leftover back at the end.
+The default grant is 5 GNOT (`RELAYER_FUND_UGNOT`). It is sized for the dearer practice scenario (the thief seals first: Commit and SealWithXpub, 527M gas each way plus the storage deposits of two seals). It is a placeholder until the full run is measured on a live v4 chain: see `notes/WEB4.md`. The run sends the leftover back at the end.
 
 ## Environment variables
 
@@ -27,7 +27,7 @@ The default grant is 2.5 GNOT (`RELAYER_FUND_UGNOT`). It is sized for the dearer
 | `RELAYER_TRUST_HOPS` | `2` | proxies in front of the app; client IP = that many entries from the right of `X-Forwarded-For` |
 | `RELAYER_ALLOWED_ORIGINS` | `*` | comma list of allowed CORS origins; set to the site's origin |
 | `RELAYER_MIN_BALANCE_UGNOT` | `3000000` | after a grant the relayer must still hold this |
-| `RELAYER_FUND_UGNOT` | `2500000` | ugnot sent by `/fund` (1 to 50,000,000) |
+| `RELAYER_FUND_UGNOT` | `5000000` | ugnot sent by `/fund` (1 to 50,000,000) |
 | `RELAYER_FUND_IP_PER_HOUR` | `3` | grants per client IP per hour |
 | `RELAYER_FUND_PER_DAY` | `60` | grants per day, all clients |
 | `PORT` | `8787` | Render injects `PORT` |
