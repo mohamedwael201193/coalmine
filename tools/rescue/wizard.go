@@ -1,10 +1,10 @@
 package main
 
 // The guided mode: what a person gets by double-clicking rescue (or running it with no arguments in a
-// terminal). It asks one plain question at a time, reads the seed with echo off, lets the person pick
-// their address from a list instead of knowing about indexes, keeps the salt for step 2 in a file next
-// to the tool, and copies the exact output the website expects to the clipboard. It calls the same code
-// as `rescue commit --json` / `rescue seal --json`, so the two can never disagree.
+// terminal). It asks one plain question at a time, reads secrets with echo off, lets the person pick
+// their address from a list instead of knowing about indexes, keeps the salt for the seed proof in a
+// file next to the tool, and copies the exact output the website expects to the clipboard. It calls
+// the same code as the CLI commands (`--json`), so the two can never disagree.
 
 import (
 	"bufio"
@@ -127,11 +127,11 @@ type saltFile struct {
 
 func saltPath(addr string) string { return filepath.Join(saltDir(), "coalmine-seal-"+addr+".json") }
 
-// runCaptured runs one of the CLI commands with the mnemonic as its stdin and returns its JSON output.
-func runCaptured(mn string, args ...string) (map[string]string, string, error) {
+// runCaptured runs one of the CLI commands with secretLines as its stdin and returns its JSON output.
+func runCaptured(secretLines []string, args ...string) (map[string]string, string, error) {
 	oi, oo, oe := stdin, stdout, stderr
 	var o, e bytes.Buffer
-	stdin, stdout, stderr = strings.NewReader(mn+"\n"), &o, &e
+	stdin, stdout, stderr = strings.NewReader(strings.Join(secretLines, "\n")+"\n"), &o, &e
 	err := run(args)
 	stdin, stdout, stderr = oi, oo, oe
 	if err != nil {
@@ -144,48 +144,41 @@ func runCaptured(mn string, args ...string) (map[string]string, string, error) {
 	return m, strings.TrimSpace(o.String()), nil
 }
 
-func wizard() (err error) {
-	defer func() {
+// readRecovery asks for the 24 recovery words, with echo off.
+func readRecovery(what string) (string, error) {
+	for tries := 0; tries < 3; tries++ {
+		fmt.Fprintln(stdout)
+		fmt.Fprintln(stdout, "Type or paste your "+what+" (24 words), then press Enter. Nothing will appear while you type.")
+		fmt.Fprint(stdout, "> ")
+		raw, err := readSeed()
 		if err != nil {
-			fmt.Fprintln(stdout, "\nSomething went wrong:", err)
-			err = nil
+			return "", err
 		}
-		if pauseExit {
-			fmt.Fprint(stdout, "\nPress Enter to close this window.")
-			in().ReadString('\n')
-		}
-	}()
-
-	fmt.Fprintln(stdout, "Coalmine rescue")
-	fmt.Fprintln(stdout, "Your seed phrase stays on this computer and is never shown or saved. The tool reads only public data from the chain, and only to warn you.")
-	fmt.Fprintln(stdout)
-	fmt.Fprintln(stdout, "What do you want to do?")
-	fmt.Fprintln(stdout, "  1  Seal step 1: Commit   (makes a fingerprint to paste into the Commit box on the site)")
-	fmt.Fprintln(stdout, "  2  Seal step 2: Seal     (after your commit has landed on chain)")
-	fmt.Fprintln(stdout, "  3  Escalate              (only if you cannot seal: it burns this seed, read the warning)")
-	fmt.Fprintln(stdout, "  4  Move coins out        (from your vault, the drill or your tip jar, with your one-time keys)")
-	step := ""
-	for step < "1" || step > "4" || len(step) != 1 {
-		if step, err = ask("Type 1, 2, 3 or 4, then press Enter: "); err != nil {
-			return err
+		w := normalizeMnemonic(raw)
+		if _, e := recoverySeed(w); e == nil {
+			return w, nil
+		} else {
+			fmt.Fprintf(stdout, "Those were not accepted: %v.\n", e)
 		}
 	}
+	return "", errors.New("the recovery words were not accepted three times; nothing was made")
+}
 
-	var mn string
-	var keys []*Keys
-	idx := -1
+// pickAccount reads the wallet phrase and lets the person pick the address to protect.
+func pickAccount() (mn string, keys []*Keys, idx int, err error) {
+	idx = -1
 	for round := 0; idx < 0; round++ {
 		if round == 3 {
-			return errors.New("no account was picked; nothing was made")
+			return "", nil, 0, errors.New("no account was picked; nothing was made")
 		}
 		for tries := 0; ; tries++ {
 			fmt.Fprintln(stdout)
-			fmt.Fprintln(stdout, "Type or paste your seed phrase (12 or 24 words), then press Enter.")
+			fmt.Fprintln(stdout, "Type or paste your WALLET seed phrase (12 or 24 words), then press Enter.")
 			fmt.Fprintln(stdout, "Nothing will appear while you type. That is on purpose.")
 			fmt.Fprint(stdout, "> ")
 			raw, err := readSeed()
 			if err != nil {
-				return err
+				return "", nil, 0, err
 			}
 			mn = normalizeMnemonic(raw)
 			keys = keys[:0]
@@ -203,10 +196,9 @@ func wizard() (err error) {
 			}
 			fmt.Fprintf(stdout, "That seed phrase was not accepted (%d words read). Check the spelling and the word order.\n", len(strings.Fields(mn)))
 			if tries == 2 {
-				return errors.New("the seed phrase was not accepted three times; nothing was made")
+				return "", nil, 0, errors.New("the seed phrase was not accepted three times; nothing was made")
 			}
 		}
-
 		fmt.Fprintln(stdout)
 		fmt.Fprintln(stdout, "Which of these is the Adena account you want to protect? Compare it with the address Adena shows.")
 		for i, k := range keys {
@@ -220,7 +212,7 @@ func wizard() (err error) {
 		for idx < 0 {
 			a, err := ask(fmt.Sprintf("Type 1 to %d, or paste the address, then press Enter: ", len(keys)))
 			if err != nil {
-				return err
+				return "", nil, 0, err
 			}
 			if n, e := strconv.Atoi(a); e == nil && n >= 1 && n <= len(keys) {
 				idx = n - 1
@@ -231,7 +223,7 @@ func wizard() (err error) {
 			}
 			found, ferr := findIndex(mn, a, &keys)
 			if ferr != nil {
-				return ferr
+				return "", nil, 0, ferr
 			}
 			if found >= 0 {
 				idx = found
@@ -241,65 +233,144 @@ func wizard() (err error) {
 			fmt.Fprintln(stdout)
 			fmt.Fprintf(stdout, "%s does not come from this seed phrase (checked its first %d accounts).\n", a, wizardSearch)
 			fmt.Fprintln(stdout, "- If you made it with Create new wallet in Adena, it has its own seed phrase. Type that one next.")
-			fmt.Fprintln(stdout, "- If you added it with Import private key, it has no seed phrase, so it cannot be sealed. Pick an account that came from a seed.")
+			fmt.Fprintln(stdout, "- If you added it with Import private key, it has no seed phrase, so only a key seal is possible for it (choice 2).")
 			break
 		}
 	}
-	addr := keys[idx].Addr
-	base := []string{"--account", "0", "--index", strconv.Itoa(idx), "--json"}
-	if step == "1" || step == "2" {
-		ok, gerr := siblingGuard(mn, idx)
-		if gerr != nil {
-			return gerr
+	return mn, keys, idx, nil
+}
+
+func wizard() (err error) {
+	defer func() {
+		if err != nil {
+			fmt.Fprintln(stdout, "\nSomething went wrong:", err)
+			err = nil
 		}
-		if !ok {
-			fmt.Fprintln(stdout, "Stopped. Nothing was made. Move the coins out of the other accounts, or use a new account, then run this tool again.")
-			return nil
+		if pauseExit {
+			fmt.Fprint(stdout, "\nPress Enter to close this window.")
+			in().ReadString('\n')
+		}
+	}()
+
+	fmt.Fprintln(stdout, "Coalmine rescue (v4)")
+	fmt.Fprintln(stdout, "This tool works offline. Your secret words stay on this computer and are never saved or sent.")
+	fmt.Fprintln(stdout, "There are two kinds of words. Your WALLET phrase is the one Adena gave you. RECOVERY words are 24 NEW words made here;")
+	fmt.Fprintln(stdout, "they make the quantum-safe one-time keys. Never type either into a website.")
+	fmt.Fprintln(stdout)
+	fmt.Fprintln(stdout, "What do you want to do?")
+	fmt.Fprintln(stdout, "  1  Make my recovery words           (do this first, then write them on paper)")
+	fmt.Fprintln(stdout, "  2  Seal my account, one click       (shows the two roots to paste into the site's Seal box)")
+	fmt.Fprintln(stdout, "  3  Someone sealed first: Commit     (prove my seed, step 1)")
+	fmt.Fprintln(stdout, "  4  Someone sealed first: Seal       (prove my seed, step 2, after the commit landed)")
+	fmt.Fprintln(stdout, "  5  Escalate                         (last resort: it burns this seed, read the warning)")
+	fmt.Fprintln(stdout, "  6  Move coins out                   (from my vault or tip jar, with a one-time key)")
+	fmt.Fprintln(stdout, "  7  Rotate to new recovery words     (when the keys are nearly used up)")
+	step := ""
+	for len(step) != 1 || step < "1" || step > "7" {
+		if step, err = ask("Type 1 to 7, then press Enter: "); err != nil {
+			return err
 		}
 	}
+
+	switch step {
+	case "1":
+		out, _, err := runCaptured(nil, "recovery-new", "--json")
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout)
+		fmt.Fprintln(stdout, "Your 24 recovery words (write them on paper now, in this order, and keep the paper offline):")
+		fmt.Fprintln(stdout)
+		fmt.Fprintln(stdout, "  "+out["recovery_words"])
+		fmt.Fprintln(stdout)
+		fmt.Fprintln(stdout, "They are shown once and are not saved. They are NOT your wallet phrase. Lose them and you cannot sign;")
+		fmt.Fprintln(stdout, "anyone who has them can sign for your sealed account. Next, run this tool again and choose 2.")
+		return nil
+	case "2":
+		rec, err := readRecovery("recovery words")
+		if err != nil {
+			return err
+		}
+		_, text, err := runCaptured([]string{rec}, "roots", "--json")
+		if err != nil {
+			return err
+		}
+		showAndCopy(text)
+		fmt.Fprintln(stdout, "Now go back to the site: Seal. Paste the two roots into the boxes and press Seal. Adena sends it from your account.")
+		fmt.Fprintln(stdout, "It reveals nothing about your wallet phrase. It becomes final after a day on mainnet: watch your account until then.")
+		return nil
+	case "6":
+		mn, keys, idx, err := pickAccount()
+		if err != nil {
+			return err
+		}
+		rec, err := readRecovery("recovery words")
+		if err != nil {
+			return err
+		}
+		return moveCoins(mn, rec, keys[idx], idx)
+	case "7":
+		return wizardRotate()
+	}
+
+	// steps 3, 4, 5 prove the seed
+	mn, keys, idx, err := pickAccount()
+	if err != nil {
+		return err
+	}
+	addr := keys[idx].Addr
+	rec, err := readRecovery("recovery words")
+	if err != nil {
+		return err
+	}
+	if rec == mn {
+		return errors.New("the recovery words must be NEW words, not your wallet phrase")
+	}
+	lines := []string{mn, rec}
+	base := []string{"--account", "0", "--index", strconv.Itoa(idx), "--json"}
 
 	var out map[string]string
 	var text string
 	switch step {
-	case "1":
+	case "3":
 		if b, rerr := os.ReadFile(saltPath(addr)); rerr == nil {
 			var sf saltFile
 			if json.Unmarshal(b, &sf) == nil && sf.Salt != "" {
 				fmt.Fprintln(stdout, "\nYou already made a commit for this address ("+sf.Committed+").")
-				fmt.Fprintln(stdout, "If it landed on chain, you only need step 2. A new commit gives a new salt and the old one stops working.")
+				fmt.Fprintln(stdout, "If it landed on chain, you only need step 4. A new commit gives a new salt and the old one stops working.")
 				a, err := ask("Make a new commit anyway? Type yes, or press Enter to stop: ")
 				if err != nil {
 					return err
 				}
 				if !strings.EqualFold(a, "yes") && !strings.EqualFold(a, "y") {
-					fmt.Fprintln(stdout, "Stopped. Run the tool again and choose 2 to seal.")
+					fmt.Fprintln(stdout, "Stopped. Run the tool again and choose 4.")
 					return nil
 				}
 			}
 		}
-		if out, text, err = runCaptured(mn, append([]string{"commit"}, base...)...); err != nil {
+		if out, text, err = runCaptured(lines, append([]string{"commit"}, base...)...); err != nil {
 			return err
 		}
 		sf := saltFile{Address: addr, Salt: out["salt"], H: out["h"], Committed: time.Now().UTC().Format(time.RFC3339),
-			Note: "Coalmine seal salt for step 2. Not your seed and moves no funds; keep it until you have sealed."}
+			Note: "Coalmine commit salt for step 4. Not a secret key and moves no funds; keep it until you have sealed."}
 		b, _ := json.MarshalIndent(sf, "", "  ")
 		p := saltPath(addr)
 		if werr := os.WriteFile(p, b, 0o600); werr != nil {
-			fmt.Fprintln(stdout, "\nCould not save the salt file ("+werr.Error()+"). Copy the salt below somewhere safe: step 2 needs it.")
+			fmt.Fprintln(stdout, "\nCould not save the salt file ("+werr.Error()+"). Copy the salt below somewhere safe: step 4 needs it.")
 		} else {
-			fmt.Fprintln(stdout, "\nSaved the salt for step 2 in", p)
+			fmt.Fprintln(stdout, "\nSaved the salt for step 4 in", p)
 		}
-	case "2", "3":
+	case "4", "5":
 		salt, err := findSalt(addr)
 		if err != nil {
 			return err
 		}
-		if step == "3" {
+		if step == "5" {
 			fmt.Fprintln(stdout)
 			fmt.Fprintln(stdout, "!!! Escalate publishes your seed's coin-level key (m/44'/118'). Coin type 118 is shared with")
 			fmt.Fprintln(stdout, "!!! Cosmos: every account of this seed, on gno.land, Cosmos Hub, Osmosis and the rest, becomes")
 			fmt.Fprintln(stdout, "!!! spendable by anyone once it lands. Move everything else this seed holds to a new seed first.")
-			fmt.Fprintln(stdout, "!!! If you can still send from the account, choose 2 (Seal) instead.")
+			fmt.Fprintln(stdout, "!!! If you can still send from the account, choose 4 (seal with your seed) instead.")
 			a, err := ask("Type ESCALATE to build it, or press Enter to stop: ")
 			if err != nil {
 				return err
@@ -308,19 +379,35 @@ func wizard() (err error) {
 				fmt.Fprintln(stdout, "Stopped. Nothing was made.")
 				return nil
 			}
-			if out, text, err = runCaptured(mn, append([]string{"escalate", "--salt", salt}, base...)...); err != nil {
+			if out, text, err = runCaptured(lines, append([]string{"escalate", "--salt", salt}, base...)...); err != nil {
 				return err
 			}
 			break
 		}
-		if out, text, err = runCaptured(mn, append([]string{"seal", "--salt", salt}, base...)...); err != nil {
+		if out, text, err = runCaptured(lines, append([]string{"seal-xpub", "--salt", salt}, base...)...); err != nil {
 			return err
 		}
-	case "4":
-		return moveCoins(mn, keys[idx], idx)
 	}
-	mn = ""
+	_ = out
+	mn, rec, lines = "", "", nil
 
+	showAndCopy(text)
+	switch step {
+	case "3":
+		fmt.Fprintln(stdout, "Now go back to the site: Defend, Commit. Paste it into the box and press Commit.")
+		fmt.Fprintln(stdout, "Adena must be on", addr, "when you approve.")
+		fmt.Fprintln(stdout, "When it has landed, wait about a minute, then run this tool again and choose 4.")
+	case "4":
+		fmt.Fprintln(stdout, "Now go back to the site: Defend, Seal with seed. Paste it into the box and press Seal.")
+		fmt.Fprintln(stdout, "Adena must be on", addr, "when you approve. Do it inside the window, or the other seal becomes final.")
+	default:
+		fmt.Fprintln(stdout, "Now go back to the site: Defend, Escalate. Paste it into the box and press Escalate.")
+		fmt.Fprintln(stdout, "Any funded wallet can send it. Clear your clipboard afterwards: it holds the coin-level key.")
+	}
+	return nil
+}
+
+func showAndCopy(text string) {
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, text)
 	fmt.Fprintln(stdout)
@@ -329,74 +416,67 @@ func wizard() (err error) {
 	} else {
 		fmt.Fprintln(stdout, "Select the text above, from { to }, and copy it.")
 	}
-	if step == "1" {
-		fmt.Fprintln(stdout, "Now go back to the site: Seal, Commit. Paste it into the box and press Commit.")
-		fmt.Fprintln(stdout, "Adena must be on", addr, "when you approve.")
-		fmt.Fprintln(stdout, "When it has landed, wait about a minute, then run this tool again and choose 2.")
-	} else if step == "2" {
-		fmt.Fprintln(stdout, "Now go back to the site: Seal, Seal. Paste it into the box and press Seal.")
-		fmt.Fprintln(stdout, "Adena must be on", addr, "when you approve. The seal is permanent.")
-	} else {
-		fmt.Fprintln(stdout, "Now go back to the site: Rescue, Escalate. Paste it into the box and press Escalate.")
-		fmt.Fprintln(stdout, "Any funded wallet can send it. Clear your clipboard afterwards: it holds the coin-level key.")
+}
+
+// wizardRotate builds the Rotate arguments and saves them in a file (the proof is too long to paste).
+func wizardRotate() error {
+	addr, err := ask("\nWhich address is sealed? Paste it (g1...): ")
+	if err != nil {
+		return err
 	}
+	if !strings.HasPrefix(addr, "g1") {
+		return errors.New("that is not a gno.land address")
+	}
+	ch := openChain(defaultRemote)
+	ep, err := ch.qeval(realmPath(deployer, "coalseal"), `Epoch("`+addr+`")`)
+	if err != nil {
+		return err
+	}
+	epoch, err := qint(ep)
+	if err != nil {
+		return err
+	}
+	old, err := readRecovery("CURRENT recovery words")
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, "Now make the NEW recovery words with choice 1 of this tool, write them down, and type them here.")
+	nw, err := readRecovery("NEW recovery words")
+	if err != nil {
+		return err
+	}
+	lf := loadLeaves(addr)
+	leaf := -1
+	for i := 0; i < lLeaves && leaf < 0; i++ {
+		used := false
+		for _, u := range lf.Used {
+			used = used || u == i
+		}
+		if !used {
+			if r, qerr := ch.qeval(realmPath(deployer, "coalseal"), fmt.Sprintf(`LeafUsed("%s", %d)`, addr, i)); qerr == nil && !isTrue(r) {
+				leaf = i
+			}
+		}
+	}
+	if leaf < 0 {
+		return errors.New("no unused one-time key is left, so the roots cannot be rotated")
+	}
+	lf.Used = append(lf.Used, leaf)
+	if err := saveLeaves(lf); err != nil {
+		return err
+	}
+	out := filepath.Join(saltDir(), "coalmine-rotate-"+addr+".json")
+	_, text, err := runCaptured([]string{old, nw}, "rotate", "--addr", addr, "--leaf", strconv.Itoa(leaf), "--epoch", strconv.FormatInt(epoch, 10), "--out", out, "--json")
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout)
+	fmt.Fprintln(stdout, text)
+	fmt.Fprintln(stdout, "\nSaved the unsigned Rotate transaction. Sign and send it with gnokey as shown above, from any funded account.")
+	fmt.Fprintln(stdout, "One-time key #"+strconv.Itoa(leaf)+" of the old roots is spent. Keep the NEW words; destroy the old paper after it lands.")
 	return nil
 }
 
-// siblingSentence is what sealing does to the other accounts of the same seed phrase. Seal publishes the account-level
-// xpub with its chain code; with it and ONE leaked child key anybody can compute every other child key of that account.
-const siblingSentence = "Sealing publishes a value shared by every account made from this seed phrase. After that, if the key of any one of them leaks, all of them are open. Move coins out of the other accounts first, or use a new account."
-
-// siblingLookup returns the ugnot an address holds on chain. A test replaces it.
-var siblingLookup = func(addr string) (int64, error) {
-	a, err := openChain(defaultRemote).account(addr)
-	if err != nil && strings.Contains(err.Error(), "never received") {
-		return 0, nil
-	}
-	return a.ugnot, err
-}
-
-// siblingGuard prints the warning, lists the first five accounts of the seed with what each holds on chain, and only
-// continues when the person types yes. It returns false when they decline.
-func siblingGuard(mn string, idx int) (bool, error) {
-	fmt.Fprintln(stdout)
-	fmt.Fprintln(stdout, "!!! "+siblingSentence)
-	fmt.Fprintln(stdout, "The first five accounts of this seed phrase (all of them share that value):")
-	var holding []string
-	for i := 0; i < wizardAddrs; i++ {
-		k, err := derive(mn, 0, uint32(i))
-		if err != nil {
-			return false, err
-		}
-		mark := ""
-		if i == idx {
-			mark = "   <- the one you are sealing"
-		}
-		held := "could not read the chain"
-		if u, lerr := siblingLookup(k.Addr); lerr == nil {
-			held = gnot(u) + " GNOT"
-			if u > 0 && i != idx {
-				holding = append(holding, k.Addr)
-			}
-		}
-		fmt.Fprintf(stdout, "  %d  %s   %s%s\n", i+1, k.Addr, held, mark)
-	}
-	if len(holding) > 0 {
-		fmt.Fprintln(stdout, "!!! These other accounts of the same seed hold coins. Move them to a different seed first:")
-		for _, a := range holding {
-			fmt.Fprintln(stdout, "!!!   "+a)
-		}
-	} else {
-		fmt.Fprintln(stdout, "(Only public data was read from the chain. Accounts beyond the first five are not checked: look at them in Adena too.)")
-	}
-	a, err := ask("Type yes if the other accounts are empty or you accept the risk, or press Enter to stop: ")
-	if err != nil {
-		return false, err
-	}
-	return strings.EqualFold(a, "yes"), nil
-}
-
-// findSalt returns the salt saved by step 1 for addr, or asks for it.
 // findIndex looks for addr among the first wizardSearch addresses of the seed, extending keys
 // as it goes so the found index can be used directly. It returns -1 when addr is not there.
 func findIndex(mn, addr string, keys *[]*Keys) (int, error) {
@@ -418,6 +498,7 @@ func findIndex(mn, addr string, keys *[]*Keys) (int, error) {
 	return -1, nil
 }
 
+// findSalt returns the salt saved by step 3 for addr, or asks for it.
 func findSalt(addr string) (string, error) {
 	if b, rerr := os.ReadFile(saltPath(addr)); rerr == nil {
 		var sf saltFile
@@ -427,13 +508,13 @@ func findSalt(addr string) (string, error) {
 		}
 	}
 	for {
-		s, err := ask("\nPaste the salt that step 1 printed (64 characters), then press Enter: ")
+		s, err := ask("\nPaste the salt that step 3 printed (64 characters), then press Enter: ")
 		if err != nil {
 			return "", err
 		}
 		if _, perr := parseSalt(s, true); perr == nil {
-			return strings.TrimPrefix(s, "0x"), nil
+			return s, nil
 		}
-		fmt.Fprintln(stdout, "That is not a salt from step 1. It is 64 characters of 0-9 and a-f.")
+		fmt.Fprintln(stdout, "That is not a salt from step 3. It is 64 characters of 0-9 and a-f.")
 	}
 }

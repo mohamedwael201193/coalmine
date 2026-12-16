@@ -1,0 +1,56 @@
+name: ci
+
+on: push
+
+jobs:
+  gno:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        gno: [v1.8.1, v1.9.0]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - name: Install gno ${{ matrix.gno }}
+        run: go install github.com/gnolang/gno/gnovm/cmd/gno@${{ matrix.gno }}
+      - name: Test every v4 package, and the packages they reuse
+        working-directory: gno
+        run: |
+          for p in p/lamport2 p/sealcore p/vaultcore4 p/bip32proof r/coalcanary3 r/coalseal r/coalvault r/coaltips; do
+            echo "== $p"
+            gno test ./$p
+          done
+      - name: Lint
+        working-directory: gno
+        run: |
+          for p in p/lamport2 p/sealcore p/vaultcore4 r/coalseal r/coalvault r/coaltips; do gno lint ./$p; done
+
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - name: Test the rescue tool
+        working-directory: tools/rescue
+        run: |
+          go vet ./...
+          go test ./...
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Test the web app
+        working-directory: web
+        run: |
+          npm ci
+          npm test

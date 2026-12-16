@@ -1,8 +1,14 @@
-# Coalmine rescue tool
+# Coalmine rescue tool (v4)
 
-The part of Coalmine that needs your seed phrase runs here, on your own computer, offline. No website,
-Coalmine's included, ever sees a seed. Adena does not expose the account xpub or anything a seal needs,
-so this is the only way to keep the seal anchored to the seed itself.
+The part of Coalmine that needs your secret words runs here, on your own computer, offline. No website,
+Coalmine's included, ever sees a seed or recovery words.
+
+There are two kinds of words, and the tool never mixes them up:
+
+- **Wallet phrase**: the seed phrase of your wallet (Adena). It is needed only to PROVE the seed when someone
+  sealed your account first. A normal seal does not use it at all.
+- **Recovery words**: 24 NEW words that `recovery-new` makes. They generate the 64 one-time keys of both
+  Lamport trees (SHA-256 and Keccak-256). Write them on paper, offline. They are not your wallet phrase.
 
 ## Start it
 
@@ -23,8 +29,8 @@ sh coalmine/tools/rescue/start.sh
 Ready builds are included for Windows x64, Apple Silicon, Intel Macs and Linux x64 (`bin/`, with
 `bin/SHA256SUMS.txt`). Anything else: install Go and run `go run .` in this folder.
 
-The builds are reproducible, so you can check that they come from this source. With Go 1.26.5 (the version these were built with), in
-this folder:
+The builds are reproducible, so you can check that they come from this source. With Go 1.26.5, in this
+folder:
 
 ```
 CGO_ENABLED=0 GOOS=linux  GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o bin/rescue-linux-x64 .
@@ -33,41 +39,55 @@ CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o bi
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o rescue.exe .
 ```
 
-The SHA-256 of each file then matches `bin/SHA256SUMS.txt`.
+The SHA-256 of each file then matches `bin/SHA256SUMS.txt`. (`go build` with no `-o` writes `rescue.exe`
+here on Windows: use `go build -o NUL .` or `go vet .` when you only want to type-check.)
 
-## Seal warning (siblings)
+## What it asks (guided mode)
 
-Before it makes a Commit or a Seal the tool prints: "Sealing publishes a value shared by every account made from this seed phrase. After that, if the key of any one of them leaks, all of them are open. Move coins out of the other accounts first, or use a new account." It lists the first five accounts of the seed, reads what each holds from the chain (public data only), names any other account that holds coins, and goes on only when you type yes. The no-install path is `web/public/coalmine-offline.html` (see the site's Seal page); this tool is the command-line alternative.
-
-## What it asks
-
-1. **What to do**: 1 Commit, 2 Seal, 3 Escalate, 4 Move coins out.
-2. **Your seed phrase**, with echo off. It is never printed, saved or sent.
-3. **Which address**: it lists the first five addresses of the seed (Adena's first account, then each
-   "Add account"), so you match the one Adena shows instead of knowing about derivation indexes.
-   Not in the list? Paste the address Adena shows and the tool checks the seed's first 100 accounts.
-   If it is not there, the tool says so: an account made with "Create new wallet" has its own seed
-   phrase, and one added with "Import private key" has none, so it cannot be sealed.
-
-Then:
-
-- **Commit** copies the JSON for the site's Commit box and saves the salt next to the tool
-  (`coalmine-seal-<address>.json`). The salt is not secret and moves no funds; step 2 needs it.
-- **Seal** finds that salt by itself and copies the JSON for the site's Seal box. Adena sends it from
-  the sealed account.
-- **Escalate** needs you to type `ESCALATE`, because it publishes the coin-level key m/44'/118'.
-- **Move coins out** (vault `coalmine3`, drill `coaldrill3`, tip jar `coaltipjar`) asks for the
-  destination and amount, reads the chain to find the next unused one-time key, shows the fee, and
-  signs and sends only after you type `send`. It records each one-time key before signing
-  (`coalmine-leaves-<address>.json`) so no key ever signs twice, even if a send fails. This is the
-  tool's only network call; a browser wallet cannot carry the 34 KB proof.
-
-The signed transaction is byte-for-byte what gno's own `vm.MsgCall` and `std.Tx` produce
-(`TestSendBytesMatchGno`).
+1. **Make my recovery words**: prints 24 new words once. They are not saved.
+2. **Seal my account, one click**: asks for the recovery words and shows the two Merkle roots to paste into
+   the site's Seal box (`coalseal.SealWithKey`). Adena sends it from your account. Nothing about your wallet
+   phrase is used or revealed.
+3. **Someone sealed first: Commit**, 4. **Seal**: the seed is the court of appeal. Asks for the wallet phrase,
+   lets you pick your address from a list, and builds `Commit` and then `SealWithXpub`. It keeps the salt in
+   `coalmine-seal-<address>.json` next to the tool (not a secret, moves no funds).
+5. **Escalate**: last resort. You must type `ESCALATE`, because it publishes the coin-level key m/44'/118'.
+6. **Move coins out** (vault `coalvault`, tip jar `coaltips`): asks for the destination and amount, reads the
+   chain (public data only) to check that the recovery words match the seal, to find the epoch and the next
+   unused one-time key, shows the fee, and signs and sends only after you type `send`. It records each key before
+   signing (`coalmine-leaves-<address>.json`), so no key ever signs twice, even if a send fails. This is the
+   tool's only network call: a browser wallet cannot carry the 44 KB proof.
+7. **Rotate to new recovery words**: builds the unsigned `Rotate` transaction, saved as a file.
 
 ## Command line
 
-Every step also exists as a plain command that reads the mnemonic from stdin only. Run `rescue help`.
+Every step also exists as a plain command. Secrets come from stdin only, never from arguments or the
+environment. Where two phrases are needed they are two lines: the wallet phrase first, the recovery words
+second (for `rotate`: the OLD recovery words first, the NEW ones second). Run `rescue help`.
+
+| Command | stdin | Result |
+|---|---|---|
+| `recovery-new` | none | 24 new words and their roots |
+| `roots` | recovery | `root_sha`, `root_kec` |
+| `seal-key --addr G --out F` | recovery | args and unsigned tx for `coalseal.SealWithKey(rootSha, rootKec)` |
+| `commit --index I [--salt]` | wallet, recovery | commit hash `h`, args for `Commit` |
+| `seal-xpub --index I --salt S` | wallet, recovery | args for `SealWithXpub` (must be sent by the account) |
+| `escalate --index I --salt S` | wallet, recovery | args for `Escalate` (reveals m/44'/118') |
+| `rotate --addr G --leaf L --epoch E --out F` | old recovery, new recovery | unsigned `Rotate` tx |
+| `authorize --addr G --consumer C --payload P --leaf L --epoch E` | recovery | base64 proof for `coalseal.Authorize` |
+| `spend --addr G --consumer coalvault\|coaltips --to T --amount N --leaf L --epoch E --out F` | recovery | unsigned `Spend` / `Withdraw` tx |
+| `derive --account N --index I [--ancestor]` | wallet | address, account xpub, coin key with `--ancestor` |
+| `vectors --repo DIR` | none | writes the Gno test vector files (see below) |
+
+All flags accept `--json`. The proof argument is standard base64 of 33,152 bytes (44,204 characters), which is
+how a `[]byte` argument is passed to a realm function.
+
+## It is the second implementation
+
+`lamport.go` implements the one-time signatures from the spec without sharing any code with the Gno
+packages. `rescue vectors --repo ../..` writes `vectors_test.gno` into `gno/p/lamport2`, `gno/p/sealcore`,
+`gno/r/coalseal`, `gno/r/coalvault` and `gno/r/coaltips`; the Gno tests verify the Go tool's proofs, commit hash
+and messages, and `go test` checks that the committed files are exactly what the tool writes now.
 
 ```
 go test ./...

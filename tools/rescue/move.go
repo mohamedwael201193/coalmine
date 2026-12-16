@@ -1,7 +1,8 @@
 package main
 
-// Guided step 4: move coins out of a consumer realm with one Lamport one-time key, signed and sent from
-// here. A browser wallet cannot carry the ~34 KB proof, so this is the one step the tool sends itself.
+// Guided step: move coins out of a consumer realm with one one-time key, signed and sent from here.
+// A browser wallet cannot carry the ~44 KB proof, so this is the one step the tool sends itself.
+// The proof is the authority; the wallet key only pays the fee (any funded account could).
 
 import (
 	"encoding/json"
@@ -67,20 +68,52 @@ func gnot(ugnot int64) string {
 
 func isTrue(qeval string) bool { return strings.HasPrefix(strings.TrimSpace(qeval), "(true") }
 
-func moveCoins(mn string, k *Keys, idx int) error {
-	c := common{account: 0, index: uint(idx), qrc: "coalqrc", owner: deployer, chainID: "onyx-1", remote: defaultRemote}
+// qint parses a qeval answer like "(12 int64)".
+func qint(s string) (int64, error) {
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "(")
+	f := strings.Fields(s)
+	if len(f) == 0 {
+		return 0, errors.New("unexpected answer from the chain: " + s)
+	}
+	return strconv.ParseInt(f[0], 10, 64)
+}
+
+// qstrings pulls the quoted strings out of a qeval answer like `("aa" string)("bb" string)`.
+func qstrings(s string) []string {
+	var out []string
+	for {
+		i := strings.IndexByte(s, '"')
+		if i < 0 {
+			return out
+		}
+		j := strings.IndexByte(s[i+1:], '"')
+		if j < 0 {
+			return out
+		}
+		out = append(out, s[i+1:i+1+j])
+		s = s[i+1+j+1:]
+	}
+}
+
+func moveCoins(wallet, recovery string, k *Keys, idx int) error {
+	c := common{account: 0, index: uint(idx), registry: "coalseal", owner: deployer, chainID: "onyx-1", remote: defaultRemote, addr: k.Addr}
+	l, err := lamportOf(recovery)
+	if err != nil {
+		return err
+	}
 
 	fmt.Fprintln(stdout, "\nWhere are the coins?")
-	fmt.Fprintln(stdout, "  1  Your vault      (coalmine3)")
-	fmt.Fprintln(stdout, "  2  The drill       (coaldrill3, the public demo)")
-	fmt.Fprintln(stdout, "  3  Your tip jar    (coaltipjar)")
-	for c.realm == "" {
-		a, err := ask("Type 1, 2 or 3, then press Enter: ")
+	fmt.Fprintln(stdout, "  1  Your vault     (coalvault)")
+	fmt.Fprintln(stdout, "  2  Your tip jar   (coaltips)")
+	for c.consumer == "" {
+		a, err := ask("Type 1 or 2, then press Enter: ")
 		if err != nil {
 			return err
 		}
-		c.realm = map[string]string{"1": "coalmine3", "2": "coaldrill3", "3": "coaltipjar"}[a]
+		c.consumer = map[string]string{"1": "coalvault", "2": "coaltips"}[a]
 	}
+	spec := consumers[c.consumer]
 
 	var to string
 	for to == "" {
@@ -115,21 +148,44 @@ func moveCoins(mn string, k *Keys, idx int) error {
 
 	fmt.Fprintln(stdout, "\nChecking the chain (only public data is read)...")
 	ch := openChain(c.remote)
-	qrc := c.qrcPkg()
-	bound, err := ch.qeval(qrc, `IsBound("`+k.Addr+`")`)
+	reg := c.registryPkg()
+	sealed, err := ch.qeval(reg, `IsSealed("`+k.Addr+`")`)
 	if err != nil {
 		return err
 	}
-	if !isTrue(bound) {
-		return errors.New(k.Addr + " is not sealed yet, so it has no one-time keys. Seal it first (choose 1, then 2)")
+	if !isTrue(sealed) {
+		bound, err := ch.qeval(reg, `IsBound("`+k.Addr+`")`)
+		if err != nil {
+			return err
+		}
+		if isTrue(bound) {
+			return errors.New(k.Addr + " has a seal that is not final yet. Coins cannot leave by one-time key until it is final; wait for the window to end")
+		}
+		return errors.New(k.Addr + " is not sealed yet, so it has no one-time keys. Seal it first")
 	}
+	rs, err := ch.qeval(reg, `Roots("`+k.Addr+`")`)
+	if err != nil {
+		return err
+	}
+	if got := qstrings(rs); len(got) != 2 || got[0] != hx(l.RootSha) || got[1] != hx(l.RootKec) {
+		return errors.New("these recovery words are not the ones this account is sealed with (the roots differ)")
+	}
+	ep, err := ch.qeval(reg, `Epoch("`+k.Addr+`")`)
+	if err != nil {
+		return err
+	}
+	ep64, err := qint(ep)
+	if err != nil {
+		return err
+	}
+	c.epoch = int(ep64)
 	lf := loadLeaves(k.Addr)
 	leaf := -1
-	for i := 0; i < 64 && leaf < 0; i++ {
+	for i := 0; i < lLeaves && leaf < 0; i++ {
 		if slices.Contains(lf.Used, i) {
 			continue
 		}
-		used, err := ch.qeval(qrc, fmt.Sprintf(`LeafUsed("%s", %d)`, k.Addr, i))
+		used, err := ch.qeval(reg, fmt.Sprintf(`LeafUsed("%s", %d)`, k.Addr, i))
 		if err != nil {
 			return err
 		}
@@ -138,16 +194,16 @@ func moveCoins(mn string, k *Keys, idx int) error {
 		}
 	}
 	if leaf < 0 {
-		return errors.New("all 64 one-time keys of this seal are used up")
+		return errors.New("all 64 one-time keys of this seal are used up; rotate to new recovery words")
 	}
 	acc, err := ch.account(k.Addr)
-	fee, _ := strconv.ParseInt(strings.TrimSuffix(feeFor(spendGas), "ugnot"), 10, 64)
+	fee, _ := strconv.ParseInt(strings.TrimSuffix(feeFor(gasProof), "ugnot"), 10, 64)
 	if err != nil || acc.ugnot < fee {
 		return fmt.Errorf("%s needs about %s GNOT to pay the fee and has %s. Send it some GNOT from any wallet, then run this again", k.Addr, gnot(fee+100_000), gnot(acc.ugnot))
 	}
 
 	fmt.Fprintln(stdout)
-	fmt.Fprintf(stdout, "Send %s GNOT from %s to %s.\n", gnot(amount), c.realm, to)
+	fmt.Fprintf(stdout, "Send %s GNOT from %s to %s.\n", gnot(amount), c.consumer, to)
 	fmt.Fprintf(stdout, "It uses one-time key #%d of 64, which can never be used again.\n", leaf)
 	fmt.Fprintf(stdout, "Fee: at most %s GNOT, paid by %s.\n", gnot(fee), k.Addr)
 	a, err := ask("Type send to go ahead, or press Enter to stop: ")
@@ -164,11 +220,11 @@ func moveCoins(mn string, k *Keys, idx int) error {
 	if err := saveLeaves(lf); err != nil {
 		return fmt.Errorf("could not record the one-time key before signing (%v); nothing was signed", err)
 	}
-	fn, args, _, err := spendCall(&c, k, to, amount, leaf)
+	fn, args, _, err := spendCall(&c, l, spec, to, amount, leaf)
 	if err != nil {
 		return err
 	}
-	tx, err := buildSignedCall(k.Leaf.k, c.chainID, acc.accNum, acc.seq, c.pkg(), fn, args, spendGas)
+	tx, err := buildSignedCall(k.Leaf.k, c.chainID, acc.accNum, acc.seq, c.pkg(), fn, args, gasProof)
 	if err != nil {
 		return err
 	}
@@ -180,5 +236,6 @@ func moveCoins(mn string, k *Keys, idx int) error {
 	fmt.Fprintf(stdout, "\nDone. %s GNOT is on its way to %s.\n", gnot(amount), to)
 	fmt.Fprintf(stdout, "Block %d, transaction %s.\n", res.height, res.hash)
 	fmt.Fprintln(stdout, "You can see it on the site under Activity.")
+	_ = wallet
 	return nil
 }
