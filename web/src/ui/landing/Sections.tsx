@@ -40,7 +40,7 @@ export function Now({ live }: { live: Live }) {
             <Tag kind={live.realmsKnown ? 'LIVE' : 'WAIT'}>{live.realmsKnown ? 'Live' : 'Checking'}</Tag>
             <span className="cm-fig__n">{live.realmsKnown ? <>{live.deployed}<span className="cm-muted"> / {live.realmCount}</span></> : '\u2026'}</span>
             <span className="cm-fig__k">Realms answering</span>
-            <p className="cm-fig__s">coalseal, coalvault, coaltips and coalcanary3 under one namespace</p>
+            <p className="cm-fig__s">coalseal, coalvault, coaltips, coalcanary3 and coalkeys under one namespace</p>
           </Reveal>
           <Reveal className="cm-card cm-card__pad cm-fig" delay={0.12}>
             {so ? <Tag kind="LIVE" /> : <Tag kind={live.seal.data?.state === 'not-deployed' ? 'PENDING' : 'WAIT'}>{live.seal.data?.state === 'not-deployed' ? 'Not deployed yet' : 'Checking'}</Tag>}
@@ -98,7 +98,7 @@ export function Canary({ live }: { live: Live }) {
         <div className="cm-sec__head cm-sec__head--split cm-canary__head">
           <div className="cm-canary__copy">
             <Rise as="h2" id="canary-h" className="cm-display cm-h2" text="If the curve breaks, the canary goes first." />
-            <p className="cm-lead">An account nobody holds a key for, with a bounty anyone can add to. Whoever signs for it takes the bounty and trips the production vault, so a break is public on the same block.</p>
+            <p className="cm-lead">An account nobody holds a key for. Anyone can add a bounty to it, and the amount below is read from the chain right now. If someone ever signs for it, they take what is there and the production vault trips, so a break is public on the same block.</p>
           </div>
           <div className="cm-canary__photo" aria-hidden>
             <OptionalArt src="/art/canary-cage.webp" width={487} height={720} />
@@ -197,6 +197,7 @@ const FAQ: [string, string][] = [
   ['Are the 24 words my wallet seed phrase?', 'No. They are new words made in your browser. Your wallet seed phrase is only needed if a thief sealed first. If you lose the 24 words after your seal is final, you lose the sealed coins.'],
   ['What if a thief seals first?', 'A seal with only a key becomes final after the window (about 24 hours on mainnet). Until then a seed proof from your wallet seed phrase replaces it, because a stronger proof always replaces a weaker seal. If the owner never reacts inside the window, the thief keeps the seal. A leaked seed phrase before the seal is final defeats it too.'],
   ['What does Escalate cost me?', "It publishes the m/44'/118' key on chain. Strangers can then seal every other account of that seed, gno.land addresses included, and spend every Cosmos-family account of it. Move those coins out first. It is the last resort."],
+  ['How is this different from RootLatch or Sequoia?', 'RootLatch also registers two Merkle roots of 64 Lamport keys, and Sequoia registers SLH-DSA identities. Both register with the account\'s current key, so a thief who holds that key can register first. Coalmine adds the step after that: a proof from your seed phrase that replaces the thief\'s seal while it is not final. (Sequoia also offers standalone identities that are not tied to an account key.)'],
   ['What would break this?', 'A leaked seed phrase: the seed is the root of authority. A flaw in the pure-Gno code, or a break of both SHA-256 and Keccak-256. The canary realm turns a curve break into a public event. The code is not audited.'],
 ];
 

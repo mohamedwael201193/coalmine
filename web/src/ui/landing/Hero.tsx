@@ -27,7 +27,7 @@ export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
       <div className="cm-wrap cm-hero__grid">
         <div className="cm-hero__copy">
           <Rise as="h1" id="hero-h" immediate className="cm-display" text={'If your key leaks,\nyour coins stay.'} />
-          <p className="cm-hero__sub">Coalmine locks a vault with a second key that quantum computers cannot break. One click in your wallet. If a thief gets there first, a seed proof from your seed phrase replaces that seal (only a stronger proof replaces a seal).</p>
+          <p className="cm-hero__sub">Put coins in the Coalmine vault and seal your account with one transaction. From then on your wallet key alone cannot take them out, not for a thief and not for a quantum computer. If a thief seals first, your seed phrase takes the account back.</p>
           <div className="cm-hero__doors">
             <Link className="cm-btn cm-btn--primary" to="/practice"><span>Watch a theft get refused, no wallet</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
             <Link className="cm-btn" to="/app/seal">Seal an account</Link>

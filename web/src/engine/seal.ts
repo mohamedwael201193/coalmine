@@ -5,10 +5,11 @@ import { bytesToHex } from '../lib/hex';
 import type { Keys } from './keys';
 import { Lamport, lamportVerify } from './lamport';
 import {
-  CONSUMER_SPEC, DEFAULT_NAMESPACE, MAX_PAYLOAD, REGISTRY_REALM, ROTATE_LEAF, SPEND_LEAVES, authMessage, realmPath, rotateArgs, rotatePayload, spendArgs, spendPayload,
+  CONSUMER_SPEC, DEFAULT_NAMESPACE, MAX_PAYLOAD, REGISTRY_REALM, ROTATE_LEAF, SPEND_LEAVES, authMessage, realmPath, registerArgs, revokeArgs, rotateArgs, rotatePayload, spendArgs, spendPayload,
   type Consumer, type SealFields,
 } from './adapter';
 import type { EscalateBundle } from './protocol';
+import { KEYS_REALM, registerPayload, revokePayload } from './pubkeys';
 
 /**
  * Deterministic 32-byte commit salt. The realm only needs a 32-byte blinder that is fixed between Commit and the reveal
@@ -137,4 +138,27 @@ export function rotateCall(oldLam: Lamport, r: RotateRequest): SpendCall {
 /** Short fingerprint of a signed payload, used by the site to tell "same request again" from "a different payload". */
 export function payloadFingerprint(r: { chainId: string; consumer: string; payload: string; epoch: number }): string {
   return bytesToHex(sha256(new TextEncoder().encode(`${r.chainId}|${r.consumer}|${r.epoch}|${r.payload}`))).slice(0, 16);
+}
+
+export interface KeysRequest extends SignContext {
+  /** The batch number this call gets or removes (per account, from 1). */
+  n: number;
+}
+
+/** coalkeys.Register arguments: the leaf signs registerPayload(n, entries). */
+export function registerCall(lam: Lamport, r: KeysRequest & { entries: string }): SpendCall {
+  if (r.leaf < 0 || r.leaf >= SPEND_LEAVES) throw new Error(`leaf must be 0..${SPEND_LEAVES - 1} (63 is reserved for Rotate)`);
+  if (!Number.isInteger(r.n) || r.n < 1) throw new Error('batch number starts at 1');
+  const ns = r.namespace ?? DEFAULT_NAMESPACE;
+  const s = signPayload(lam, r, realmPath(KEYS_REALM, ns), registerPayload(r.n, r.entries), false);
+  return { ...s, fn: 'Register', args: registerArgs(r.addr, r.leaf, r.entries, s.proof) };
+}
+
+/** coalkeys.Revoke arguments: the leaf signs "revoke:n". */
+export function revokeCall(lam: Lamport, r: KeysRequest): SpendCall {
+  if (r.leaf < 0 || r.leaf >= SPEND_LEAVES) throw new Error(`leaf must be 0..${SPEND_LEAVES - 1} (63 is reserved for Rotate)`);
+  if (!Number.isInteger(r.n) || r.n < 1) throw new Error('batch number starts at 1');
+  const ns = r.namespace ?? DEFAULT_NAMESPACE;
+  const s = signPayload(lam, r, realmPath(KEYS_REALM, ns), revokePayload(r.n), false);
+  return { ...s, fn: 'Revoke', args: revokeArgs(r.addr, r.leaf, r.n, s.proof) };
 }

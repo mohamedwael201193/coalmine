@@ -13,6 +13,9 @@
  *     Spend(cur realm, addr, to address, amount, leaf int64, proof []byte)                          anyone may send
  *   coaltips (key 'tips')
  *     Tip(cur realm, to address)  payable, `to` needs a FINAL seal
+ *   coalkeys (key 'keys'), gno/SPEC_KEYS.md
+ *     Register(cur realm, addr address, leaf int64, entries string, proof []byte) int64
+ *     Revoke(cur realm, addr address, leaf, n int64, proof []byte)
  *   coalcanary3 (key 'canary')
  *     Fund(cur realm)  payable, refused once the canary has sung
  *
@@ -45,7 +48,7 @@ export interface CallSpec {
  * times 1.30, rounded up to 0.1M. Onyx charges the declared fee in full, so the limits stay tight, but a limit below
  * the real use fails the call and still pays its fee.
  *   light    Commit, Deposit, Tip, Request, Settle: measured 7.1M to 12.6M
- *   key      SealWithKey: 10.2M (first seal) to 18.95M (fifth); it grows with each seal
+ *   key      SealWithKey: 10.1M (first seal) to 23.2M (mainnet, later seals); it grows with each seal
  *   spend    Spend: 31.1M to 32.8M
  *   withdraw coaltips.Withdraw (Authorize inside it): 25.9M
  *   rotate   Rotate: 36.5M
@@ -53,15 +56,22 @@ export interface CallSpec {
  *   escalate Escalate replacing a key seal: 811.7M
  *   fund     canary Fund: not measured yet, kept at the old value
  */
+/** Gas limit for coalkeys.Register, for now. */
+export const KEYS_REGISTER_GAS = 120_000_000;
+
 export const GAS = {
   light: 16_400_000,
-  key: 24_700_000,
+  key: 30_200_000,
   spend: 42_700_000,
   withdraw: 33_800_000,
   rotate: 47_500_000,
   xpub: 708_700_000,
   escalate: 1_055_300_000,
   fund: 40_000_000,
+  /** coalkeys.Register: a fixed guess until it is measured on a chain (gno/SPEC_KEYS.md). */
+  register: KEYS_REGISTER_GAS,
+  /** coalkeys.Revoke: one Authorize plus a small write; a guess until measured. */
+  revoke: 60_000_000,
 } as const;
 
 /** 2 ugnot per 1000 gas (twice the chain minimum of 1), so the fee is never below the floor. */
@@ -278,6 +288,46 @@ export function spend(addr: string, to: string, _ugnot: bigint, gnotLabel: strin
       PROOF_ROW,
     ],
     warning: 'The signature, not the wallet that sends this, is what moves the coins. The wallet only pays the fee.',
+  };
+}
+
+export function registerKeys(addr: string, n: number, count: number, leaf: number, args: string[]): CallSpec {
+  return {
+    title: 'Register new public keys',
+    realm: 'keys',
+    func: 'Register',
+    args,
+    gasWanted: GAS.register,
+    review: [
+      { k: 'Realm', v: realmPath('keys') },
+      { k: 'Function', v: 'Register(addr, leaf, entries, proof)' },
+      { k: 'Account', v: addr, strong: true },
+      { k: 'Batch number', v: String(n) },
+      { k: 'Keys in this batch', v: String(count), strong: true },
+      { k: 'What goes on chain', v: 'only the SHA-256 and Keccak-256 digests of each key, never the key' },
+      { k: 'One-time key', v: `number ${leaf} of the 63 spend keys (it is spent by this)` },
+      PROOF_ROW,
+    ],
+    warning: 'The signature, not the wallet that sends this, is the authority. The wallet only pays the fee. A batch can be revoked later, and a revoked batch stays revoked.',
+  };
+}
+
+export function revokeKeys(addr: string, n: number, leaf: number, args: string[]): CallSpec {
+  return {
+    title: 'Revoke a batch of keys',
+    realm: 'keys',
+    func: 'Revoke',
+    args,
+    gasWanted: GAS.revoke,
+    review: [
+      { k: 'Realm', v: realmPath('keys') },
+      { k: 'Function', v: 'Revoke(addr, leaf, n, proof)' },
+      { k: 'Account', v: addr, strong: true },
+      { k: 'Batch to revoke', v: String(n), strong: true },
+      { k: 'One-time key', v: `number ${leaf} of the 63 spend keys (it is spent by this)` },
+      PROOF_ROW,
+    ],
+    warning: 'A revoked batch stays revoked for good.',
   };
 }
 

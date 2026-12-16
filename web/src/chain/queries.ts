@@ -180,18 +180,25 @@ export function useCanary(net: NetId) {
   });
 }
 
-/** How many of the four v4 realms answer on this network. `known` is true once each one has said yes or "not deployed". */
+/** Asks a realm's home page whether it exists on this network. */
+export function useRealmPing(net: NetId, key: RealmKey) {
+  return useQuery<Loaded<true>>({ queryKey: ['ping', key, net], queryFn: ({ signal }) => guard(async () => { await qrender(net, realmPath(key), '', signal); return true as const; }), refetchInterval: 30_000, retry: 1 });
+}
+
+/** How many of the five v4 realms answer on this network. `known` is true once each one has said yes or "not deployed". */
 export function useDeployed(net: NetId) {
-  const keys: RealmKey[] = ['seal', 'vault', 'tips', 'canary'];
+  const keys: RealmKey[] = ['seal', 'vault', 'tips', 'canary', 'keys'];
   const seal = useSealOverview(net);
   const vault = useVaultOverview(net);
-  const tips = useQuery<Loaded<true>>({ queryKey: ['tips-ping', net], queryFn: ({ signal }) => guard(async () => { await qrender(net, realmPath('tips'), '', signal); return true as const; }), refetchInterval: 30_000, retry: 1 });
+  const tips = useRealmPing(net, 'tips');
+  const kk = useRealmPing(net, 'keys');
   const canary = useCanary(net);
   const states: Record<RealmKey, 'ok' | 'not-deployed' | 'error' | 'loading'> = {
     seal: seal.data ? seal.data.state : seal.isError ? 'error' : 'loading',
     vault: vault.data ? vault.data.state : vault.isError ? 'error' : 'loading',
     tips: tips.data ? tips.data.state : tips.isError ? 'error' : 'loading',
     canary: canary.data ? canary.data.state : canary.isError ? 'error' : 'loading',
+    keys: kk.data ? kk.data.state : kk.isError ? 'error' : 'loading',
   };
   const deployed = keys.filter((k) => states[k] === 'ok').length;
   return { states, deployed, total: keys.length, known: keys.every((k) => states[k] === 'ok' || states[k] === 'not-deployed') };
@@ -210,4 +217,29 @@ export { snapshot };
 export async function rootUsedOnChain(net: NetId, rootHex: string, signal?: AbortSignal): Promise<boolean> {
   if (!/^[0-9a-f]{64}$/.test(rootHex)) throw new Error('a root is 64 hex characters');
   return evalBool(await qeval(net, realmPath('seal'), `RootUsed("${rootHex}")`, signal));
+}
+
+// ---- coalkeys (gno/SPEC_KEYS.md)
+
+export interface KeyBatch { n: number; entries: string; height: number; epoch: number; revoked: boolean }
+
+/** coalkeys.BatchCount(addr), then Batch(addr, n) for the newest batches (at most 20 are read). */
+export function useKeyBatches(net: NetId, address: string | null | undefined) {
+  return useQuery<Loaded<{ count: number; batches: KeyBatch[] }>>({
+    queryKey: ['key-batches', net, address],
+    enabled: !!address && GNO_ADDR_RE.test(address),
+    queryFn: ({ signal }) => guard(async () => {
+      const q = (e: string) => qeval(net, realmPath('keys'), e, signal);
+      const count = Number(evalValues(await q(`BatchCount("${address}")`))[0] ?? '0') || 0;
+      const from = Math.max(1, count - 19);
+      const ns = Array.from({ length: count - from + 1 }, (_, i) => from + i);
+      const batches = await Promise.all(ns.map(async (n) => {
+        const v = evalValues(await q(`Batch("${address}", ${n})`));
+        return { n, entries: v[0] ?? '', height: Number(v[1] ?? 0), epoch: Number(v[2] ?? 0), revoked: v[3] === 'true' } as KeyBatch;
+      }));
+      return { count, batches: batches.reverse() };
+    }),
+    refetchInterval: 15_000,
+    retry: 1,
+  });
 }

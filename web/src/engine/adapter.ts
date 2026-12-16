@@ -81,3 +81,11 @@ export const spendArgs = (addr: string, to: string, amount: bigint, leaf: number
 /** coalseal.Rotate(addr, newRootSha, newRootKec, leaf, proof) */
 export const rotateArgs = (addr: string, newRootSha: string, newRootKec: string, leaf: number, proof: Uint8Array): string[] =>
   [addr, newRootSha.toLowerCase(), newRootKec.toLowerCase(), String(leaf), proofB64(proof)];
+
+// ---- coalkeys (gno/SPEC_KEYS.md)
+/** coalkeys.Register(addr, leaf, entries, proof) */
+export const registerArgs = (addr: string, leaf: number, entries: string, proof: Uint8Array): string[] =>
+  [addr, String(leaf), entries, proofB64(proof)];
+/** coalkeys.Revoke(addr, leaf, n, proof) */
+export const revokeArgs = (addr: string, leaf: number, n: number, proof: Uint8Array): string[] =>
+  [addr, String(leaf), String(n), proofB64(proof)];

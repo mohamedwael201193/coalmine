@@ -110,14 +110,14 @@ export function WhyNow() {
     <section className="cm-sec" id="why" aria-labelledby="why-h">
       <div className="cm-wrap">
         <div className="cm-sec__head">
-          <Rise as="h2" id="why-h" className="cm-display cm-h2" text="gno.land already wrote the rule." />
-          <p className="cm-lead">gno.land decided how accounts survive a quantum break. Coalmine is that decision, usable today, by any realm.</p>
+          <Rise as="h2" id="why-h" className="cm-display cm-h2" text="gno.land already wrote the plan." />
+          <p className="cm-lead">The gno.land LAWS file has an advisory roadmap for a quantum break. Coalmine builds the first item of it as realms you can use today.</p>
         </div>
         <div className="cm-quotes">
           <Reveal as="div" className="cm-card cm-card__pad cm-quote">
             <Tag kind="RECORDED">LAWS.md</Tag>
-            <blockquote>"Determine a protocol to register each account with two Merkle tree hash commits of at least 64 distinct Lamport signature public keys with one commit using only the sha256 hash function and the other commit using a different hash function family such as sha3 (Quantum Recovery Commit)…"</blockquote>
-            <p className="cm-muted">coalseal registers exactly that: 64 one-time keys under a SHA-256 root and a Keccak-256 root. <Ext href={SRC.laws}>Read LAWS.md</Ext></p>
+            <blockquote>"Determine a protocol to register each account with two Merkle tree hash commits of at least 64 distinct Lamport signature public keys with one commit using only the sha256 hash function and the other commit using a different hash function family such as sha3 (Quantum Recovery Commit) that can be used to securely register/sign-for at least 64 new arbitrary (e.g. quantum-proof) public key bytes of any length determined in the future (e.g. after "D-day") for each commit."</blockquote>
+            <p className="cm-muted">This is the first item of an advisory roadmap, not a rule the chain enforces. coalseal is the commit: 64 one-time keys under a SHA-256 root and a Keccak-256 root. coalkeys is the register and sign-for part: it signs in new public keys, up to 128 with one one-time key. <Ext href={SRC.laws}>Read LAWS.md</Ext></p>
           </Reveal>
           <Reveal as="div" className="cm-card cm-card__pad cm-quote" delay={0.06}>
             <Tag kind="RECORDED">LAWS.md</Tag>

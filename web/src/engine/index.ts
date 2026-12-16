@@ -6,3 +6,4 @@ export * from './gnotx';
 export * from './protocol';
 export * from './adapter';
 export * as rpc from './chain';
+export * from './pubkeys';

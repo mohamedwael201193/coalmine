@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Bird, FlaskConical, ClipboardCheck, Coins, LayoutGrid, LifeBuoy, Menu, RefreshCw, ScrollText, Stamp, Vault as VaultIcon, Wallet } from 'lucide-react';
+import { ArrowLeft, Bird, FlaskConical, ClipboardCheck, Coins, KeyRound, LayoutGrid, LifeBuoy, Menu, RefreshCw, ScrollText, Stamp, Vault as VaultIcon, Wallet } from 'lucide-react';
 import { WalletProvider, useWallet } from '../app/wallet';
 import { Brand } from '../ui/Brand';
 import { Notice, Skeleton } from '../ui/bits';
@@ -16,6 +16,7 @@ const Activity = lazy(() => import('../app/pages/Activity'));
 const CanaryPage = lazy(() => import('../app/pages/CanaryPage'));
 const Seal = lazy(() => import('../app/pages/Seal'));
 const TipJar = lazy(() => import('../app/pages/TipJar'));
+const Keys = lazy(() => import('../app/pages/Keys'));
 
 const SECTIONS: { to: string; match: string; label: string; short: string; icon: ReactNode; bottom?: boolean }[] = [
   { to: '/app', match: '/app', label: 'Overview', short: 'Overview', icon: <LayoutGrid aria-hidden />, bottom: true },
@@ -25,6 +26,7 @@ const SECTIONS: { to: string; match: string; label: string; short: string; icon:
   { to: '/app/renew', match: '/app/renew', label: 'Renew keys', short: 'Renew', icon: <RefreshCw aria-hidden /> },
   { to: '/app/activity/thieves', match: '/app/activity', label: 'Activity', short: 'Activity', icon: <ScrollText aria-hidden />, bottom: true },
   { to: '/app/tipjar', match: '/app/tipjar', label: 'Tip jar', short: 'Tips', icon: <Coins aria-hidden /> },
+  { to: '/app/keys', match: '/app/keys', label: 'New keys', short: 'Keys', icon: <KeyRound aria-hidden /> },
   { to: '/app/canary', match: '/app/canary', label: 'Canary', short: 'Canary', icon: <Bird aria-hidden /> },
 ];
 
@@ -153,6 +155,7 @@ function Shell() {
               <Route path="rescue" element={<Rescue />} />
               <Route path="activity" element={<Navigate to="/app/activity/thieves" replace />} />
               <Route path="activity/:tab" element={<Activity />} />
+              <Route path="keys" element={<Keys />} />
               <Route path="canary" element={<CanaryPage />} />
               <Route path="*" element={<Navigate to="/app" replace />} />
             </Routes>

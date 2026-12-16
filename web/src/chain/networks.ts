@@ -34,9 +34,9 @@ export const NETWORKS: Record<NetId, Network> = {
 };
 
 /** The v4 realms. Testnet and mainnet use the same names under the same namespace. */
-export type RealmKey = 'seal' | 'vault' | 'tips' | 'canary';
+export type RealmKey = 'seal' | 'vault' | 'tips' | 'canary' | 'keys';
 
-export const REALM_KEYS: RealmKey[] = ['seal', 'vault', 'tips', 'canary'];
+export const REALM_KEYS: RealmKey[] = ['seal', 'vault', 'tips', 'canary', 'keys'];
 
 /**
  * On-chain realm name per app key (gno/BUILD_V4.md):
@@ -44,12 +44,14 @@ export const REALM_KEYS: RealmKey[] = ['seal', 'vault', 'tips', 'canary'];
  *   coalvault   the production vault: Deposit, Request, Settle, Spend
  *   coaltips    the smallest consumer of Authorize: a sealed tip jar
  *   coalcanary3 the canary (live since v3, reused unchanged)
+ *   coalkeys    registers new public keys, signed by a one-time key (gno/SPEC_KEYS.md)
  */
 export const REALM_NAME: Record<RealmKey, string> = {
   seal: 'coalseal',
   vault: 'coalvault',
   tips: 'coaltips',
   canary: 'coalcanary3',
+  keys: 'coalkeys',
 };
 
 /** The v3 realms, still on chain. Only recorded evidence points at them. */
@@ -61,6 +63,7 @@ export const REALM_LABEL: Record<RealmKey, string> = {
   vault: 'coalvault (vault)',
   tips: 'coaltips (tip jar)',
   canary: 'coalcanary3 (canary)',
+  keys: 'coalkeys (new public keys)',
 };
 
 /**

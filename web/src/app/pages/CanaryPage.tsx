@@ -25,7 +25,7 @@ export default function CanaryPage() {
     <>
       <PageHead
         title="Canary"
-        sub="An account whose key nobody knows, with a bounty anyone can add to. Whoever signs for it collects the bounty, and the same signature trips the production vault."
+        sub="An account whose key nobody knows. Anyone can add a bounty to it; the amount held right now is shown below. Whoever signs for it would collect what is held, and the same signature trips the production vault."
         aside={<a className="cm-btn cm-btn--sm" href={realmSourceUrl(net, 'canary')} target="_blank" rel="noreferrer noopener">Read the canary source</a>}
       />
       <DataState q={q} realm="canary" rows={2}>

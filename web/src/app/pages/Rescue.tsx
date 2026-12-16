@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PageHead } from '../common';
 import { CommitState, GateLine, SealState, useSealView, useSendGate } from '../sealkit';
 import { EscalateTextBox, OfflineGuide, SealTextBox } from '../offlineGuide';
@@ -13,6 +13,7 @@ import { useCommit, useWindows } from '../../chain/queries';
 import type { EscalateBundle, SealExtra } from '../../engine/protocol';
 import type { SealBundle } from '../../engine/seal';
 import { GNO_ADDR_RE, shorten } from '../../lib/format';
+import { ReminderButton, WatchPanel } from '../watchkit';
 
 type Mode = 'xpub' | 'escalate';
 
@@ -20,7 +21,9 @@ export default function Rescue() {
   const w = useWallet();
   const { net } = useNet();
   const win = useWindows(net);
-  const [typed, setTyped] = useState('');
+  const [sp] = useSearchParams();
+  const fromLink = sp.get('address') ?? '';
+  const [typed, setTyped] = useState(GNO_ADDR_RE.test(fromLink) ? fromLink : '');
   const addr = GNO_ADDR_RE.test(typed) ? typed : w.session?.address;
   const v = useSealView(addr, true);
   const s = v.s;
@@ -50,7 +53,10 @@ export default function Rescue() {
         {s && !s.bound && <Notice>This account has no seal, so there is nothing to take back. <Link to="/app/seal">Seal it yourself</Link>.</Notice>}
         {s?.bound && s.final && <Notice tone="err">This seal is final. Nothing can replace it any more, not even your seed. If you made it, it is yours; if not, the coins sealed here can only be moved by the words that made it.</Notice>}
         {s?.bound && !s.final && <Notice>You have {v.left?.toLocaleString('en-US')} blocks ({v.left !== undefined ? blocksToWords(v.left, secs) : '?'}) left. Anything you send must land before block {s.finalHeight.toLocaleString('en-US')}. A seed proof takes about {win.N} blocks of waiting plus its own window, so start now.</Notice>}
+        {s?.bound && !s.final && addr && v.left !== undefined && <div className="cm-act__go"><ReminderButton address={addr} blocksLeft={v.left} secondsPerBlock={secs} finalHeight={s.finalHeight} /></div>}
       </div></section>
+
+      <WatchPanel initial={GNO_ADDR_RE.test(fromLink) ? fromLink : undefined} />
 
       {s?.bound && !s.final && (
         <>

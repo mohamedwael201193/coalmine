@@ -18,6 +18,7 @@ import { evalValues } from '../../engine/chain';
 import type { Lamport } from '../../engine/lamport';
 import type { Roots } from '../../engine/protocol';
 import { shorten } from '../../lib/format';
+import { ReminderButton } from '../watchkit';
 
 type Source = 'here' | 'offline';
 
@@ -58,7 +59,7 @@ export default function Seal() {
     <>
       <PageHead
         title="Seal your account"
-        sub="One click in your wallet locks your vault coins with a second key that quantum computers cannot break. If a thief gets there first, a seed proof from your seed phrase replaces that seal (only a stronger proof replaces a seal)."
+        sub="Put coins in the Coalmine vault and seal your account with one transaction. From then on your wallet key alone cannot take them out, not for a thief and not for a quantum computer. If a thief seals first, your seed phrase takes the account back."
         aside={<Link className="cm-btn cm-btn--sm" to="/practice">Practice first, no wallet</Link>}
       />
 
@@ -126,7 +127,16 @@ export default function Seal() {
         <section className="cm-card cm-gap" aria-labelledby="sl-go">
           <div className="cm-card__h"><h2 id="sl-go">2. Seal</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>coalseal.SealWithKey()</span></div>
           <div className="cm-card__pad cm-act">
-            <p style={{ margin: 0 }}>One transaction from your wallet. It reveals nothing about your wallet seed phrase. The fee is about {(calls.gasFeeFor(calls.GAS.key) / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 3 })} GNOT at most. The seal also locks a storage deposit of about 1.6 GNOT for its state on chain.</p>
+            <div className="cm-sunk" role="group" aria-labelledby="sl-cost">
+              <h3 id="sl-cost" style={{ margin: '0 0 8px', font: '650 17px var(--cm-body)' }}>What it costs and what changes</h3>
+              <ul className="cm-steps-list" style={{ margin: 0 }}>
+                <li><b>Cost:</b> about 1.6 GNOT as a storage deposit, plus about 0.03 GNOT in fees (the wallet may reserve up to {(calls.gasFeeFor(calls.GAS.key) / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 2 })} GNOT). The deposit is not returned, because nothing removes a seal.</li>
+                <li><b>From that moment</b>, withdrawals from the vault with your wallet key stop.</li>
+                <li><b>For {blocksToWords(win.K, secs)}</b> ({win.K.toLocaleString('en-US')} blocks on {NETWORKS[net].label}) nobody can withdraw, you included.</li>
+                <li><b>After that</b>, only your 24 recovery words can.</li>
+              </ul>
+            </div>
+            <p style={{ margin: 0 }}>One transaction from your wallet. It reveals nothing about your wallet seed phrase.</p>
             {w.session && !v.notDeployed && <BuildBar progress={null} label="" />}
             <div className="cm-act__go">
               <button type="button" className="cm-btn cm-btn--primary" disabled={!!why || tx.busy} onClick={() => roots && tx.review(calls.sealWithKey(roots.rootSha, roots.rootKec, win.K, blocksToWords(win.K, secs)))}>
@@ -143,6 +153,7 @@ export default function Seal() {
         <Notice role="status">
           <b>Your seal is on chain and not final yet.</b> It becomes final at block {v.s.finalHeight.toLocaleString('en-US')}
           {v.left !== undefined ? `, in ${v.left.toLocaleString('en-US')} blocks (${blocksToWords(v.left, secs)})` : ''}. Until then your 24 words cannot move coins out of a vault. Keep them safe.
+          {v.left !== undefined && address && <div className="cm-act__go" style={{ marginTop: 10 }}><ReminderButton address={address} blocksLeft={v.left} secondsPerBlock={secs} finalHeight={v.s.finalHeight} /></div>}
         </Notice>
       )}
     </>

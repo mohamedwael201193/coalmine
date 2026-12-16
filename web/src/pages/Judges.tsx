@@ -9,16 +9,16 @@ import { Code, NetSwitch, Tag } from '../ui/bits';
 import { useNet } from '../ui/NetContext';
 import { readCommands } from '../chain/checks';
 import { NETWORKS, NAMESPACE, REALM_KEYS, realmPath, realmSourceUrl, realmUrl, txUrl, v3SourceUrl, CHAIN_PARAMS } from '../chain/networks';
-import { useSealOverview, useVaultOverview, useCanary } from '../chain/queries';
+import { useSealOverview, useVaultOverview, useCanary, useRealmPing } from '../chain/queries';
 import { IMPORT_SNIPPET } from '../ui/landing/Story';
 import { PROOFS } from '../data/proofs';
 import { shorten } from '../lib/format';
 
 /** [what, v4 gas used on Onyx (gno/V4_LIVE_TEST.md, section S8), v3 measured on Onyx (gno/V3_LIVE_TEST.md)] */
 const GAS: [string, string, string][] = [
-  ["Seal with the account key (SealWithKey)", "10.2M to 18.95M, grows with each seal", "v3 had no such call"],
+  ["Seal with the account key (SealWithKey)", "Onyx 10.2M to 18.95M; mainnet 10.1M to 23.2M. Grows with each seal", "v3 had no such call"],
   ["Commit", "7.1M to 8.2M", "6.7M"],
-  ["Seed proof (SealWithXpub)", "545.1M", "541M to 552M"],
+  ["Seed proof (SealWithXpub)", "Onyx 545.1M; mainnet 538M to 568M", "541M to 552M"],
   ["Escalate", "811.7M", "804M"],
   ["Spend / Withdraw (Authorize through coaltips)", "31.1M to 32.8M / 25.9M", "277M to 282M"],
   ["Rotate (renew keys)", "36.5M", "v3 had no such call"],
@@ -41,8 +41,8 @@ const STOPS: [string, string, string, string][] = [
 
 function RealmRow({ k }: { k: (typeof REALM_KEYS)[number] }) {
   const { net } = useNet();
-  const seal = useSealOverview(net), vault = useVaultOverview(net), canary = useCanary(net);
-  const q = k === 'seal' ? seal : k === 'vault' ? vault : k === 'canary' ? canary : null;
+  const seal = useSealOverview(net), vault = useVaultOverview(net), canary = useCanary(net), tips = useRealmPing(net, 'tips'), keys = useRealmPing(net, 'keys');
+  const q = k === 'seal' ? seal : k === 'vault' ? vault : k === 'canary' ? canary : k === 'tips' ? tips : keys;
   const state = !q ? <Tag kind="WAIT">Not probed here</Tag> : q.isLoading ? <Tag kind="WAIT">Checking</Tag> : q.data?.state === 'ok' ? <Tag kind="LIVE">Answering</Tag> : q.data?.state === 'not-deployed' ? <Tag kind="PENDING">Not deployed yet</Tag> : <Tag kind="WAIT">No answer</Tag>;
   return (
     <tr>
@@ -132,10 +132,10 @@ export default function Judges() {
                 <section className="cm-card" aria-label="Gas table">
                   <div className="cm-card__h"><h2>Gas used per call, v4 against v3</h2><Tag kind="RECORDED" /></div>
                   <div className="cm-scroll-x"><table className="cm-table">
-                    <thead><tr><th scope="col">Call</th><th scope="col">v4 testnet (gas used, Onyx)</th><th scope="col">v3 testnet (measured on Onyx)</th></tr></thead>
+                    <thead><tr><th scope="col">Call</th><th scope="col">v4 (gas used)</th><th scope="col">v3 testnet (measured on Onyx)</th></tr></thead>
                     <tbody>{GAS.map(([a, b, c]) => (<tr key={a}><th scope="row" style={{ fontWeight: 500 }}>{a}</th><td className="cm-num">{b}</td><td className="cm-num">{c}</td></tr>))}</tbody>
                   </table></div>
-                  <div className="cm-card__foot"><span className="cm-muted">v4 figures are the gas the node reports as used by each v4 transaction on Onyx (gno/V4_LIVE_TEST.md, 2026-12-16). The gas limits in the app are these peaks plus 30 percent. v3 figures are measured on Onyx (gno/V3_LIVE_TEST.md). Windows on {NETWORKS[net].label}: key seal final after {P.K.toLocaleString('en-US')} blocks, seed proof after {P.D2.toLocaleString('en-US')}, settle delay {P.W.toLocaleString('en-US')}, commit age {P.N}.</span></div>
+                  <div className="cm-card__foot"><span className="cm-muted">v4 figures are the gas the node reports as used by each v4 transaction on Onyx (gno/V4_LIVE_TEST.md, 2026-12-16), and where marked, by transactions on mainnet. The gas limits in the app are the highest measured values plus 30 percent, except Register of coalkeys, which is a fixed 120M until it is measured. v3 figures are measured on Onyx (gno/V3_LIVE_TEST.md). Windows on {NETWORKS[net].label}: key seal final after {P.K.toLocaleString('en-US')} blocks, seed proof after {P.D2.toLocaleString('en-US')}, settle delay {P.W.toLocaleString('en-US')}, commit age {P.N}.</span></div>
                 </section>
               )}
 
