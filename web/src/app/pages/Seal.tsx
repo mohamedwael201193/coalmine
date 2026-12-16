@@ -67,6 +67,7 @@ export default function Seal() {
         <div className="cm-card__h"><h2 id="sl-what">What a seal does</h2></div>
         <div className="cm-card__pad cm-act">
           <ul className="cm-steps-list">
+            <li><b>Never export or share your xpub</b> (the extended public key some wallets offer as a watch-only export). With your key and your xpub, a thief could make the same seed proof you can.</li>
             <li><b>It protects coins in vaults that check coalseal</b>, such as the Coalmine vault. It does not protect coins left in your wallet.</li>
             <li>After the seal, a thief who has your account key can no longer take those coins out. Only a signature from your 24 recovery words can.</li>
             <li>It becomes <b>final after {win.K.toLocaleString('en-US')} blocks</b> ({blocksToWords(win.K, secs)}). Until then, if a thief sealed your account first, your wallet seed phrase can still take it back. After that nothing can change it.</li>

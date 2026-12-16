@@ -133,6 +133,7 @@ At 1 ugnot per 1,000 gas a seal costs about 0.02 GNOT in fees. The deposit is th
 - **It guards coins held in realms that ask the registry**, not coins left in the wallet.
 - **A seed phrase that leaks before your seal is final defeats it.** After the seal is final, a leaked seed changes nothing for the sealed coins.
 - **The seed proof reveals something.** `SealWithXpub` publishes the account's extended public key. Together with one leaked key, that opens the other addresses of the same wallet account, so move those first. `Escalate` reveals the parent key of all Cosmos-type accounts of that seed, so move everything afterwards. A normal one-click seal reveals neither.
+- **Never export or share your account's extended public key (xpub).** Some wallets offer it as a harmless watch-only export. Here it is part of the appeal: a thief who has both your ordinary key and your xpub can make the same seed proof you can.
 - **Lose the 24 recovery words and a final seal cannot be spent.** Nobody can reset it, including us.
 - **Not audited by a third party.** Three adversarial reviews during the build found real holes; each one is fixed and kept as a test ([gno/BUILD_V4.md](gno/BUILD_V4.md)).
 
@@ -150,6 +151,10 @@ cd relayer && npm ci && npm test
 The site makes your recovery words in the browser. If you would rather not, download the single-file [offline page](web/public/coalmine-offline.html), disconnect, and use that. The relayer only funds throwaway accounts for the practice run and refuses mainnet.
 
 Earlier versions (`coalqrc`, `coalmine3`, `coaltipjar`) are still on chain and superseded. New users should use the realms above.
+
+## Who built it, and the history
+
+Built by DEVMO ([mohamedwael201193](https://github.com/mohamedwael201193)) for the Gnome Tavern hackathon. The design decisions, mainnet runs and submission are DEVMO's; AI coding assistants helped write and review code and docs, and some early commits carry an assistant as author. This repository starts on 15 December 2026 with commits that bring in work done earlier in the hackathon window in a local copy, whose history was not kept. Superseded versions v1 to v3 are in [legacy/](legacy/); v3 is still on chain.
 
 ## License
 

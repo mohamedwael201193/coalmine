@@ -11,7 +11,7 @@ Owner address (deployer, testnet + mainnet): g1ae4tram78uupm0zteed05hdq88f49sg52
 - gno.land/r/A/coalcanary — challenge keys (S1 NUMS secp256k1 account + escrowed bounty)
 - gno.land/r/A/coalmine — production vault (trip = coalcanary)
 - gno.land/r/A/coaldrill — same code, labelled DRILL, tripped from deploy height
-Repo layout: gno/p/bip32proof, gno/p/lamport, gno/r/coalcanary, gno/r/coalmine, gno/r/coaldrill (vault code shared by copy-generation script or a common p/ package `gno/p/coalcore` imported by both realms — preferred: p/A/coalcore holds pure state-machine logic, realms hold coins and state).
+Repo layout: gno/p/bip32proof, gno/p/lamport, gno/r/coalcanary, gno/r/coalmine, legacy/gno/r/coaldrill (vault code shared by copy-generation script or a common p/ package `legacy/gno/p/coalcore` imported by both realms — preferred: p/A/coalcore holds pure state-machine logic, realms hold coins and state).
 
 ## bip32proof API (pure, deterministic; return bool/error, never panic on bad input)
 - `VerifyXpub(pub33, chain32 []byte, index uint32, addr address) error` — CKDpub /0/index from the ACCOUNT-level xpub, compare address.

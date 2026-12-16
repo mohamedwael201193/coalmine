@@ -18,3 +18,6 @@ tools/rescue/rescue
 
 # private working notes (submission drafts, internal reviews)
 notes/
+
+*.tsbuildinfo
+# tools/rescue/rescue.exe and bin/ are the release binaries, committed on purpose (see tools/rescue/README.md)

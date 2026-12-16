@@ -12,15 +12,15 @@ The Gno laws want every account to register a Quantum Recovery Commit: two Merkl
 
 | Package | Path | Dir | Role |
 |---|---|---|---|
-| lamport | `gno.land/p/A/lamport` | `gno/p/lamport` | exists, unchanged |
+| lamport | `gno.land/p/A/lamport` | `legacy/gno/p/lamport` | exists, unchanged |
 | bip32proof | `gno.land/p/A/bip32proof` | `gno/p/bip32proof` | exists, unchanged |
-| qrc | `gno.land/p/A/qrc` | `gno/p/qrc` | NEW. Shared seal logic: Commit, Seal (xpub), Escalate (ancestor), priority, D2 finality, Authorize (verify + burn leaf), per-chain `ChainParams` |
-| coalcore3 | `gno.land/p/A/coalcore3` | `gno/p/coalcore3` | NEW. Vault state machine without any seal logic (deposit, request, settle, spend, Hall of Thieves, render) |
-| coalqrc | `gno.land/r/A/coalqrc` | `gno/r/coalqrc` | NEW. Coin-less registry realm over `p/qrc` |
+| qrc | `gno.land/p/A/qrc` | `legacy/gno/p/qrc` | NEW. Shared seal logic: Commit, Seal (xpub), Escalate (ancestor), priority, D2 finality, Authorize (verify + burn leaf), per-chain `ChainParams` |
+| coalcore3 | `gno.land/p/A/coalcore3` | `legacy/gno/p/coalcore3` | NEW. Vault state machine without any seal logic (deposit, request, settle, spend, Hall of Thieves, render) |
+| coalqrc | `gno.land/r/A/coalqrc` | `legacy/gno/r/coalqrc` | NEW. Coin-less registry realm over `p/qrc` |
 | coalcanary3 | `gno.land/r/A/coalcanary3` | `gno/r/coalcanary3` | same code and NUMS recipe as v2 coalcanary, new path |
-| coalmine3 | `gno.land/r/A/coalmine3` | `gno/r/coalmine3` | PRODUCTION vault; consults coalcanary3 and coalqrc |
-| coaldrill3 | `gno.land/r/A/coaldrill3` | `gno/r/coaldrill3` | DRILL vault (tripped at deploy, `Publish`) |
-| coaltipjar | `gno.land/r/A/coaltipjar` | `gno/r/coaltipjar` | sealed tip jar, the one-line-import demo |
+| coalmine3 | `gno.land/r/A/coalmine3` | `legacy/gno/r/coalmine3` | PRODUCTION vault; consults coalcanary3 and coalqrc |
+| coaldrill3 | `gno.land/r/A/coaldrill3` | `legacy/gno/r/coaldrill3` | DRILL vault (tripped at deploy, `Publish`) |
+| coaltipjar | `gno.land/r/A/coaltipjar` | `legacy/gno/r/coaltipjar` | sealed tip jar, the one-line-import demo |
 
 Deploy order: qrc, coalcore3, coalcanary3, coalqrc, coalmine3, coaldrill3, coaltipjar (lamport/bip32proof/avl already on chain). Package clauses equal the dir names. `gnomod.toml` files are set.
 
