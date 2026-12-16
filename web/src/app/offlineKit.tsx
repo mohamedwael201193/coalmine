@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Download } from 'lucide-react';
 import { Code, Notice, Tag } from '../ui/bits';
 import { useNet } from '../ui/NetContext';
-import { NETWORKS, netLive, realmPath as appRealmPath, txUrl, NAMESPACE } from '../chain/networks';
+import { NETWORKS, MAINNET_PAUSED, netLive, realmPath as appRealmPath, txUrl, NAMESPACE } from '../chain/networks';
 import { parseAccount, parseQrcAccount, parseTipJarAccount } from '../chain/parse';
 import * as chain from '../engine/chain';
 import { decodeTx } from '../engine/gnotx';
@@ -119,7 +119,7 @@ export function MoveCoins({ consumer, from: defaultFrom }: { consumer: Consumer;
   const toOk = GNO_ADDR_RE.test(to) && to !== addr;
   const ug = gnotToUgnot(amt);
   const amtOk = ug !== null && ug > 0n;
-  const why = !netLive(net) ? 'Mainnet is pending: the realms are not recorded as live on gnoland-1 yet.' : null;
+  const why = !netLive(net) ? MAINNET_PAUSED : null;
 
   async function makeRequest() {
     setErr(null); setResult(null); setReq(null); setSigned(''); setBusy(true);

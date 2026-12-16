@@ -72,10 +72,10 @@ export const CHAIN_PARAMS: Record<NetId, { W: number; D2: number; N: number }> =
 };
 
 /**
- * The v3 realms are live on gnoland-1 (gno/MAINNET.md). coaldrill3 is testnet only. Set VITE_MAINNET_LIVE=0
- * to stop the app from sending mainnet transactions.
+ * The v3 realms are live on gnoland-1 (gno/MAINNET.md). coaldrill3 is testnet only. Sending there is paused
+ * after a review until the next version; VITE_MAINNET_LIVE=1 turns it back on.
  */
-export const MAINNET_LIVE: boolean = env.VITE_MAINNET_LIVE !== '0';
+export const MAINNET_LIVE: boolean = env.VITE_MAINNET_LIVE === '1';
 
 export function netLive(net: NetId): boolean {
   return net === 'testnet' || MAINNET_LIVE;
@@ -110,9 +110,11 @@ export function realmUrl(net: NetId, key: RealmKey, render = ''): string {
  * Why a signed call or a relayed attempt may not go out on this network, or null when it may. Drill calls and the
  * relayer never run on mainnet; every other realm waits for MAINNET_LIVE.
  */
+export const MAINNET_PAUSED = 'Sending on mainnet is paused. A review found that this version can be beaten by a thief who holds both the key and the account xpub. A fixed version is on the way. Everything works on testnet.';
+
 export function sendBlock(net: NetId, key: RealmKey): string | null {
   if (key === 'drillvault' && net !== DRILL_NET) return DRILL_TESTNET_ONLY;
-  if (!netLive(net)) return 'Mainnet is pending: the v3 realms are not recorded as live on gnoland-1 yet, so this app sends nothing there.';
+  if (!netLive(net)) return MAINNET_PAUSED;
   return null;
 }
 

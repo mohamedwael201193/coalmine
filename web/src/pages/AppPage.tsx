@@ -6,7 +6,7 @@ import { useInst, useInstSearch } from '../app/common';
 import { Brand } from '../ui/Brand';
 import { Notice, Skeleton, Tag } from '../ui/bits';
 import { useNet } from '../ui/NetContext';
-import { DRILL_NET, NETWORKS, netLive } from '../chain/networks';
+import { DRILL_NET, MAINNET_PAUSED, NETWORKS, netLive } from '../chain/networks';
 import { shorten } from '../lib/format';
 
 const Overview = lazy(() => import('../app/pages/Overview'));
@@ -44,8 +44,8 @@ function MainnetPending() {
   return (
     <div style={{ marginBottom: 20 }}>
       <Notice role="status">
-        <Tag kind="PENDING">Mainnet pending</Tag>{' '}
-        The v3 realms are not recorded as live on gnoland-1 yet, so this view reads mainnet but sends nothing there. Every flow is live on Onyx.{' '}
+        <Tag kind="PENDING">Mainnet paused</Tag>{' '}
+        {MAINNET_PAUSED}{' '}
         <button type="button" className="cm-linkbtn" onClick={() => setNet('testnet')}>Switch to Testnet</button>
       </Notice>
     </div>

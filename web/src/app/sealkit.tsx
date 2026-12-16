@@ -3,7 +3,7 @@ import { useWallet } from './wallet';
 import { Notice, Tag } from '../ui/bits';
 import { useNet } from '../ui/NetContext';
 import { useChainStatus, useCommitInfo, useQrcOverview, useQrcSeal } from '../chain/queries';
-import { netLive, realmPath, realmUrl, type RealmKey } from '../chain/networks';
+import { MAINNET_PAUSED, netLive, realmPath, realmUrl, type RealmKey } from '../chain/networks';
 import { parsePasted, type Pasted } from '../lib/rescueArgs';
 import { GNO_ADDR_RE, shorten } from '../lib/format';
 import { isHex } from '../lib/hex';
@@ -13,7 +13,7 @@ export function useSendGate(realm: RealmKey, deployed: boolean | undefined) {
   const w = useWallet();
   const { net } = useNet();
   const why = !netLive(net)
-    ? 'Mainnet is pending: the v3 realms are not recorded as live on gnoland-1 yet. Switch to Testnet to send.'
+    ? MAINNET_PAUSED
     : deployed === false
       ? `${realmPath(realm)} is not on this network yet.`
       : !w.session

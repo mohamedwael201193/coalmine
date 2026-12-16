@@ -92,6 +92,7 @@ Every step of the live run, with block, gas and tx hash: [gno/V3_LIVE_TEST.md](g
 
 ## Honest limits
 
+- **A thief with the key and the account xpub can win against this version.** A review on 2026-12-16 showed that such a thief can commit early, wait for the owner to `Escalate`, copy the revealed ancestor key and take over the seal. Nobody has sealed or deposited on mainnet, and the web app has paused mainnet sending. The next version removes the rule that allowed it.
 - **Mainnet is new.** The realms are deployed there, but the full seal and rescue runs recorded here are from Onyx. The practice drill (`coaldrill3`) is testnet only.
 - **A refused Request is not free.** It pays its own gas (10.6M to 12.5M) and about 0.1 GNOT of storage deposit for the Hall row. A key with less than that gets an aborted transaction, not a row.
 - **A sweeper can block your Seal.** Seal must come from the account itself. The fallback is Escalate, with the coin-type-118 exposure above.

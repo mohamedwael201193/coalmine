@@ -29,9 +29,10 @@ describe('sendBlock', () => {
   it('lets drill calls through on testnet', () => {
     expect(sendBlock('testnet', 'drillvault')).toBeNull();
   });
-  it('lets the production realms send on both networks while mainnet is live', () => {
-    expect(sendBlock('mainnet', 'vault')).toBeNull();
-    expect(sendBlock('mainnet', 'qrc')).toBeNull();
-    expect(sendBlock('testnet', 'vault')).toBeNull();
+  it('lets the production realms send on testnet and pauses every realm on mainnet', () => {
+    for (const k of ['qrc', 'vault', 'canary', 'tipjar'] as const) {
+      expect(sendBlock('testnet', k)).toBeNull();
+      expect(sendBlock('mainnet', k)).toMatch(/paused/);
+    }
   });
 });
