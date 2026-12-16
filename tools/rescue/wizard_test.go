@@ -134,15 +134,22 @@ type fakeChain struct {
 	used          map[int]bool
 	rootUsed      bool
 	refuse        string
+	noCommit      bool // the ancestor commit is not on chain
+	commitNow     int64 // the chain height reported by CommitInfo (0: old enough)
+	sims, asked   int  // simulate calls, and accounts looked up
 	ugnot         int64
 	sent          [][]byte
 	sendFail      error
 }
 
-func (f *fakeChain) account(string) (account, error) { return account{accNum: 3, seq: 9, ugnot: f.ugnot}, nil }
+func (f *fakeChain) account(string) (account, error) {
+	f.asked++
+	return account{accNum: 3, seq: 9, ugnot: f.ugnot}, nil
+}
 
 // simulate reports the gas a transaction would use, or the refusal the chain would give.
 func (f *fakeChain) simulate(tx []byte) (simResult, error) {
+	f.sims++
 	return simResult{gasUsed: 1_000_000, refused: f.refuse}, nil
 }
 
@@ -154,6 +161,15 @@ func (f *fakeChain) qeval(pkg, expr string) (string, error) {
 		return "(false bool)", nil
 	}
 	switch {
+	case strings.HasPrefix(expr, "CommitInfo("):
+		if f.noCommit {
+			return "(false bool)(0 int64)(0 int64)(100 int64)", nil
+		}
+		now := int64(100)
+		if f.commitNow != 0 {
+			now = f.commitNow
+		}
+		return "(true bool)(90 int64)(95 int64)(" + strconv.FormatInt(now, 10) + " int64)", nil
 	case strings.HasPrefix(expr, "IsSealed("):
 		return yes(f.sealed)
 	case strings.HasPrefix(expr, "IsBound("):
@@ -249,7 +265,7 @@ func TestWizardMoveCoins(t *testing.T) {
 func TestWizardRotateWritesTx(t *testing.T) {
 	dir := t.TempDir()
 	isolate(t, testRecA, testAddr, 1)
-	out, _ := runWizard(t, dir, "7\n"+testAddr+"\n"+testRecA+"\n"+testRecB+"\n")
+	out, _ := runWizard(t, dir, "7\n"+testMnemonic+"\n1\n"+testRecA+"\n"+testRecB+"\n")
 	if strings.Contains(out, "went wrong") {
 		t.Fatal(out)
 	}

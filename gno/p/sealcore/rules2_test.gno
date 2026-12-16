@@ -51,8 +51,10 @@ func TestRuleBRootsBelongToOneAddress(t *testing.T) {
 		t.Fatal("the roots of a seal must be recorded")
 	}
 
+	// R11 (third review): only a FINAL holder blocks. Tvaddr00's seal is final at 140, so the attempts
+	// below run at 150; the same attempts against a provisional holder succeed (see third_test.gno).
 	// seal by key: refused for a second address
-	_, err = r.SealWithKey(keyIn(tvAddr01, a, ak), 100)
+	_, err = r.SealWithKey(keyIn(tvAddr01, a, ak), 150)
 	mustErrHas(t, err, "already used by another account", "key seal of a second address")
 
 	// seal by xpub and by ancestor: refused for a second address too
@@ -61,13 +63,13 @@ func TestRuleBRootsBelongToOneAddress(t *testing.T) {
 	x.Addr = tvAddr01
 	_, _, err = r.Commit(alice, commitHex(tvAddr01, a, ak, salt(1), tvAcct0Pub, tvAcct0Chain), 100)
 	mustOK(t, err, "xpub commit for the second address")
-	_, err = r.SealWithXpub(x, 110)
+	_, err = r.SealWithXpub(x, 150)
 	mustErrHas(t, err, "already used by another account", "xpub seal of a second address")
 	e := escIn(alice, a, ak, salt(1))
 	e.Addr = tvAddr01
 	_, _, err = r.Commit(alice, ancCommitHex(tvAddr01, a, ak, salt(1), tvKCoin, tvCCoin), 100)
 	mustOK(t, err, "ancestor commit for the second address")
-	_, err = r.Escalate(e, 110)
+	_, err = r.Escalate(e, 150)
 	mustErrHas(t, err, "already used by another account", "escalate of a second address")
 
 	// rotate: the second address cannot rotate INTO roots the first address holds

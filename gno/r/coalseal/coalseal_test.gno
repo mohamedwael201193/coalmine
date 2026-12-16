@@ -157,7 +157,18 @@ func TestGas02Commit(cur realm, t *testing.T) {
 	if h != runtime.ChainHeight() {
 		t.Fatal("commit height")
 	}
+	ch := commitHex(tvAddr00, s2, k2, ownerSalt, tvAcct0Pub, tvAcct0Chain)
+	found, rec, ready, now := CommitInfo(ch)
+	if !found || rec != h || ready != h+5 || now != h {
+		t.Fatal("CommitInfo right after the commit")
+	}
+	if f, _, _, _ := CommitInfo(fill32(0x77)); f {
+		t.Fatal("CommitInfo of an unknown hash")
+	}
 	testing.SkipHeights(5)
+	if _, _, ready2, now2 := CommitInfo(ch); now2 < ready2 {
+		t.Fatal("CommitInfo: the commit must be old enough after 5 blocks")
+	}
 }
 
 func TestXpubRefusedForRelayer(cur realm, t *testing.T) {

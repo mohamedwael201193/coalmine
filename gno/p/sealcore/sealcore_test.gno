@@ -447,7 +447,8 @@ func TestR8ReplayMatrix(t *testing.T) {
 	mustOK(t, err, "key seal, other registry")
 	mustErrHas(t, r3.Authorize(tvAddr00, 1, testConsumer, "spend:to:5", p, h), "rejected", "other registry")
 	// the same roots on another account are refused (R11): one root set belongs to one address, ever
-	_, err = r.SealWithKey(keyIn(tvAddr01, a, ak), 100)
+	// (tvAddr00 is final from 140 on; a provisional holder would not block, see third_test.gno)
+	_, err = r.SealWithKey(keyIn(tvAddr01, a, ak), h)
 	mustErrHas(t, err, "already used by another account", "second account, same roots")
 	// another account with its own roots is sealed, and the proof of tvAddr00 does not open it
 	c, ck := roots(sgC)

@@ -236,6 +236,18 @@ func LeafUsed(addr address, leaf int64) bool { return reg.LeafUsed(addr, int(lea
 // NextLeaf is the lowest unused leaf 0..62 of addr's seal, -1 if unsealed or all 63 are used (63 is reserved for Rotate).
 func NextLeaf(addr address) int64 { return int64(reg.NextLeaf(addr)) }
 
+// CommitInfo reads one commit: whether it exists, the block it was first recorded in, the first block
+// a reveal may use it (height + N), and the current block. Public data only; the rescue tool calls it
+// before it sends any secret anywhere, to see that the commit exists and is old enough.
+func CommitInfo(hHex string) (found bool, recordedAt, readyAt, now int64) {
+	now = height()
+	c := reg.GetCommit(hHex)
+	if !c.Found {
+		return false, 0, 0, now
+	}
+	return true, c.Height, c.Height + commitAge, now
+}
+
 // Windows returns K (key seal window), D2 (xpub and ancestor window) and the
 // commit age N, all in blocks, for this chain.
 func Windows() (k, d2, n int64) { return params.K, params.D2, commitAge }
