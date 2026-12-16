@@ -40,6 +40,7 @@ Account 1, [`g1xme3scj3q5kgwj7f2tz7lkkpec4j7r300g637h`](https://gno.land/r/g1ae4
 | 2321952 | 3 | **Owner: `SealWithXpub`. The thief's seal is replaced** | 553,876,505 | `OeX7KXsG1e1OZ0ObXHVFYoFyhST3uVR2OvmkQNgXxbs=` |
 | 2321953 | 3 | **`Settle(1)`: the thief's request is void, 0 paid** | 12,961,185 | `B2xe8mBp7lKsA+JU9MFMFvFFM4JPxzYxCjPlceIZduc=` |
 | 2322311 | 2 | **Owner: `Spend` 0.6 GNOT with one-time key 0 to a fresh address** | 31,181,507 | `5B1iQx990IUhcGi0eHIWUeNTPCmGxCXPbkst9YnSfjs=` |
+| 2323155 | 3 | **Owner: `Spend` all 1.5 GNOT with one-time key 0 to a fresh address** | 31,973,402 | `6TbkF4LKntu82EROhKvDKXS7781k0b3Wy6BqtrF+EHo=` |
 
 The thief's destination `g1exu0fp83jnuaxen8rznry32zqawd8dcxq7j0as` has received nothing. Read the refusals: https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:thieves
 

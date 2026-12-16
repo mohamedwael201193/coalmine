@@ -53,6 +53,7 @@ const RUN: [string, string, string][] = [
   ['2,321,943', 'The thief seals the account too. The signature is valid, so the chain accepts it.', 'pUnsS/8wzetSgW7pN8GpCcsOwXAObgKwLg8P2na/MdU='],
   ['2,321,952', "The owner proves the seed phrase. The realm checks the proof and throws the thief's seal out.", 'OeX7KXsG1e1OZ0ObXHVFYoFyhST3uVR2OvmkQNgXxbs='],
   ['2,321,953', "The thief's request is closed as void. The thief got nothing.", 'B2xe8mBp7lKsA+JU9MFMFvFFM4JPxzYxCjPlceIZduc='],
+  ['2,323,155', 'The owner moves all 1.5 GNOT to a fresh address with a one-time key.', '6TbkF4LKntu82EROhKvDKXS7781k0b3Wy6BqtrF+EHo='],
 ];
 const RUN_ACCOUNT = 'g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf';
 
@@ -62,7 +63,7 @@ export function MainnetRun() {
       <div className="cm-wrap">
         <div className="cm-sec__head">
           <Rise as="h2" id="run-h" className="cm-display cm-h2" text="The thief went first. The owner won." />
-          <p className="cm-lead">This ran on gno.land mainnet on 16 December 2026 with 1.5 real GNOT at stake, all inside one minute. Both roles were ours; the account, the key and the transactions are real.</p>
+          <p className="cm-lead">This ran on gno.land mainnet on 16 December 2026 with 1.5 real GNOT at stake. The theft was stopped inside one minute. Both roles were ours; the account, the key and the transactions are real.</p>
         </div>
         <Reveal className="cm-card cm-card__pad">
           <ol className="cm-stops">

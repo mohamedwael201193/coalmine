@@ -18,7 +18,7 @@ Live on **gno.land mainnet** (`gnoland-1`) and on the Onyx testnet.
 
 ## The first thing to check: a thief went first, and got nothing
 
-Mainnet, 16 December 2026, 1.5 real GNOT at stake, all inside one minute. Both roles were ours; the account [`g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:account/g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf), its key and the transactions are real.
+Mainnet, 16 December 2026, 1.5 real GNOT at stake. The theft was stopped inside one minute; the coins left for a safe address once the owner's seal was final. Both roles were ours; the account [`g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:account/g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf), its key and the transactions are real.
 
 | Block | What happened | Tx |
 |---|---|---|
@@ -28,8 +28,7 @@ Mainnet, 16 December 2026, 1.5 real GNOT at stake, all inside one minute. Both r
 | 2,321,944 | The owner commits to a proof of the seed phrase | `4xdIEvqOWf0D1U/z9PO04BLL1023gPrWs6P86HS/7f8=` |
 | 2,321,952 | The owner shows the proof. The realm derives the address from it (BIP-32, in Gno) and throws the thief's seal out | `OeX7KXsG1e1OZ0ObXHVFYoFyhST3uVR2OvmkQNgXxbs=` |
 | 2,321,953 | The thief's request is closed as [void](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:outflow/1). Nothing was paid | `B2xe8mBp7lKsA+JU9MFMFvFFM4JPxzYxCjPlceIZduc=` |
-
-The first payout with a one-time key on mainnet: block 2,322,311, 0.6 GNOT out of a second account that was also taken back from the thief, tx `5B1iQx990IUhcGi0eHIWUeNTPCmGxCXPbkst9YnSfjs=`.
+| 2,323,155 | The owner moves all 1.5 GNOT to a fresh address with a one-time key | `6TbkF4LKntu82EROhKvDKXS7781k0b3Wy6BqtrF+EHo=` |
 
 Two more test accounts, one sealed by its owner first, and every other mainnet transaction are in [gno/MAINNET.md](gno/MAINNET.md). 39 testnet transactions, including the attacks we tried, are in [gno/V4_LIVE_TEST.md](gno/V4_LIVE_TEST.md).
 

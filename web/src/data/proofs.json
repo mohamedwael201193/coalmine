@@ -47,6 +47,13 @@
       "version": "v4",
       "kind": "spend",
       "net": "mainnet",
+      "hash": "6TbkF4LKntu82EROhKvDKXS7781k0b3Wy6BqtrF+EHo=",
+      "note": "Account 3: the owner moves all 1.5 GNOT to a fresh address with a one-time key. Block 2323155, gas 32.0M."
+    },
+    {
+      "version": "v4",
+      "kind": "spend",
+      "net": "mainnet",
       "hash": "5B1iQx990IUhcGi0eHIWUeNTPCmGxCXPbkst9YnSfjs=",
       "note": "Account 2: the owner moves 0.6 GNOT to a fresh address with a one-time key. Block 2322311, gas 31.2M."
     },
