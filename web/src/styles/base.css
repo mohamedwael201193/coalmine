@@ -231,3 +231,9 @@ img, svg { display: block; }
 .cm-raw > summary:hover::after { background: var(--cm-sunken); }
 .cm-raw.cm-card.cm-card__pad { padding-block: 8px; }
 .cm-raw.cm-card.cm-card__pad[open] { padding-bottom: clamp(18px, 2.4vw, 28px); }
+
+@media (max-width: 560px) {
+  .cm-table { font-size: 13.5px; }
+  .cm-table th, .cm-table td { padding: 9px 8px; }
+  .cm-table th { white-space: normal; }
+}
