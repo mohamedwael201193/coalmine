@@ -42,6 +42,23 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o r
 The SHA-256 of each file then matches `bin/SHA256SUMS.txt`. (`go build` with no `-o` writes `rescue.exe`
 here on Windows: use `go build -o NUL .` or `go vet .` when you only want to type-check.)
 
+## Choose the network
+
+The tool works on two networks with the same realm names and the same namespace, and it never picks one for you.
+
+| | Mainnet | Testnet Onyx |
+|---|---|---|
+| chain id | `gnoland-1` | `onyx-1` |
+| RPC | `https://rpc.gno.land:443` | `https://rpc.onyx.testnets.gno.land:443` |
+| a new seal becomes final after (K) | about 24 hours | about 3 minutes |
+| coins | real GNOT | test GNOT with no value |
+
+- **Guided mode** asks first: `1` Mainnet or `2` Testnet Onyx. An empty or other answer asks again. The choice is shown in every confirmation and sets the chain id, the RPC and the waiting time wording for everything that follows. Signing for the wrong chain makes the proof useless, so check the line `Network: ...` before you type `send`.
+- **Command line**: `--net mainnet` or `--net onyx` sets `--chain-id` and `--remote` together. `--chain-id gnoland-1` alone also uses the mainnet RPC. With no flag the old default stays (`onyx-1` on the Onyx RPC), so existing commands and test vectors do not change. A `--net` that contradicts an explicit `--chain-id` is refused.
+- Before a command signs or reveals anything, it asks the RPC which network it is (`/status`) and refuses, signing nothing, when that is not the chain id in use.
+
+Fees: the tool asks for 60M gas for `Spend` / `Withdraw` (measured 26-34M) and 70M for `Rotate` (measured 36.5M), and sets the fee to gas/1000 + 10 ugnot, a price both chains accept (about 0.06 GNOT at most for a send). The real transaction's gas is taken from the node's simulation plus a margin.
+
 ## What it asks (guided mode)
 
 1. **Make my recovery words**: prints 24 new words once. They are not saved.

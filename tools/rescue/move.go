@@ -107,10 +107,15 @@ func checkWords(ch chainAPI, reg string, l *Lamport) error {
 }
 
 func moveCoins(wallet, recovery string, k *Keys, idx int) error {
-	c := common{account: 0, index: uint(idx), registry: "coalseal", owner: deployer, chainID: "onyx-1", remote: defaultRemote, addr: k.Addr}
+	n := chosenNet()
+	c := common{account: 0, index: uint(idx), registry: "coalseal", owner: deployer, chainID: n.chainID, remote: n.remote, net: &n, addr: k.Addr}
 
-	fmt.Fprintln(stdout, "\nChecking the chain (only public data is read)...")
-	ch := openChain(c.remote)
+	fmt.Fprintf(stdout, "\nNetwork: %s, %s.\n", n, n.coins)
+	fmt.Fprintln(stdout, "Checking the chain (only public data is read)...")
+	ch, err := c.chain()
+	if err != nil {
+		return err
+	}
 	reg := c.registryPkg()
 	sealed, err := ch.qeval(reg, `IsSealed("`+k.Addr+`")`)
 	if err != nil {
@@ -122,7 +127,7 @@ func moveCoins(wallet, recovery string, k *Keys, idx int) error {
 			return err
 		}
 		if isTrue(bound) {
-			return errors.New(k.Addr + " has a seal that is not final yet. Coins cannot leave by one-time key until it is final; wait for the window to end")
+			return errors.New(k.Addr + " has a seal that is not final yet. Coins cannot leave by one-time key until it is final; wait for the window to end (" + n.window + " on " + n.label + ")")
 		}
 		return errors.New(k.Addr + " is not sealed yet, so it has no one-time keys. Seal it first")
 	}
@@ -228,13 +233,14 @@ func moveCoins(wallet, recovery string, k *Keys, idx int) error {
 		return errors.New("all 63 one-time keys of this seal are used up; rotate to new recovery words (the 64th is reserved for that)")
 	}
 	acc, err := ch.account(k.Addr)
-	fee, _ := strconv.ParseInt(strings.TrimSuffix(feeFor(gasProof), "ugnot"), 10, 64)
+	fee, _ := strconv.ParseInt(strings.TrimSuffix(feeFor(gasSpend), "ugnot"), 10, 64)
 	if err != nil || acc.ugnot < fee {
 		return fmt.Errorf("%s needs about %s GNOT to pay the fee and has %s. Send it some GNOT from any wallet, then run this again", k.Addr, gnot(fee+100_000), gnot(acc.ugnot))
 	}
 
 	fmt.Fprintln(stdout)
 	what := fmt.Sprintf("send %s GNOT from %s to %s", gnot(amount), c.consumer, to)
+	fmt.Fprintf(stdout, "Network: %s, %s.\n", n, n.coins)
 	fmt.Fprintf(stdout, "Send %s GNOT from %s to %s.\n", gnot(amount), c.consumer, to)
 	fmt.Fprintf(stdout, "It uses one-time key #%d of 64, which can never be used again.\n", leaf)
 	fmt.Fprintf(stdout, "Fee: at most %s GNOT, paid by %s.\n", gnot(fee), k.Addr)
@@ -253,7 +259,7 @@ func moveCoins(wallet, recovery string, k *Keys, idx int) error {
 		return err
 	}
 	// Simulate first: the gas of the real transaction is taken from the node, with a margin.
-	probe, err := buildSignedCall(k.Leaf.k, c.chainID, acc.accNum, acc.seq, c.pkg(), fn, args, gasProof)
+	probe, err := buildSignedCall(k.Leaf.k, c.chainID, acc.accNum, acc.seq, c.pkg(), fn, args, gasSpend)
 	if err != nil {
 		return err
 	}
@@ -284,7 +290,7 @@ func moveCoins(wallet, recovery string, k *Keys, idx int) error {
 	if err := led.clearTx(k.Addr, epoch, leaf); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "\nDone. %s GNOT is on its way to %s.\n", gnot(amount), to)
+	fmt.Fprintf(stdout, "\nDone. %s GNOT is on its way to %s.\nNetwork: %s.\n", gnot(amount), to, n)
 	fmt.Fprintf(stdout, "Block %d, transaction %s.\n", res.height, res.hash)
 	fmt.Fprintln(stdout, "You can see it on the site under Activity.")
 	_ = wallet

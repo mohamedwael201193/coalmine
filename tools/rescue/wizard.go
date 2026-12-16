@@ -29,6 +29,48 @@ const wizardAddrs = 5 // how many addresses of the seed to list (Adena account 1
 // wizardSearch is how far the tool looks when the user pastes an address that is not in the list.
 const wizardSearch = 100
 
+// wizNet is the network the person picked at the start of the guided mode. Every command the wizard runs
+// gets it as --net, so the chain id, the RPC and the waiting time always belong together.
+var wizNet *network
+
+// chosenNet is the network picked in the wizard; the Onyx testnet only for code that runs without the
+// wizard's question (the tests).
+func chosenNet() network {
+	if wizNet != nil {
+		return *wizNet
+	}
+	n, _ := netByKey("onyx")
+	return n
+}
+
+// netLine is shown in every confirmation so nobody signs for a network they did not mean.
+func netLine() string {
+	n := chosenNet()
+	return "Network: " + n.String() + ", " + n.coins + "."
+}
+
+// askNetwork asks which network the account is on. There is no default: an empty answer asks again.
+func askNetwork() error {
+	fmt.Fprintln(stdout, "Which network is your account on?")
+	fmt.Fprintln(stdout, "  1  Mainnet         (gnoland-1, real GNOT; a new seal becomes final after about 24 hours)")
+	fmt.Fprintln(stdout, "  2  Testnet Onyx    (onyx-1, test GNOT with no value; a new seal becomes final after about 3 minutes)")
+	for {
+		a, err := ask("Type 1 or 2, then press Enter: ")
+		if err != nil {
+			return err
+		}
+		key := map[string]string{"1": "mainnet", "2": "onyx"}[a]
+		if key == "" {
+			continue
+		}
+		n, _ := netByKey(key)
+		wizNet = &n
+		fmt.Fprintln(stdout, netLine())
+		fmt.Fprintln(stdout)
+		return nil
+	}
+}
+
 var (
 	lineIn    *bufio.Reader
 	readSeed  = defaultReadSeed
@@ -132,6 +174,9 @@ func runCaptured(secretLines []string, args ...string) (map[string]string, strin
 	oi, oo, oe := stdin, stdout, stderr
 	var o, e bytes.Buffer
 	stdin, stdout, stderr = strings.NewReader(strings.Join(secretLines, "\n")+"\n"), &o, &e
+	if wizNet != nil && len(args) > 0 { // the command gets the network the person picked
+		args = append([]string{args[0], "--net", wizNet.key}, args[1:]...)
+	}
 	err := run(args)
 	stdin, stdout, stderr = oi, oo, oe
 	if err != nil {
@@ -257,6 +302,9 @@ func wizard() (err error) {
 	fmt.Fprintln(stdout, "There are two kinds of words. Your WALLET phrase is the one Adena gave you. RECOVERY words are 24 NEW words made here;")
 	fmt.Fprintln(stdout, "they make the quantum-safe one-time keys. Never type either into a website.")
 	fmt.Fprintln(stdout)
+	if err = askNetwork(); err != nil {
+		return err
+	}
 	fmt.Fprintln(stdout, "What do you want to do?")
 	fmt.Fprintln(stdout, "  1  Make my recovery words           (do this first, then write them on paper)")
 	fmt.Fprintln(stdout, "  2  Seal my account, one click       (shows the two roots to paste into the site's Seal box)")
@@ -304,8 +352,9 @@ func wizard() (err error) {
 			return err
 		}
 		showAndCopy(text)
+		fmt.Fprintln(stdout, netLine(), "Adena must be on the same network.")
 		fmt.Fprintln(stdout, "Now go back to the site: Seal. Paste the two roots into the boxes and press Seal. Adena sends it from your account.")
-		fmt.Fprintln(stdout, "It reveals nothing about your wallet phrase. It becomes final after a day on mainnet: watch your account until then.")
+		fmt.Fprintln(stdout, "It reveals nothing about your wallet phrase. It becomes final after", chosenNet().window, "on "+chosenNet().label+": watch your account until then.")
 		return nil
 	case "6":
 		mn, keys, idx, err := pickAccount()
@@ -380,6 +429,7 @@ func wizard() (err error) {
 			fmt.Fprintln(stdout, "!!! the rest, can be sealed by strangers and drained. Move the coins out of all of them to a new seed FIRST.")
 			fmt.Fprintln(stdout, "!!! It needs the h_ancestor commit from choice 3 to have landed at least 5 blocks ago.")
 			fmt.Fprintln(stdout, "!!! If you can still send from the account, choose 4 (seal with your seed) instead.")
+			fmt.Fprintln(stdout, netLine())
 			a, err := ask("Type ESCALATE to build it, or press Enter to stop: ")
 			if err != nil {
 				return err
@@ -401,6 +451,7 @@ func wizard() (err error) {
 	mn, rec, lines = "", "", nil
 
 	showAndCopy(text)
+	fmt.Fprintln(stdout, netLine(), "Adena must be on the same network.")
 	switch step {
 	case "3":
 		fmt.Fprintln(stdout, "Now go back to the site: Defend, Commit. Paste it into the box and press Commit (it commits h_xpub).")
@@ -409,7 +460,7 @@ func wizard() (err error) {
 		fmt.Fprintln(stdout, "When it has landed, wait about a minute, then run this tool again and choose 4.")
 	case "4":
 		fmt.Fprintln(stdout, "Now go back to the site: Defend, Seal with seed. Paste it into the box and press Seal.")
-		fmt.Fprintln(stdout, "Adena must be on", addr, "when you approve. Do it inside the window, or the other seal becomes final.")
+		fmt.Fprintln(stdout, "Adena must be on", addr, "when you approve. Do it inside the window (about", chosenNet().window, "on "+chosenNet().label+"), or the other seal becomes final.")
 	default:
 		fmt.Fprintln(stdout, "Now go back to the site: Defend, Escalate. Paste it into the box and press Escalate.")
 		fmt.Fprintln(stdout, "Any funded wallet can send it. Clear your clipboard afterwards: it holds the coin-level key.")
@@ -436,7 +487,13 @@ func wizardRotate() error {
 		return err
 	}
 	addr := keys[idx].Addr
-	ch := openChain(defaultRemote)
+	n := chosenNet()
+	c := common{chainID: n.chainID, remote: n.remote, net: &n}
+	fmt.Fprintln(stdout, "\n"+netLine())
+	ch, err := c.chain()
+	if err != nil {
+		return err
+	}
 	ep, err := ch.qeval(realmPath(deployer, "coalseal"), `Epoch("`+addr+`")`)
 	if err != nil {
 		return err
@@ -463,7 +520,8 @@ func wizardRotate() error {
 	}
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, text)
-	fmt.Fprintln(stdout, "\nSaved the unsigned Rotate transaction. The chain simulated it first. Sign and send it with gnokey as shown above, from any funded account.")
+	fmt.Fprintln(stdout, "\n"+netLine())
+	fmt.Fprintln(stdout, "Saved the unsigned Rotate transaction. The chain simulated it first. Sign and send it with gnokey as shown above, from any funded account.")
 	fmt.Fprintln(stdout, "One-time key #63 of the old roots is spent. Keep the NEW words; destroy the old paper after it lands.")
 	return nil
 }

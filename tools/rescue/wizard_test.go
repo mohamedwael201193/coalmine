@@ -12,8 +12,18 @@ import (
 )
 
 // runWizard drives the guided mode with typed answers; returns everything it printed and what it copied.
+// The first answer is always the network: 2 = Testnet Onyx here, so the older tests keep their onyx-1 expectations.
 func runWizard(t *testing.T, dir, answers string) (string, string) {
 	t.Helper()
+	return runWizardNet(t, dir, "2\n", answers)
+}
+
+// runWizardNet is runWizard with the typed network answer(s) given (1 = Mainnet, 2 = Testnet Onyx).
+func runWizardNet(t *testing.T, dir, netAnswers, answers string) (string, string) {
+	t.Helper()
+	wizNet = nil
+	defer func() { wizNet = nil }()
+	answers = netAnswers + answers
 	var o bytes.Buffer
 	var copied string
 	lineIn, pauseExit = nil, false
