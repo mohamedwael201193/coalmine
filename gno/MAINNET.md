@@ -47,6 +47,7 @@ Account 1, [`g1xme3scj3q5kgwj7f2tz7lkkpec4j7r300g637h`](https://gno.land/r/g1ae4
 | 2333334 | 4 | **Thief: `SealWithKey` with the leaked key** | 19,740,820 | `X6BDm4yKlX4XNkNlFc+bRGI52hAGJWdh7OVfpMI+QFE=` |
 | 2333356 | 4 | Another wallet of the owner: `Commit` (ancestor tier) | 7,978,129 | `Uij2XoBYMCM6/Fg7O3yjmtZ79EfhgZpgmHX/hUU93o4=` |
 | 2333374 | 4 | **Another wallet: `Escalate`. The seed's coin-type key proof replaces the thief's seal; the account itself sent nothing** | 817,967,051 | `3u1tWtmmcFvnjVR54PLZSZR+fHQMAqviZ8IW+maLiyA=` |
+| 2334182 | - | Deployer: `coalcanary3.Fund` 10 GNOT, the bounty for whoever signs with the key nobody has | 3,139,301 | `xFoYGYbgyErC2rtBIibYdB/OzzBoYTeKNPTSmxawTR8=` |
 
 The thief's destination `g1exu0fp83jnuaxen8rznry32zqawd8dcxq7j0as` has received nothing. Three `Escalate` attempts before the one above failed and paid their fees: one revealed in the same window as its commit ("commit too recent"), one with a salt that matched no commit, one whose sender could not pay the storage deposit. Each failure is the realm's own check working. The 64 registered keys are random test bytes of SLH-DSA and ML-DSA-65 length, not keys in use. Read the refusals: https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:thieves
 

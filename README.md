@@ -64,7 +64,7 @@ What the vault does while this is going on:
 
 - A sealed account's ordinary key is refused from the first block, even before the seal is final. **Until the seal is final nobody can withdraw, the owner included**, so after a one-click seal the coins rest for about 24 hours.
 - An account that never sealed still has a delay on withdrawals (about 80 minutes on mainnet). Seal inside it and the thief's pending request is void.
-- `coalcanary3` is an account whose key nobody can know. Anyone can add a bounty to it (it is empty today). If someone ever signs for it, the curve is broken and the vault locks itself.
+- `coalcanary3` is an account whose key nobody can know. It holds a 10 GNOT bounty on mainnet (block 2,334,182, tx `xFoYGYbgyErC2rtBIibYdB/OzzBoYTeKNPTSmxawTR8=`) and anyone can add to it. If someone ever signs for it, the curve is broken and the vault locks itself.
 
 ## Closest projects
 
