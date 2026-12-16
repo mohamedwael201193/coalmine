@@ -250,7 +250,7 @@ Target was Authorize under 60M: reached at 15.3M. Where the gas goes: 512 elemen
 
 ## 6. Tests (all PASS)
 
-Counts below are the number of `func Test...` in each package (after the third review); every package passes with `gno test ./<pkg>` from `gno/`. `tools/rescue`: `go test ./...` passes (41 PASS lines, 0 FAIL: the tests of the second and third reviews included).
+Counts below are the number of `func Test...` in each package (after the third review); every package passes with `gno test ./<pkg>` from `gno/`. `tools/rescue`: `go test ./...` passes (54 PASS lines on 2026-12-16, 0 FAIL: the tests of the reviews and of `keys` included).
 
 | Package | Tests | What they prove |
 |---|---|---|
@@ -262,13 +262,13 @@ Counts below are the number of `func Test...` in each package (after the third r
 | `r/coalseal` | 26 + 3 filetests (rules C and the second-review render test added; `CommitInfo` checked in TestGas02Commit) | real cross-realm flows; user call of Authorize refused; threat 2; malformed input to each entry; rotation by leaf 63; no coins accepted on every write; render attacks of the review (nothing echoed); Escalate warning on every page; three filetests with a consumer that ignores everything and even tries `recover()` (threat 8) |
 | `r/coalvault` | 21 | threats 1, 2, 8, 9 through the vault; rule C (no coins from a user call, allowed from a realm); refusal logged without abort, malformed requests not logged; spend with relay, replay, wrong destination/amount/leaf; no coins accepted; label by chain; render attacks; accounting invariant after every test |
 | `r/coaltips` | 11 | rule C (as above); final seal needed to tip; withdraw, wrong signature/destination/amount, replay; no coins on Withdraw; render attack |
-| `tools/rescue` (Go) | 41 PASS lines (go test -v; third review: no secret before an aged commit, Rotate simulated, ledger with two writers and lock) | derivation, recovery words with checksum, both trees, sign/verify/tamper, every command's arguments and tx files (two commits, rotate with leaf 63, leaf 63 refused elsewhere), guided mode, send bytes equal gno's own `vm.MsgCall` encoding, committed vectors equal what the tool writes now |
+| `tools/rescue` (Go) | 54 PASS lines (go test -v; third review: no secret before an aged commit, Rotate simulated, ledger with two writers and lock) | derivation, recovery words with checksum, both trees, sign/verify/tamper, every command's arguments and tx files (two commits, rotate with leaf 63, leaf 63 refused elsewhere), guided mode, send bytes equal gno's own `vm.MsgCall` encoding, committed vectors equal what the tool writes now |
 
 Run per package from `gno/`: `gno test -v ./p/lamport2` (and the others). The randomised sealcore test takes about 20 s. Mutation checks done by hand: allowing a same-tier replacement, dropping the leaf 63 refusal, dropping the root history, or accepting an xpub commit for Escalate each fail the tests.
 
 ## 7. Storage
 
-Deposit is 100 ugnot per byte. NOT measured on a node. Source bytes deployed: lamport2 4,862; sealcore 26,741; vaultcore4 35,296 (3 files); coalseal 20,692; coalvault 9,346; coaltips 4,664; total 101,601 B (tests, README and vectors are not deployed). In v3 the measured storage delta was about 0.8 of the source size, so the expected deposit is about 8 GNOT for the six packages (estimate). A filetest that seals one account from a realm reports +4,904 B of realm state for the first seal (binding, event, avl nodes), about 0.49 GNOT; a later seal costs less. Set `-max-deposit` generously and measure with gnodev before mainnet.
+Deposit is 100 ugnot per byte. Measured on mainnet afterwards: see [MAINNET.md](MAINNET.md) and the README cost table. The estimate written before deployment follows. Source bytes deployed: lamport2 4,862; sealcore 26,741; vaultcore4 35,296 (3 files); coalseal 20,692; coalvault 9,346; coaltips 4,664; total 101,601 B (tests, README and vectors are not deployed). In v3 the measured storage delta was about 0.8 of the source size, so the expected deposit is about 8 GNOT for the six packages (estimate). A filetest that seals one account from a realm reports +4,904 B of realm state for the first seal (binding, event, avl nodes), about 0.49 GNOT; a later seal costs less. Set `-max-deposit` generously and measure with gnodev before mainnet.
 
 ## 8. Tool (`tools/rescue`)
 
