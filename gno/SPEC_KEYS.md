@@ -21,3 +21,11 @@ LAWS.md, "User Accounts", first item: the Quantum Recovery Commit must be one "t
 - A batch is stored as one string. The first build kept a tree node per key and cost about 2.5 KB a key (16 GNOT of deposit for 64 keys). Lookups are a binary search over the sorted lines: the dearest one, 16 full batches and a key in none of them, takes about 37M gas in the test VM.
 - `Render`: `""`, `ai`, `account/<addr>[/<page>]` (10 batches a page, newest first), `account/<addr>/batch/<n>` (at most 128 rows). Anything else is "Not found" and nothing from the path is echoed.
 - Test VM gas, one call alone, the Authorize proof check included: Register 1 key 18.5M, 64 keys 200M, 128 keys 384M; Revoke of a 128-key batch 94M.
+- Measured on Onyx (2026-12-16, account `g17asv6jhqlrh5aauhpm4g2pqay3qcrakrqh708m`), one one-time key each:
+
+| Call | Gas used | Storage deposit | Tx |
+|---|---|---|---|
+| Register 1 key | 29.6M | 0.45 GNOT | `sBfh/vEgjM5MTQCjeQ3lYm3jRpjTu9vEt6UX0iKcZwU=` |
+| Register 64 keys (32 of them 1,952 bytes long) | 222.6M | 1.26 GNOT | `6XXjFitMj7Oey399MwxZPud/xLMgD7RXHBq2nAKs5uw=` |
+| Register 128 keys | 418.7M | 2.20 GNOT | `xwpdLPKo7jRhF81X+tgIw2gkAthbofmSrBO0EXKcA24=` |
+| Revoke the 128-key batch | 109.6M | 0.0007 GNOT | `BiV64kpSCn4e5oDtgNi7IF5Tl6Gp5WS3fJ0BZzBM0sg=` |
