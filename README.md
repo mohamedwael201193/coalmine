@@ -32,7 +32,7 @@ Mainnet, 16 December 2026, 1.5 real GNOT at stake. The theft was stopped inside 
 | 2,321,953 | The thief's request is closed as [void](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:outflow/1). Nothing was paid | `B2xe8mBp7lKsA+JU9MFMFvFFM4JPxzYxCjPlceIZduc=` |
 | 2,323,155 | The owner moves all 1.5 GNOT to a fresh address with a one-time key | `6TbkF4LKntu82EROhKvDKXS7781k0b3Wy6BqtrF+EHo=` |
 
-Two more test accounts, one sealed by its owner first, and every other mainnet transaction are in [gno/MAINNET.md](gno/MAINNET.md). 39 testnet transactions, including the attacks we tried, are in [gno/V4_LIVE_TEST.md](gno/V4_LIVE_TEST.md).
+Three more test accounts (one sealed by its owner first, one rescued with `Escalate` from another wallet, Rotate included) and every other mainnet transaction are in [gno/MAINNET.md](gno/MAINNET.md). 39 testnet transactions, including the attacks we tried, are in [gno/V4_LIVE_TEST.md](gno/V4_LIVE_TEST.md).
 
 ## Why this exists
 
@@ -120,7 +120,7 @@ There is no admin key, no upgrade switch and no pause.
 |---|---|---|
 | SealWithKey | 10M to 24M | 1.2 to 1.6 GNOT |
 | SealWithXpub | 538M to 568M | 1.25 GNOT |
-| Escalate | 812M | 1.25 GNOT |
+| Escalate | 812M to 818M | 1.25 GNOT |
 | Spend | 31M to 33M | 0.35 GNOT |
 | Rotate | 36M | 1.7 GNOT |
 | Register 1 / 64 / 128 keys | 30M / 223M / 419M | 0.45 / 1.26 / 2.2 GNOT |

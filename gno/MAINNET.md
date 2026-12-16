@@ -19,9 +19,9 @@ It reuses `p/A/bip32proof` and `r/A/coalcanary3` from v3. Windows: key seal fina
 
 ## Mainnet run, 2026-12-16
 
-Real coins, three test accounts of ours. "Thief" means: our own second role, holding the account's real private key and its own recovery words. It is not a third party.
+Real coins, four test accounts of ours. "Thief" means: our own second role, holding the account's real private key and its own recovery words. It is not a third party.
 
-Account 1, [`g1xme3scj3q5kgwj7f2tz7lkkpec4j7r300g637h`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:account/g1xme3scj3q5kgwj7f2tz7lkkpec4j7r300g637h): the owner seals first. Account 2, where the thief seals first but the vault was still empty, [`g10slpt6ytpsmcauvyvcp8hg8krce89uqenj94wr`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:account/g10slpt6ytpsmcauvyvcp8hg8krce89uqenj94wr). Account 3, [`g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:account/g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf): the thief goes first with 1.5 GNOT at stake.
+Account 1, [`g1xme3scj3q5kgwj7f2tz7lkkpec4j7r300g637h`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:account/g1xme3scj3q5kgwj7f2tz7lkkpec4j7r300g637h): the owner seals first. Account 2, where the thief seals first but the vault was still empty, [`g10slpt6ytpsmcauvyvcp8hg8krce89uqenj94wr`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:account/g10slpt6ytpsmcauvyvcp8hg8krce89uqenj94wr). Account 3, [`g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:account/g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf): the thief goes first with 1.5 GNOT at stake. Account 4, [`g1r6snqj7aallq0wgsx8z0ez89j7etc0798905ma`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:account/g1r6snqj7aallq0wgsx8z0ez89j7etc0798905ma): the thief seals first and the owner answers with `Escalate` from another wallet ([`g10g6yh50luzs94mglrknuf3wca5pmpu5snlc9a2`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:account/g1r6snqj7aallq0wgsx8z0ez89j7etc0798905ma)), the path for an owner whose own account the thief keeps drained of gas.
 
 | Block | Account | What | Gas used | Tx |
 |---|---|---|---|---|
@@ -42,8 +42,13 @@ Account 1, [`g1xme3scj3q5kgwj7f2tz7lkkpec4j7r300g637h`](https://gno.land/r/g1ae4
 | 2322311 | 2 | **Owner: `Spend` 0.6 GNOT with one-time key 0 to a fresh address** | 31,181,507 | `5B1iQx990IUhcGi0eHIWUeNTPCmGxCXPbkst9YnSfjs=` |
 | 2323155 | 3 | **Owner: `Spend` all 1.5 GNOT with one-time key 0 to a fresh address** | 31,973,402 | `6TbkF4LKntu82EROhKvDKXS7781k0b3Wy6BqtrF+EHo=` |
 | 2323203 | 3 | Owner: `coalkeys.Register`, 64 new public keys signed in with one-time key 1 (1.38 GNOT deposit) | 221,944,249 | `4zVyOmtpdwJmbLUTcb3/gUI4rvMWO5TE5FilH4pBE/w=` |
+| 2333330 | 3 | Owner: `Rotate` with key 63 to 64 fresh keys from new recovery words (epoch 0 to 1) | 37,354,349 | `k/RrVd5Sw76DfI05Q3uY0CIAHuOnMRhcyJOlyvWvKU0=` |
+| 2333332 | 4 | Owner: `Deposit` 1 GNOT | 9,321,597 | `+Mz2B0SZb97DvsDghBxckaQ8R9fNShceh0MZNdBohM0=` |
+| 2333334 | 4 | **Thief: `SealWithKey` with the leaked key** | 19,740,820 | `X6BDm4yKlX4XNkNlFc+bRGI52hAGJWdh7OVfpMI+QFE=` |
+| 2333356 | 4 | Another wallet of the owner: `Commit` (ancestor tier) | 7,978,129 | `Uij2XoBYMCM6/Fg7O3yjmtZ79EfhgZpgmHX/hUU93o4=` |
+| 2333374 | 4 | **Another wallet: `Escalate`. The seed's coin-type key proof replaces the thief's seal; the account itself sent nothing** | 817,967,051 | `3u1tWtmmcFvnjVR54PLZSZR+fHQMAqviZ8IW+maLiyA=` |
 
-The thief's destination `g1exu0fp83jnuaxen8rznry32zqawd8dcxq7j0as` has received nothing. The 64 registered keys are random test bytes of SLH-DSA and ML-DSA-65 length, not keys in use. Read the refusals: https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:thieves
+The thief's destination `g1exu0fp83jnuaxen8rznry32zqawd8dcxq7j0as` has received nothing. Three `Escalate` attempts before the one above failed and paid their fees: one revealed in the same window as its commit ("commit too recent"), one with a salt that matched no commit, one whose sender could not pay the storage deposit. Each failure is the realm's own check working. The 64 registered keys are random test bytes of SLH-DSA and ML-DSA-65 length, not keys in use. Read the refusals: https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:thieves
 
 ## v3, superseded, still on chain
 

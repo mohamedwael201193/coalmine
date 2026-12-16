@@ -59,6 +59,27 @@
     },
     {
       "version": "v4",
+      "kind": "rotate",
+      "net": "mainnet",
+      "hash": "k/RrVd5Sw76DfI05Q3uY0CIAHuOnMRhcyJOlyvWvKU0=",
+      "note": "Account 3 renews its keys: Rotate with key 63 to 64 fresh keys. Block 2333330, gas 37.4M."
+    },
+    {
+      "version": "v4",
+      "kind": "seal",
+      "net": "mainnet",
+      "hash": "X6BDm4yKlX4XNkNlFc+bRGI52hAGJWdh7OVfpMI+QFE=",
+      "note": "The thief seals account 4 with the leaked key. Block 2333334."
+    },
+    {
+      "version": "v4",
+      "kind": "rescue",
+      "net": "mainnet",
+      "hash": "3u1tWtmmcFvnjVR54PLZSZR+fHQMAqviZ8IW+maLiyA=",
+      "note": "Another wallet sends Escalate for account 4; the seed proof replaces the thief's seal. Block 2333374, gas 818M."
+    },
+    {
+      "version": "v4",
       "kind": "spend",
       "net": "mainnet",
       "hash": "5B1iQx990IUhcGi0eHIWUeNTPCmGxCXPbkst9YnSfjs=",
