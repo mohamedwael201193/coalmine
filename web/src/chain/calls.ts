@@ -133,10 +133,15 @@ export function settle(inst: VaultInstance, id: string): CallSpec {
   };
 }
 
-export function commit(hashHex: string): CallSpec {
+/**
+ * Commit for one tier. The xpub commit goes before SealWithXpub; the ancestor commit goes before Escalate. One commit
+ * per tier: the realm refuses a reveal whose tier has no matching commit at least 5 blocks old.
+ */
+export function commit(hashHex: string, tier: 'xpub' | 'ancestor' = 'xpub'): CallSpec {
   const h = bytesArg(hashHex);
+  const tierName = tier === 'xpub' ? 'xpub commit (for the seed proof, SealWithXpub)' : 'ancestor commit (for Escalate)';
   return {
-    title: 'Commit to a seed proof',
+    title: tier === 'xpub' ? 'Commit to a seed proof' : 'Commit to an escalate proof',
     realm: 'seal',
     func: 'Commit',
     args: [h],
@@ -144,10 +149,11 @@ export function commit(hashHex: string): CallSpec {
     review: [
       { k: 'Realm', v: realmPath('seal') },
       { k: 'Function', v: 'Commit(hHex)' },
+      { k: 'Commit', v: tierName, strong: true },
       { k: 'Commit hash', v: h, strong: true },
       { k: 'Reveals', v: 'nothing. It only fixes your place in line.' },
     ],
-    warning: 'The seed proof needs a commit at least 5 blocks old. The offline page derives the same salt again, so nothing has to be saved between the two steps.',
+    warning: 'The reveal needs a commit of the same tier at least 5 blocks old. Only a stronger proof replaces a seal, and the first seal of each kind stands. The offline page derives the same salt again, so nothing has to be saved between the two steps.',
   };
 }
 
@@ -231,10 +237,10 @@ export function rotate(addr: string, newRootSha: string, newRootKec: string, lea
       { k: 'Account', v: addr, strong: true },
       { k: 'New SHA-256 root', v: bytesArg(newRootSha) },
       { k: 'New Keccak-256 root', v: bytesArg(newRootKec) },
-      { k: 'Old key used', v: `number ${leaf} of 64 (it is spent by this)`, strong: true },
+      { k: 'Old key used', v: `number ${leaf}, the renewal key (it is spent by this)`, strong: true },
       PROOF_ROW,
     ],
-    warning: 'After this, only your NEW recovery words can sign. Write them down before you send. The old words stop working at once.',
+    warning: 'After this, only your NEW recovery words can sign. Write them down before you send. The old words stop working at once. The new roots must be new: a root this account used before is refused.',
   };
 }
 
@@ -251,7 +257,7 @@ export function spend(addr: string, to: string, _ugnot: bigint, gnotLabel: strin
       { k: 'From the vault balance of', v: addr },
       { k: 'Pay to', v: to, strong: true },
       { k: 'Amount', v: `${gnotLabel} GNOT`, strong: true },
-      { k: 'One-time key', v: `number ${leaf} of 64 (it is spent by this)` },
+      { k: 'One-time key', v: `number ${leaf} of the 63 spend keys (it is spent by this)` },
       PROOF_ROW,
     ],
     warning: 'The signature, not the wallet that sends this, is what moves the coins. The wallet only pays the fee.',

@@ -39,7 +39,7 @@ export default function Rescue() {
 
   return (
     <>
-      <PageHead title="Someone sealed my account" sub="If a thief with your key sealed your account first, your wallet seed phrase wins it back, as long as the seal is not final yet." />
+      <PageHead title="Someone sealed my account" sub="If a thief with your key sealed your account first, a stronger proof replaces that seal, as long as the seal is not final yet. Only a stronger proof replaces a seal; the first seal of each kind stands." />
       <section className="cm-card cm-gap"><div className="cm-card__h"><h2>1. Check the account</h2></div><div className="cm-card__pad cm-act">
         <div className="cm-field" style={{ marginTop: 0 }}>
           <label className="cm-label" htmlFor="rc-addr">Account address</label>
@@ -63,7 +63,7 @@ export default function Rescue() {
             : (
               <>
                 <Notice tone="err"><b>Escalate publishes your seed&rsquo;s coin-type 118 key, m/44&rsquo;/118&rsquo;, for ever.</b> Use it only when the account itself cannot send (a bot drains its gas) or an xpub seal beat you. Strangers can then seal every other account of this seed, gno.land addresses included, and spend every Cosmos-family account of it. Move those coins out FIRST and treat the seed as burned.</Notice>
-                <OfflineGuide what="Prepare the escalate text" tab="Last resort: Escalate" why="Escalate has its own commit, tied to the ancestor key. The offline page tab prepares exactly that one; the xpub commit does not work for it." />
+                <OfflineGuide what="Prepare the escalate text" tab="Last resort: Escalate" why="Escalate has its own commit (tier ancestor), which binds the ancestor key itself. The offline page prepares exactly that one; the xpub commit does not work for it." />
               </>
             )}
           <section className="cm-card cm-gap"><div className="cm-card__h"><h2>2. Paste, commit, wait, reveal</h2></div><div className="cm-card__pad cm-act">
@@ -75,7 +75,7 @@ export default function Rescue() {
             {h && sameAcct && (
               <>
                 <div className="cm-act__go">
-                  <button type="button" className="cm-btn cm-btn--primary" disabled={!gate.ok || tx.busy || !!ci} onClick={() => tx.review(calls.commit(h))}>{ci ? 'Commit sent' : 'Send the commit'}</button>
+                  <button type="button" className="cm-btn cm-btn--primary" disabled={!gate.ok || tx.busy || !!ci} onClick={() => tx.review(calls.commit(h, mode === 'xpub' ? 'xpub' : 'ancestor'))}>{ci ? 'Commit sent' : `Send the ${mode === 'xpub' ? 'xpub' : 'ancestor'} commit`}</button>
                   <GateLine why={gate.why} />
                 </div>
                 <CommitState h={h} />

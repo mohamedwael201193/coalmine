@@ -106,7 +106,7 @@ export function SealState({ address, compact, children }: { address: string; com
           {sender.data && <><dt>Sent by</dt><dd className="cm-mono">{sender.data === address ? 'the account itself' : shorten(sender.data, 8, 5)}</dd></>}
           <dt>SHA-256 root</dt><dd className="cm-mono">{shorten(s.rootSha, 12, 8)}</dd>
           <dt>Keccak-256 root</dt><dd className="cm-mono">{shorten(s.rootKec, 12, 8)}</dd>
-          <dt>One-time keys</dt><dd className="cm-num">{64 - usedCount(s.leafMask)} of 64 left{s.epoch > 0 ? `, renewed ${s.epoch} time${s.epoch === 1 ? '' : 's'}` : ''}</dd>
+          <dt>One-time keys</dt><dd className="cm-num">{63 - usedCount(s.leafMask & ((1n << 63n) - 1n))} of 63 spend keys left{s.epoch > 0 ? `, renewed ${s.epoch} time${s.epoch === 1 ? '' : 's'}` : ''}</dd>
         </dl>
       )}
       {children}

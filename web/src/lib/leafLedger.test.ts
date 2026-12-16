@@ -22,9 +22,9 @@ describe('leaf ledger', () => {
     expect(pickLeaf(s, 'a', [], 'p1')).toEqual({ leaf: 0, reused: true });
     expect(pickLeaf(s, 'a', [0], 'p1')).toEqual({ leaf: 1, reused: false });
   });
-  it('runs out after 64', () => {
+  it('runs out after 63 (key 63 is reserved for Rotate)', () => {
     const s = mem();
-    for (let i = 0; i < 64; i++) pickLeaf(s, 'a', [], 'p' + i);
-    expect(() => pickLeaf(s, 'a', [], 'new')).toThrow(/64/);
+    for (let i = 0; i < 63; i++) pickLeaf(s, 'a', [], 'p' + i);
+    expect(() => pickLeaf(s, 'a', [], 'new')).toThrow(/63/);
   });
 });

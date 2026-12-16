@@ -9,8 +9,7 @@
 import { derive, findIndex, isValidMnemonic, listAddresses, normalizeMnemonic } from '../engine/keys';
 import { Lamport } from '../engine/lamport';
 import { checkRecoveryWords, newRecoveryWords, pickQuizPositions, recoverySeed } from '../engine/recovery';
-import { sealBundle } from '../engine/seal';
-import { escalateArgs } from '../engine/adapter';
+import { escalateBundle, sealBundle } from '../engine/seal';
 import { encodeEscalate, encodeRoots, encodeSeal } from '../engine/protocol';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
@@ -179,7 +178,7 @@ $('tk-go').addEventListener('click', () => {
       clear('tk-rec');
       $('tk-newwrap').hidden = true;
       showOut('tk-out', 'tk-out-wrap', encodeSeal(b, { siblings: sib }));
-      say('tk-msg', 'Done. The seed words are cleared from this page. This text is for the XPUB seed proof.');
+      say('tk-msg', 'Done. The seed words are cleared from this page. This text is for the XPUB seed proof. It prepares the XPUB commit (h_xpub): commit that hash first, wait 5 blocks, then reveal.');
     } catch (e) { say('tk-msg', (e as Error).message, true); }
   });
 });
@@ -202,12 +201,12 @@ $('es-go').addEventListener('click', () => {
       const rec = takeRecovery('es-rec');
       const lam = Lamport.createSync(recoverySeed(rec));
       const keys = derive(mn, 0, idx);
-      const b = sealBundle(keys, lam.rootShaHex, lam.rootKecHex);
-      const a = escalateArgs(keys, b);
+      // the ANCESTOR commit (tier 2): it binds k and c, so Commit(h) for this tier must land before Escalate
+      const e = escalateBundle(keys, lam.rootShaHex, lam.rootKecHex);
       clear('es-seed'); clear('es-rec');
       $('es-newwrap').hidden = true;
-      showOut('es-out', 'es-out-wrap', encodeEscalate({ address: b.address, kHex: a[1], cHex: a[2], account: 0, index: idx, rootSha: b.rootSha, rootKec: b.rootKec, salt32: b.salt32, h: b.h }));
-      say('es-msg', 'Done. This text is for ESCALATE and holds the key m/44\'/118\'. Sending it publishes that key for ever. The seed words are cleared from this page.');
+      showOut('es-out', 'es-out-wrap', encodeEscalate(e));
+      say('es-msg', 'Done. This text is for ESCALATE and holds the key m/44\'/118\'. It prepares the ANCESTOR commit (h_ancestor), not the xpub commit. Commit that hash first, wait 5 blocks, then Escalate. Sending it publishes that key for ever. The seed words are cleared from this page.');
     } catch (e) { say('es-msg', (e as Error).message, true); }
   });
 });

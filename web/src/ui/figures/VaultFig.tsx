@@ -47,9 +47,9 @@ export function VaultFig({ n = 1 }: { n?: number }) {
       setScreen(['Realm: real key, wrong owner.', 'Refused. Coins moved: 0.', 'Caller written to the Hall.']);
       setSig(null);
     } else {
-      if (leaves >= 64) { setScreen(['All 64 one-time keys used.']); return; }
+      if (leaves >= 63) { setScreen(["All 63 spend keys used."]); return; }
       setLeaves((l) => l + 1); setFlash('held');
-      setScreen(['Owner proved the seed.', `One-time key ${leaves + 1} of 64 spent.`, 'Coins sent where the owner chose.']);
+      setScreen(['Owner proved the seed.', `One-time key ${leaves + 1} of 63 spent.`, 'Coins sent where the owner chose.']);
     }
   };
   const onKey = (k: KeyId) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(k); } };

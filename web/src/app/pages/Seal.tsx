@@ -57,7 +57,7 @@ export default function Seal() {
     <>
       <PageHead
         title="Seal your account"
-        sub="One click in your wallet locks your vault coins with a second key that quantum computers cannot break. If a thief gets there first, your seed phrase wins it back."
+        sub="One click in your wallet locks your vault coins with a second key that quantum computers cannot break. If a thief gets there first, a seed proof from your seed phrase replaces that seal (only a stronger proof replaces a seal)."
         aside={<Link className="cm-btn cm-btn--sm" to="/practice">Practise first, no wallet</Link>}
       />
 
@@ -91,7 +91,7 @@ export default function Seal() {
           <div className="cm-card__h"><h2 id="sl-words">1. Your 24 recovery words</h2>{roots ? <Tag kind="LIVE">Ready</Tag> : <Tag kind="WAIT">To do</Tag>}</div>
           <div className="cm-card__pad cm-act">
             <Notice>
-              <b>These words are new. They are not your wallet&rsquo;s seed phrase.</b> They make 64 one-time keys, and only those keys can move your sealed coins out of a vault.
+              <b>These words are new. They are not your wallet&rsquo;s seed phrase.</b> They make 64 one-time keys: 63 spend keys, and key 63 kept for renewing. Only those keys can move your sealed coins out of a vault.
               If you lose them after your seal is final, you lose the sealed coins. Keep them offline, apart from your wallet seed phrase.
             </Notice>
             {roots ? (

@@ -145,7 +145,7 @@ export class PracticeRunner {
   private async keys() {
     if (!this.cache) {
       const keys = derive(this.state.mnemonic, 0, 0);
-      this.set({ kind: 'working', step: this.current, text: 'Making the 64 one-time keys from the recovery words' });
+      this.set({ kind: 'working', step: this.current, text: 'Making the one-time keys from the recovery words' });
       const owner = await Lamport.create(recoverySeed(this.state.recovery));
       const thief = this.state.scenario === 'thief' ? await Lamport.create(recoverySeed(this.state.thiefRecovery)) : undefined;
       this.cache = { keys, owner, thief };
@@ -377,7 +377,7 @@ export class PracticeRunner {
       const chosen = leaf;
       this.patch((s) => { s.leaf = chosen; });
     }
-    this.set({ kind: 'working', step: 'spend', text: `Signing with one-time key number ${leaf} of 64, in this browser` });
+    this.set({ kind: 'working', step: 'spend', text: `Signing with one-time key number ${leaf} of 63, in this browser` });
     await new Promise((r) => setTimeout(r, 0));
     const call = spendCall(c.owner, { chainId: this.state.chainId, namespace: this.cfg.namespace, consumer: 'coalvault', addr: k.address, to: this.state.payoutAddress, amount: DEPOSIT_UGNOT, leaf, epoch: seal.epoch });
     await this.send('spend', 'Spend: a one-time key moves the coins', [{ kind: 'call', caller: k.address, pkgPath: this.pkgs.vault, func: call.fn, args: call.args }], SIM_CAP.spend, signal, 'spend', { floor: 20_000_000 });

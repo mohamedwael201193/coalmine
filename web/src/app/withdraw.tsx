@@ -86,7 +86,7 @@ export function WithdrawPanel({ consumer, addr, seal, balanceUgnot }: { consumer
             ? <div className="cm-act__go"><button type="button" className="cm-btn cm-btn--primary" disabled={!toOk || !amtOk} onClick={sign}>Sign in this browser</button></div>
             : (
               <>
-                <Notice tone="ok">Signed with one-time key number {signed.leaf} of 64. Nothing has been sent yet. Choose how to send it.</Notice>
+                <Notice tone="ok">Signed with one-time key number {signed.leaf} of the 63 spend keys. Nothing has been sent yet. Choose how to send it.</Notice>
                 <div className="cm-seg" role="group" aria-label="How to send">
                   <button type="button" aria-pressed={method === 'adena'} onClick={() => setMethod('adena')}>Send from Adena</button>
                   <button type="button" aria-pressed={method === 'key'} onClick={() => setMethod('key')}>Pay the fee with a one-off key</button>

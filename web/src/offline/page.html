@@ -53,7 +53,7 @@
 
   <section class="panel" id="p-take" hidden>
     <h2>Take my account back</h2>
-    <p>Use this when a thief with your key sealed your account first. You prove that you hold the wallet's seed phrase, and tie your own new recovery words to the account. This prepares the <b>XPUB seed proof</b> (the usual one). It publishes the account public key of your wallet: a thief who holds one key of this wallet can then work out its other addresses, so move their coins first.</p>
+    <p>Use this when a thief with your key sealed your account first. You prove that you hold the wallet's seed phrase, and tie your own new recovery words to the account. This prepares the <b>XPUB seed proof</b> and the <b>XPUB commit</b> (h_xpub, the usual one). Commit that hash first, wait 5 blocks, then reveal. It publishes the account public key of your wallet: a thief who holds one key of this wallet can then work out its other addresses, so move their coins first.</p>
     <label for="tk-rec">Your 24 recovery words (new words, not the wallet phrase)</label>
     <textarea id="tk-rec" class="seed" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>
     <div class="row"><button type="button" class="quiet" id="tk-mk">Make 24 new words for me</button></div>
@@ -70,7 +70,7 @@
       <ol class="addr" id="tk-addrs"></ol>
       <label for="tk-addr">Address a thief sealed (paste the one Adena shows)</label>
       <input type="text" id="tk-addr" autocomplete="off" spellcheck="false" placeholder="g1">
-      <div class="row"><button type="button" class="go" id="tk-go">Prepare the seed proof</button></div>
+      <div class="row"><button type="button" class="go" id="tk-go">Prepare the seed proof (xpub commit)</button></div>
     </div>
     <p id="tk-msg" class="msg" hidden></p>
     <div id="tk-out-wrap" hidden>
@@ -83,7 +83,7 @@
 
   <section class="panel" id="p-esc" hidden>
     <h2>Last resort: Escalate</h2>
-    <div class="box red"><b>Escalate publishes your seed's coin-type 118 key, m/44'/118', for ever.</b> That key is shared with Cosmos. After it, strangers can seal every other account of this seed, gno.land addresses included, and spend every Cosmos-family account of it. Move those coins out FIRST. Use it only if the account itself cannot send, or an xpub seal beat you. Treat this seed as burned afterwards. Escalate has its own commit: this tab prepares the ESCALATE one, not the XPUB one.</div>
+    <div class="box red"><b>Escalate publishes your seed's coin-type 118 key, m/44'/118', for ever.</b> That key is shared with Cosmos. After it, strangers can seal every other account of this seed, gno.land addresses included, and spend every Cosmos-family account of it. Move those coins out FIRST. Use it only if the account itself cannot send, or an xpub seal beat you. Treat this seed as burned afterwards. This tab prepares the <b>ANCESTOR commit</b> (h_ancestor) and the Escalate text, not the XPUB commit. Commit h_ancestor first, wait 5 blocks, then Escalate.</div>
     <label for="esc-word">Type ESCALATE to unlock this</label>
     <input type="text" id="esc-word" autocomplete="off" spellcheck="false">
     <label for="es-rec">Your 24 recovery words</label>
@@ -94,7 +94,7 @@
     <textarea id="es-seed" class="seed" autocomplete="off" autocapitalize="none" spellcheck="false" disabled></textarea>
     <label for="es-addr">Address of the leaked account (as Adena shows it)</label>
     <input type="text" id="es-addr" autocomplete="off" spellcheck="false" placeholder="g1">
-    <div class="row"><button type="button" class="go" id="es-go" disabled>Prepare the escalate text</button></div>
+    <div class="row"><button type="button" class="go" id="es-go" disabled>Prepare the escalate text (ancestor commit)</button></div>
     <p id="es-msg" class="msg" hidden></p>
     <div id="es-out-wrap" hidden>
       <label for="es-out">Copy this text to the Coalmine site ("Someone sealed my account" page, Escalate)</label>

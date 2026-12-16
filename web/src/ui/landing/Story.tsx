@@ -60,7 +60,7 @@ export function KeyVsSeed() {
           <table className="cm-table cm-compare">
             <thead><tr><th scope="col"></th><th scope="col">Registers with</th><th scope="col">If the key already leaked</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Registering by key alone</th><td>one transaction from the account's current key</td><td>whoever registers first wins, and that can be the thief</td></tr>
+              <tr><th scope="row">Registering by key alone</th><td>one transaction from the account's current key</td><td>whoever registers first holds the seal, and that can be the thief</td></tr>
               <tr><th scope="row"><b>Coalmine</b></th><td>one transaction from the account's current key, which a seed proof can overturn for a while</td><td>the thief's seal is provisional until the window ends (about 24 hours on mainnet); your wallet seed phrase replaces it. After that it is final</td></tr>
             </tbody>
           </table>
