@@ -21,14 +21,15 @@ function ScrollManager() {
   return null;
 }
 
-/** Removes the static first paint from index.html once a real page has rendered (two frames later, so nothing flashes). */
+/** Removes the static first paint from index.html once a real page has rendered (a moment later, so nothing flashes). */
 function BootDone() {
   useEffect(() => {
     const el = document.getElementById('boot');
     if (!el) return;
-    let a = 0, b = 0, t = 0;
-    a = requestAnimationFrame(() => { b = requestAnimationFrame(() => { el.classList.add('is-gone'); t = window.setTimeout(() => el.remove(), 300); }); });
-    return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); clearTimeout(t); };
+    // timers, not animation frames: a tab opened in the background gets no frames and would keep the first paint on top
+    const a = window.setTimeout(() => el.classList.add('is-gone'), 40);
+    const b = window.setTimeout(() => el.remove(), 340);
+    return () => { clearTimeout(a); clearTimeout(b); };
   }, []);
   return null;
 }

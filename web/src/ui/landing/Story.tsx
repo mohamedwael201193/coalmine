@@ -35,13 +35,46 @@ export function Scenarios() {
           <Reveal className="cm-card cm-card__pad cm-out" delay={0.08}>
             <div className="cm-out__top"><h3 className="cm-display cm-h3">The thief sealed first</h3><Tag kind="LIVE">practice run</Tag></div>
             <ol className="cm-steps-list">
-              <li>Your key leaked before you sealed. The thief seals your account with his own words.</li>
-              <li>You prove you hold the wallet's seed phrase, which a key alone cannot do. That proof replaces his seal while it is not final.</li>
+              <li>Your key leaked before you sealed. The thief seals your account with their own words.</li>
+              <li>You prove you hold the wallet's seed phrase, which a key alone cannot do. That proof replaces the thief's seal while it is not final.</li>
               <li>The account is yours again, with your own recovery words.</li>
             </ol>
             <p style={{ margin: 0 }}><Link className="cm-btn cm-btn--sm" to="/app/rescue"><span>Someone sealed my account</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link></p>
           </Reveal>
         </div>
+      </div>
+    </section>
+  );
+}
+
+/* The recorded mainnet run (gno/MAINNET.md): the thief seals first, with the real key, and still loses. */
+const RUN: [string, string, string][] = [
+  ['2,321,097', 'The thief holds the real private key and seals the account first. The chain accepts it.', 'aFhQEK7maR+2TP/u59hhN+C0bPi3L6c08OnrhrezdTk='],
+  ['2,321,108', "The owner proves the seed phrase. The realm checks the proof and throws the thief's seal out.", 'xxZ63+eaSEGw+QWZfi5bK6ITxoxBEQjr5lJl2hjOlEQ='],
+  ['2,321,418', 'The thief signs with the same real key and asks the vault for everything. Nothing is paid, and the attempt is on the public list.', '2HT+rX1jtwPW2fjav2SXmtWhjUq602gJF4TwwNMtwvY='],
+];
+const RUN_ACCOUNT = 'g10slpt6ytpsmcauvyvcp8hg8krce89uqenj94wr';
+
+export function MainnetRun() {
+  return (
+    <section className="cm-sec" id="mainnet-run" aria-labelledby="run-h">
+      <div className="cm-wrap">
+        <div className="cm-sec__head">
+          <Rise as="h2" id="run-h" className="cm-display cm-h2" text="The thief went first. The owner won." />
+          <p className="cm-lead">This ran on gno.land mainnet with real GNOT on 16 December 2026. Both roles were ours; the account, the key and the transactions are real.</p>
+        </div>
+        <Reveal className="cm-card cm-card__pad">
+          <ol className="cm-stops">
+            {RUN.map(([block, what, hash], i) => (
+              <li key={hash}>
+                <span className="cm-mech__dot" style={{ width: 36, height: 36, fontSize: 17, borderWidth: 2 }} aria-hidden>{i + 1}</span>
+                <h3>Block {block}</h3>
+                <p>{what} <Ext href={txUrl('mainnet', hash)}>Open the transaction</Ext></p>
+              </li>
+            ))}
+          </ol>
+          <p style={{ margin: '22px 0 0' }}><Ext href={`https://gno.land/r/${NAMESPACE}/coalseal:account/${RUN_ACCOUNT}`}>Read this account on gno.land</Ext></p>
+        </Reveal>
       </div>
     </section>
   );

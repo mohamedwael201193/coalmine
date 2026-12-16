@@ -28,13 +28,13 @@ const SECTIONS: { to: string; match: string; label: string; short: string; icon:
   { to: '/app/canary', match: '/app/canary', label: 'Canary', short: 'Canary', icon: <Bird aria-hidden /> },
 ];
 
-function MainnetPending() {
+function MainnetNotice() {
   const { net, setNet } = useNet();
   if (net === 'testnet') return null;
   return (
     <div style={{ marginBottom: 20 }}>
       <Notice role="status">
-        <b>You are on mainnet. These are real GNOT.</b> The realms are not audited. A key seal becomes final after about 24 hours. Practice on testnet first. A realm that is not on mainnet yet says so on its page and switches on by itself.{' '}
+        <b>You are on mainnet. These are real GNOT.</b> The realms are not audited. A key seal becomes final after about 24 hours. Practice on testnet first.{' '}
         <button type="button" className="cm-linkbtn" onClick={() => setNet('testnet')}>Switch to Testnet</button>
       </Notice>
     </div>
@@ -140,7 +140,7 @@ function Shell() {
       {open && <Drawer onClose={() => setOpen(false)} />}
       <main className="cm-main" id="main">
         <div className="cm-main__inner">
-          <MainnetPending />
+          <MainnetNotice />
           {(
           <Suspense fallback={<div className="cm-grid"><Skeleton h={56} w="40%" /><Skeleton h={220} /></div>}>
             <Routes>
