@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 660" width="1200" height="660" role="img" aria-labelledby="t d">
+  <title id="t">Coalmine architecture: packages, realms and tools</title>
+  <desc id="d">Packages lamport2, bip32proof, sealcore and vaultcore4 feed the registry realm coalseal and the vault realm coalvault. coalvault, coaltips and coalkeys ask coalseal. coalcanary3 is a tripwire the vault reads. The web app, rescue tool, relayer, verifier and watch tool talk to the chain through rpc.gno.land.</desc>
+  <defs><marker id="aaab2ab" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#aab2ab"/></marker><marker id="affcf33" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ffcf33"/></marker><marker id="aff8a7a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ff8a7a"/></marker><marker id="a6fd49c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6fd49c"/></marker></defs>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="1200" height="660" rx="18" fill="#101214"/>
+  <rect width="12" height="660" rx="6" fill="#ffcf33"/>
+  <text x="48" y="58" font-size="28" font-weight="700" fill="#ffcf33">Architecture</text>
+  <text x="48" y="86" font-size="17" fill="#aab2ab">Namespace g1ae4tram78uupm0zteed05hdq88f49sg52t5a26, same names on mainnet and Onyx. No admin key, no upgrade switch, no pause.</text>
+  <text x="48" y="126" font-size="14" font-weight="700" fill="#aab2ab" letter-spacing="2">PACKAGES (p/)</text>
+  <text x="500" y="126" font-size="14" font-weight="700" fill="#aab2ab" letter-spacing="2">REGISTRY (r/)</text>
+  <text x="770" y="126" font-size="14" font-weight="700" fill="#aab2ab" letter-spacing="2">CONSUMERS (r/)</text>
+  <text x="1010" y="126" font-size="14" font-weight="700" fill="#aab2ab" letter-spacing="2">TRIPWIRE</text>
+<rect x="48" y="160" width="190" height="64" rx="10" fill="#1a1d21" stroke="#ffcf33" stroke-width="2"/>
+<text x="143.0" y="190.0" font-family="Consolas, Menlo, monospace" font-size="17" font-weight="700" fill="#eef1ec" text-anchor="middle">p/bip32proof</text>
+<text x="143.0" y="210.0" font-size="13" fill="#aab2ab" text-anchor="middle">secp256k1, BIP-32</text>
+<rect x="48" y="290" width="190" height="64" rx="10" fill="#1a1d21" stroke="#ffcf33" stroke-width="2"/>
+<text x="143.0" y="320.0" font-family="Consolas, Menlo, monospace" font-size="17" font-weight="700" fill="#eef1ec" text-anchor="middle">p/lamport2</text>
+<text x="143.0" y="340.0" font-size="13" fill="#aab2ab" text-anchor="middle">dual-tree Lamport</text>
+<rect x="300" y="238" width="170" height="64" rx="10" fill="#1a1d21" stroke="#ffcf33" stroke-width="2"/>
+<text x="385.0" y="268.0" font-family="Consolas, Menlo, monospace" font-size="17" font-weight="700" fill="#eef1ec" text-anchor="middle">p/sealcore</text>
+<text x="385.0" y="288.0" font-size="13" fill="#aab2ab" text-anchor="middle">seal rules</text>
+<rect x="300" y="150" width="170" height="64" rx="10" fill="#1a1d21" stroke="#ffcf33" stroke-width="2"/>
+<text x="385.0" y="180.0" font-family="Consolas, Menlo, monospace" font-size="17" font-weight="700" fill="#eef1ec" text-anchor="middle">p/vaultcore4</text>
+<text x="385.0" y="200.0" font-size="13" fill="#aab2ab" text-anchor="middle">vault state machine</text>
+<rect x="520" y="250" width="190" height="96" rx="10" fill="#1a1d21" stroke="#ffcf33" stroke-width="2"/>
+<text x="615.0" y="296.0" font-family="Consolas, Menlo, monospace" font-size="17" font-weight="700" fill="#eef1ec" text-anchor="middle">r/coalseal</text>
+<text x="615.0" y="316.0" font-size="13" fill="#aab2ab" text-anchor="middle">the registry, no owner</text>
+<rect x="770" y="150" width="190" height="64" rx="10" fill="#1a1d21" stroke="#6fd49c" stroke-width="2"/>
+<text x="865.0" y="180.0" font-family="Consolas, Menlo, monospace" font-size="17" font-weight="700" fill="#eef1ec" text-anchor="middle">r/coalvault</text>
+<text x="865.0" y="200.0" font-size="13" fill="#aab2ab" text-anchor="middle">vault, Hall of Thieves</text>
+<rect x="770" y="246" width="190" height="64" rx="10" fill="#1a1d21" stroke="#6fd49c" stroke-width="2"/>
+<text x="865.0" y="276.0" font-family="Consolas, Menlo, monospace" font-size="17" font-weight="700" fill="#eef1ec" text-anchor="middle">r/coaltips</text>
+<text x="865.0" y="296.0" font-size="13" fill="#aab2ab" text-anchor="middle">smallest consumer</text>
+<rect x="770" y="342" width="190" height="64" rx="10" fill="#1a1d21" stroke="#6fd49c" stroke-width="2"/>
+<text x="865.0" y="372.0" font-family="Consolas, Menlo, monospace" font-size="17" font-weight="700" fill="#eef1ec" text-anchor="middle">r/coalkeys</text>
+<text x="865.0" y="392.0" font-size="13" fill="#aab2ab" text-anchor="middle">keys of any scheme</text>
+<rect x="1010" y="150" width="150" height="64" rx="10" fill="#1a1d21" stroke="#ff8a7a" stroke-width="2"/>
+<text x="1085.0" y="180.0" font-family="Consolas, Menlo, monospace" font-size="17" font-weight="700" fill="#eef1ec" text-anchor="middle">r/coalcanary3</text>
+<text x="1085.0" y="200.0" font-size="13" fill="#aab2ab" text-anchor="middle">key nobody has</text>
+<path d="M238 192 H262 V258 H296" stroke="#aab2ab" stroke-width="2.5" fill="none"  marker-end="url(#aaab2ab)"/>
+<path d="M238 322 H262 V284 H296" stroke="#aab2ab" stroke-width="2.5" fill="none"  marker-end="url(#aaab2ab)"/>
+<path d="M470 270 H516" stroke="#ffcf33" stroke-width="2.5" fill="none"  marker-end="url(#affcf33)"/>
+<path d="M470 182 H766" stroke="#aab2ab" stroke-width="2.5" fill="none"  marker-end="url(#aaab2ab)"/>
+<path d="M766 204 H744 V270 H714" stroke="#ffcf33" stroke-width="2.5" fill="none"  marker-end="url(#affcf33)"/>
+<path d="M766 298 H714" stroke="#ffcf33" stroke-width="2.5" fill="none"  marker-end="url(#affcf33)"/>
+<path d="M766 380 H726 V326 H714" stroke="#ffcf33" stroke-width="2.5" fill="none"  marker-end="url(#affcf33)"/>
+<path d="M1006 182 H964" stroke="#ff8a7a" stroke-width="2.5" fill="none"  marker-end="url(#aff8a7a)"/>
+<text x="1085" y="236" font-size="12" fill="#ff8a7a" text-anchor="middle">locks the vault</text><text x="1085" y="252" font-size="12" fill="#ff8a7a" text-anchor="middle">if anyone signs for it</text>
+<text x="520" y="372" font-size="13" fill="#ffcf33">IsBound / IsSealed / Authorize</text>
+<text x="520" y="392" font-size="13" fill="#aab2ab">consumers ask the registry;</text><text x="520" y="410" font-size="13" fill="#aab2ab">it holds no coins</text>
+<text x="300" y="132" font-size="1" fill="none"></text>
+<rect x="48" y="450" width="1104" height="170" rx="14" fill="#1a1d21" stroke="#2c3137" stroke-width="2"/>
+<text x="72" y="484" font-size="14" font-weight="700" fill="#aab2ab" letter-spacing="2">OFF-CHAIN CLIENTS, ALL TALKING TO THE CHAIN OVER RPC</text>
+<rect x="72" y="504" width="192" height="92" rx="10" fill="#101214" stroke="#aab2ab" stroke-width="1.5"/>
+<text x="168" y="534" font-family="Consolas, Menlo, monospace" font-size="16" font-weight="700" fill="#eef1ec" text-anchor="middle">web/</text>
+<text x="168" y="558" font-size="13" fill="#eef1ec" text-anchor="middle">React app, Adena</text>
+<text x="168" y="578" font-size="13" fill="#aab2ab" text-anchor="middle">seal, practice, rescue</text>
+<rect x="282" y="504" width="192" height="92" rx="10" fill="#101214" stroke="#aab2ab" stroke-width="1.5"/>
+<text x="378" y="534" font-family="Consolas, Menlo, monospace" font-size="16" font-weight="700" fill="#eef1ec" text-anchor="middle">tools/rescue</text>
+<text x="378" y="558" font-size="13" fill="#eef1ec" text-anchor="middle">Go CLI</text>
+<text x="378" y="578" font-size="13" fill="#aab2ab" text-anchor="middle">same flow, offline</text>
+<rect x="492" y="504" width="192" height="92" rx="10" fill="#101214" stroke="#aab2ab" stroke-width="1.5"/>
+<text x="588" y="534" font-family="Consolas, Menlo, monospace" font-size="16" font-weight="700" fill="#eef1ec" text-anchor="middle">relayer/</text>
+<text x="588" y="558" font-size="13" fill="#eef1ec" text-anchor="middle">funds practice accounts</text>
+<text x="588" y="578" font-size="13" fill="#aab2ab" text-anchor="middle">refuses mainnet</text>
+<rect x="702" y="504" width="192" height="92" rx="10" fill="#101214" stroke="#aab2ab" stroke-width="1.5"/>
+<text x="798" y="534" font-family="Consolas, Menlo, monospace" font-size="16" font-weight="700" fill="#eef1ec" text-anchor="middle">tools/verify</text>
+<text x="798" y="558" font-size="13" fill="#eef1ec" text-anchor="middle">verify.mjs</text>
+<text x="798" y="578" font-size="13" fill="#aab2ab" text-anchor="middle">source + txs vs chain</text>
+<rect x="912" y="504" width="192" height="92" rx="10" fill="#101214" stroke="#aab2ab" stroke-width="1.5"/>
+<text x="1008" y="534" font-family="Consolas, Menlo, monospace" font-size="16" font-weight="700" fill="#eef1ec" text-anchor="middle">tools/watch</text>
+<text x="1008" y="558" font-size="13" fill="#eef1ec" text-anchor="middle">watch.mjs, ntfy</text>
+<text x="1008" y="578" font-size="13" fill="#aab2ab" text-anchor="middle">phone alerts</text>
+</g></svg>

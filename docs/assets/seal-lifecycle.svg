@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" role="img" aria-labelledby="t d">
+  <title id="t">Seal lifecycle</title>
+  <desc id="d">An account starts with no seal. SealWithKey makes a provisional key seal that becomes final after 21,600 blocks. Before that, a seed proof (SealWithXpub, or Escalate from another wallet) replaces it and becomes final after 1,200 blocks. A final seal can be rotated to a new epoch with new keys.</desc>
+  <defs><marker id="maab2ab" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#aab2ab"/></marker><marker id="mffcf33" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ffcf33"/></marker><marker id="m6fd49c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6fd49c"/></marker></defs>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="1200" height="600" rx="18" fill="#101214"/>
+  <rect width="12" height="600" rx="6" fill="#ffcf33"/>
+  <text x="48" y="58" font-size="28" font-weight="700" fill="#ffcf33">Seal lifecycle</text>
+  <text x="48" y="86" font-size="17" fill="#aab2ab">Mainnet windows: 21,600 blocks (about 23.4 h) for a key seal, 1,200 blocks (about 78 min) for a seed proof, at 3.9 s per block.</text>
+<rect x="48" y="170" width="200" height="100" rx="12" fill="#1a1d21" stroke="#aab2ab" stroke-width="2.5"/>
+<text x="148.0" y="202" font-size="19" font-weight="700" fill="#aab2ab" text-anchor="middle">No seal</text>
+<text x="148.0" y="228" font-size="14" fill="#eef1ec" text-anchor="middle">ordinary key only</text>
+<text x="148" y="250" font-size="13" fill="#aab2ab" text-anchor="middle">vault delay ~80 min</text>
+<text x="148" y="274" font-size="14" fill="#aab2ab" text-anchor="middle"></text>
+<rect x="340" y="170" width="260" height="100" rx="12" fill="#1a1d21" stroke="#ffcf33" stroke-width="2.5"/>
+<text x="470.0" y="202" font-size="19" font-weight="700" fill="#ffcf33" text-anchor="middle">Key seal, provisional</text>
+<text x="470.0" y="228" font-size="14" fill="#eef1ec" text-anchor="middle">SealWithKey: one transaction</text>
+<text x="470.0" y="248" font-size="14" fill="#aab2ab" text-anchor="middle">ordinary key already refused</text>
+<path d="M248 220 H336" stroke="#aab2ab" stroke-width="2.5" fill="none" marker-end="url(#maab2ab)"/>
+<text x="292" y="208" font-size="13" fill="#ffcf33" text-anchor="middle">SealWithKey</text>
+<path d="M600 220 H1010 V286" stroke="#6fd49c" stroke-width="2.5" fill="none" marker-end="url(#m6fd49c)"/>
+<text x="800" y="208" font-size="14" fill="#6fd49c" text-anchor="middle">21,600 blocks pass, nobody replaces it</text>
+<rect x="340" y="350" width="260" height="100" rx="12" fill="#1a1d21" stroke="#ffcf33" stroke-width="2.5"/>
+<text x="470.0" y="382" font-size="19" font-weight="700" fill="#ffcf33" text-anchor="middle">Seed seal, provisional</text>
+<text x="470.0" y="408" font-size="14" fill="#eef1ec" text-anchor="middle">replaced by seed proof (xpub)</text>
+<text x="470.0" y="428" font-size="14" fill="#aab2ab" text-anchor="middle">Commit, then SealWithXpub</text>
+<rect x="340" y="490" width="260" height="80" rx="12" fill="#1a1d21" stroke="#ffcf33" stroke-width="2.5"/>
+<text x="470.0" y="522" font-size="19" font-weight="700" fill="#ffcf33" text-anchor="middle">Seed-root seal, provisional</text>
+<text x="470.0" y="548" font-size="14" fill="#eef1ec" text-anchor="middle">Escalate, from any other wallet</text>
+<path d="M470 270 V346" stroke="#ffcf33" stroke-width="2.5" fill="none" marker-end="url(#mffcf33)"/>
+<text x="482" y="312" font-size="14" fill="#ffcf33" text-anchor="start">stronger proof wins</text>
+<path d="M470 450 V486" stroke="#ffcf33" stroke-width="2.5" fill="none" marker-end="url(#mffcf33)"/>
+<text x="482" y="474" font-size="14" fill="#ffcf33" text-anchor="start">stronger still</text>
+<rect x="860" y="290" width="300" height="150" rx="14" fill="#1a1d21" stroke="#6fd49c" stroke-width="3"/>
+<text x="1010" y="334" font-size="26" fill="#6fd49c" text-anchor="middle">FINAL</text>
+<text x="1010" y="364" font-size="14" fill="#eef1ec" text-anchor="middle">Nothing replaces it except</text>
+<text x="1010" y="386" font-size="14" fill="#eef1ec" text-anchor="middle">the owner's own Rotate.</text>
+<text x="1010" y="418" font-size="13" fill="#aab2ab" text-anchor="middle">Spend works with one-time keys.</text>
+<path d="M600 392 H856" stroke="#6fd49c" stroke-width="2.5" fill="none" marker-end="url(#m6fd49c)"/>
+<text x="728" y="380" font-size="14" fill="#6fd49c" text-anchor="middle">1,200 blocks pass</text>
+<path d="M600 530 H830 V424 H856" stroke="#6fd49c" stroke-width="2.5" fill="none" marker-end="url(#m6fd49c)"/>
+<text x="715" y="518" font-size="14" fill="#6fd49c" text-anchor="middle">1,200 blocks pass</text>
+<rect x="860" y="490" width="300" height="80" rx="12" fill="#1a1d21" stroke="#ffcf33" stroke-width="2.5"/>
+<text x="1010.0" y="522" font-size="19" font-weight="700" fill="#ffcf33" text-anchor="middle">New epoch</text>
+<text x="1010.0" y="548" font-size="14" fill="#eef1ec" text-anchor="middle">64 fresh keys, old keys never sign again</text>
+<path d="M1010 440 V486" stroke="#ffcf33" stroke-width="2.5" fill="none" marker-end="url(#mffcf33)"/>
+<text x="1022" y="470" font-size="14" fill="#ffcf33" text-anchor="start">Rotate</text>
+<rect x="48" y="350" width="236" height="150" rx="12" fill="#1a1d21" stroke="#2c3137" stroke-width="2"/>
+<text x="166" y="382" font-size="15" fill="#eef1ec" text-anchor="middle">Only a stronger proof</text>
+<text x="166" y="402" font-size="15" fill="#eef1ec" text-anchor="middle">replaces a seal that is not final:</text>
+<text x="166" y="436" font-size="16" fill="#ffcf33" text-anchor="middle">key  &lt;  seed  &lt;  seed root</text>
+<text x="166" y="468" font-size="14" fill="#aab2ab" text-anchor="middle">A thief with the key alone</text>
+<text x="166" y="486" font-size="14" fill="#aab2ab" text-anchor="middle">stays on the lowest step.</text>
+</g></svg>

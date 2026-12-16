@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 580" width="1200" height="580" role="img" aria-labelledby="t d">
+  <title id="t">A thief went first and got nothing: mainnet timeline of account 3</title>
+  <desc id="d">Seven mainnet events from block 2,321,941 to block 2,323,155. The thief requests and seals first. The owner's seed proof replaces the thief's seal, the thief's request is void and the owner takes all 1.5 GNOT.</desc>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="1200" height="580" rx="18" fill="#101214"/>
+  <rect width="12" height="580" rx="6" fill="#ffcf33"/>
+  <text x="48" y="58" font-size="28" font-weight="700" fill="#ffcf33">A thief went first, and got nothing</text>
+  <text x="48" y="88" font-size="17" fill="#aab2ab">gno.land mainnet (gnoland-1), 16 December 2026, account 3, 1.5 GNOT at stake.</text>
+  <text x="48" y="112" font-size="17" fill="#aab2ab">Both roles are ours; the account, its key and the transactions are real.</text>
+  <path d="M60 310 H1140" stroke="#2c3137" stroke-width="4"/>
+  <circle cx="118" cy="310" r="11" fill="#101214" stroke="#aab2ab" stroke-width="4"/>
+  <path d="M118 296 V262" stroke="#aab2ab" stroke-width="2"/>
+  <rect x="40" y="152" width="156" height="110" rx="10" fill="#1a1d21" stroke="#aab2ab" stroke-width="1.5"/>
+  <text x="118" y="182" font-size="19" font-weight="700" fill="#aab2ab" text-anchor="middle" font-family="Consolas, Menlo, monospace">2,321,941</text>
+  <text x="118" y="214" font-size="13" fill="#eef1ec" text-anchor="middle">Owner deposits</text>
+  <text x="118" y="234" font-size="13" fill="#eef1ec" text-anchor="middle">1.5 GNOT. No seal yet.</text>
+  <circle cx="278" cy="310" r="11" fill="#101214" stroke="#ff8a7a" stroke-width="4"/>
+  <path d="M278 324 V358" stroke="#ff8a7a" stroke-width="2"/>
+  <rect x="200" y="358" width="156" height="110" rx="10" fill="#1a1d21" stroke="#ff8a7a" stroke-width="1.5"/>
+  <text x="278" y="388" font-size="19" font-weight="700" fill="#ff8a7a" text-anchor="middle" font-family="Consolas, Menlo, monospace">2,321,942</text>
+  <text x="278" y="420" font-size="13" fill="#eef1ec" text-anchor="middle">Thief, with the real key,</text>
+  <text x="278" y="440" font-size="13" fill="#eef1ec" text-anchor="middle">requests all of it.</text>
+  <circle cx="438" cy="310" r="11" fill="#101214" stroke="#ff8a7a" stroke-width="4"/>
+  <path d="M438 296 V262" stroke="#ff8a7a" stroke-width="2"/>
+  <rect x="360" y="152" width="156" height="110" rx="10" fill="#1a1d21" stroke="#ff8a7a" stroke-width="1.5"/>
+  <text x="438" y="182" font-size="19" font-weight="700" fill="#ff8a7a" text-anchor="middle" font-family="Consolas, Menlo, monospace">2,321,943</text>
+  <text x="438" y="214" font-size="13" fill="#eef1ec" text-anchor="middle">Thief seals the account</text>
+  <text x="438" y="234" font-size="13" fill="#eef1ec" text-anchor="middle">to its own keys.</text>
+  <circle cx="598" cy="310" r="11" fill="#101214" stroke="#6fd49c" stroke-width="4"/>
+  <path d="M598 324 V358" stroke="#6fd49c" stroke-width="2"/>
+  <rect x="520" y="358" width="156" height="110" rx="10" fill="#1a1d21" stroke="#6fd49c" stroke-width="1.5"/>
+  <text x="598" y="388" font-size="19" font-weight="700" fill="#6fd49c" text-anchor="middle" font-family="Consolas, Menlo, monospace">2,321,944</text>
+  <text x="598" y="420" font-size="13" fill="#eef1ec" text-anchor="middle">Owner commits to a</text>
+  <text x="598" y="440" font-size="13" fill="#eef1ec" text-anchor="middle">proof of the seed phrase.</text>
+  <circle cx="758" cy="310" r="11" fill="#101214" stroke="#6fd49c" stroke-width="4"/>
+  <path d="M758 296 V262" stroke="#6fd49c" stroke-width="2"/>
+  <rect x="680" y="152" width="156" height="110" rx="10" fill="#1a1d21" stroke="#6fd49c" stroke-width="1.5"/>
+  <text x="758" y="182" font-size="19" font-weight="700" fill="#6fd49c" text-anchor="middle" font-family="Consolas, Menlo, monospace">2,321,952</text>
+  <text x="758" y="214" font-size="13" fill="#eef1ec" text-anchor="middle">Owner shows the proof:</text>
+  <text x="758" y="234" font-size="13" fill="#eef1ec" text-anchor="middle">thief's seal thrown out.</text>
+  <circle cx="918" cy="310" r="11" fill="#101214" stroke="#ffcf33" stroke-width="4"/>
+  <path d="M918 324 V358" stroke="#ffcf33" stroke-width="2"/>
+  <rect x="840" y="358" width="156" height="110" rx="10" fill="#1a1d21" stroke="#ffcf33" stroke-width="1.5"/>
+  <text x="918" y="388" font-size="19" font-weight="700" fill="#ffcf33" text-anchor="middle" font-family="Consolas, Menlo, monospace">2,321,953</text>
+  <text x="918" y="420" font-size="13" fill="#eef1ec" text-anchor="middle">Thief's request is void.</text>
+  <text x="918" y="440" font-size="13" fill="#eef1ec" text-anchor="middle">0 GNOT paid.</text>
+  <circle cx="1078" cy="310" r="11" fill="#101214" stroke="#6fd49c" stroke-width="4"/>
+  <path d="M1078 296 V262" stroke="#6fd49c" stroke-width="2"/>
+  <rect x="1000" y="152" width="156" height="110" rx="10" fill="#1a1d21" stroke="#6fd49c" stroke-width="1.5"/>
+  <text x="1078" y="182" font-size="19" font-weight="700" fill="#6fd49c" text-anchor="middle" font-family="Consolas, Menlo, monospace">2,323,155</text>
+  <text x="1078" y="214" font-size="13" fill="#eef1ec" text-anchor="middle">Owner takes all 1.5 GNOT</text>
+  <text x="1078" y="234" font-size="13" fill="#eef1ec" text-anchor="middle">with a one-time key.</text>
+  <path d="M995.0 294 l8 32 M1005.0 294 l8 32" stroke="#aab2ab" stroke-width="2" fill="none"/>
+  <text x="1004.0" y="346" font-size="12" fill="#aab2ab" text-anchor="middle">1,202 blocks later</text>
+  <text x="48" y="536" font-size="15" fill="#aab2ab">The thief's destination g1exu0fp83jnuaxen8rznry32zqawd8dcxq7j0as has received nothing.</text>
+  <text x="48" y="560" font-size="15" fill="#aab2ab">Transaction hashes: gno/MAINNET.md. Check it all: node tools/verify/verify.mjs</text>
+  </g>
+</svg>

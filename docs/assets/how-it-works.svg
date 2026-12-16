@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-labelledby="t d">
+  <title id="t">How Coalmine works</title>
+  <desc id="d">One: seal the account in one transaction. Two: the vault refuses the ordinary key and writes the caller into the Hall of Thieves. Three: coins leave only on a one-time hash-based signature. The seed phrase is the court of appeal.</desc>
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#ffcf33"/>
+    </marker>
+    <marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#ff8a7a"/></marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#6fd49c"/></marker>
+  </defs>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="1200" height="560" rx="18" fill="#101214"/>
+  <rect width="12" height="560" rx="6" fill="#ffcf33"/>
+  <text x="48" y="58" font-size="28" font-weight="700" fill="#ffcf33">How it works</text>
+  <text x="48" y="88" font-size="17" fill="#aab2ab">Three steps for the owner. The thief only ever meets step 2.</text>
+
+  <!-- card 1 -->
+  <rect x="48" y="116" width="332" height="250" rx="14" fill="#1a1d21" stroke="#2c3137" stroke-width="2"/>
+  <circle cx="84" cy="152" r="18" fill="#ffcf33"/><text x="84" y="159" font-size="20" font-weight="800" fill="#101214" text-anchor="middle">1</text>
+  <text x="112" y="159" font-size="23" font-weight="700" fill="#eef1ec">Seal</text>
+  <text x="72" y="198" font-size="17" fill="#eef1ec">One transaction from your wallet:</text>
+  <text x="72" y="222" font-family="Consolas, Menlo, monospace" font-size="16" fill="#ffcf33">coalseal.SealWithKey</text>
+  <text x="72" y="256" font-size="16" fill="#aab2ab">24 new recovery words are made</text>
+  <text x="72" y="278" font-size="16" fill="#aab2ab">on your device. They give 64</text>
+  <text x="72" y="300" font-size="16" fill="#aab2ab">one-time keys (SHA-256 and</text>
+  <text x="72" y="322" font-size="16" fill="#aab2ab">Keccak-256 roots).</text>
+  <text x="72" y="350" font-size="15" font-weight="600" fill="#6fd49c">Final after about 24 hours</text>
+
+  <!-- arrow 1-2 -->
+  <path d="M384 241 H434" stroke="#ffcf33" stroke-width="3" fill="none" marker-end="url(#ar)"/>
+
+  <!-- card 2 -->
+  <rect x="438" y="116" width="332" height="250" rx="14" fill="#1a1d21" stroke="#2c3137" stroke-width="2"/>
+  <circle cx="474" cy="152" r="18" fill="#ffcf33"/><text x="474" y="159" font-size="20" font-weight="800" fill="#101214" text-anchor="middle">2</text>
+  <text x="502" y="159" font-size="23" font-weight="700" fill="#eef1ec">Vault refuses the key</text>
+  <text x="462" y="198" font-size="17" fill="#eef1ec">Any realm asks the registry:</text>
+  <text x="462" y="222" font-family="Consolas, Menlo, monospace" font-size="16" fill="#ffcf33">coalseal.IsBound(caller)</text>
+  <text x="462" y="256" font-size="16" fill="#aab2ab">Sealed account: the request is</text>
+  <text x="462" y="278" font-size="16" fill="#aab2ab">refused from the first block,</text>
+  <text x="462" y="300" font-size="16" fill="#aab2ab">even with the real private key.</text>
+  <text x="462" y="350" font-size="15" font-weight="600" fill="#ff8a7a">Caller goes to the Hall of Thieves</text>
+
+  <!-- arrow 2-3 -->
+  <path d="M774 241 H824" stroke="#ff8a7a" stroke-width="3" fill="none" marker-end="url(#ar2)"/>
+
+  <!-- card 3 -->
+  <rect x="828" y="116" width="324" height="250" rx="14" fill="#1a1d21" stroke="#ff8a7a" stroke-width="2"/>
+  <text x="852" y="159" font-size="23" font-weight="700" fill="#ff8a7a">Hall of Thieves</text>
+  <text x="852" y="190" font-size="15" fill="#aab2ab">On chain, public, read by anyone</text>
+  <rect x="852" y="206" width="276" height="62" rx="8" fill="#101214" stroke="#2c3137"/>
+  <text x="864" y="230" font-family="Consolas, Menlo, monospace" font-size="14" fill="#eef1ec">request 1   REFUSED</text>
+  <text x="864" y="252" font-family="Consolas, Menlo, monospace" font-size="14" fill="#ff8a7a">paid: 0 GNOT</text>
+  <text x="852" y="300" font-size="16" fill="#aab2ab">The thief gets nothing and leaves</text>
+  <text x="852" y="322" font-size="16" fill="#aab2ab">a record with the stolen key's</text>
+  <text x="852" y="344" font-size="16" fill="#aab2ab">address.</text>
+
+  <!-- spend lane -->
+  <rect x="48" y="400" width="740" height="130" rx="14" fill="#1a1d21" stroke="#6fd49c" stroke-width="2"/>
+  <circle cx="84" cy="436" r="18" fill="#6fd49c"/><text x="84" y="443" font-size="20" font-weight="800" fill="#101214" text-anchor="middle">3</text>
+  <text x="112" y="443" font-size="23" font-weight="700" fill="#eef1ec">Spend only with a one-time, hash-based signature</text>
+  <text x="72" y="480" font-family="Consolas, Menlo, monospace" font-size="16" fill="#6fd49c">Spend(addr, to, amount, leaf, proof)</text>
+  <text x="72" y="506" font-size="16" fill="#aab2ab">One Lamport key signs the chain, realm, account, key number and payload. Each key works once.</text>
+
+  <!-- appeal -->
+  <rect x="828" y="400" width="324" height="130" rx="14" fill="#1a1d21" stroke="#ffcf33" stroke-width="2"/>
+  <text x="852" y="436" font-size="20" font-weight="700" fill="#ffcf33">Court of appeal</text>
+  <text x="852" y="466" font-size="16" fill="#eef1ec">If a thief seals first, your seed</text>
+  <text x="852" y="488" font-size="16" fill="#eef1ec">phrase replaces their seal.</text>
+  <text x="852" y="512" font-size="14" fill="#aab2ab">Your seed is not needed to seal.</text>
+
+  <path d="M214 370 V396" stroke="#6fd49c" stroke-width="3" fill="none" marker-end="url(#ag)"/>
+  <text x="228" y="389" font-size="14" fill="#aab2ab">owner, once the seal is final</text>
+  </g>
+</svg>
