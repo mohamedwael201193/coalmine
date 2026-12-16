@@ -74,3 +74,26 @@ export function alertText(address: string, change: Change): { title: string; bod
     ? { title: 'A seal appeared on a watched account', body: `${who} was sealed. If you did not do it, open Someone sealed my account and take it back before the seal is final.` }
     : { title: 'The seal on a watched account changed', body: `${who} now has different roots than before. If you did not do it, act before the seal is final.` };
 }
+
+/** The repository folder that holds the phone-alert tool. */
+export const WATCH_TOOL_URL = 'https://github.com/mohamedwael201193/coalmine/tree/main/tools/watch';
+
+/** A random ntfy topic: 32 lowercase letters and digits, from crypto randomness. Anyone who knows the name can read it. */
+export function randomTopic(rand: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const limit = 252; // 7 * 36: bytes at or above this are skipped so every character is equally likely
+  let out = '';
+  while (out.length < 32) for (const b of rand(48)) if (b < limit && out.length < 32) out += alphabet[b % 36];
+  return `coalmine-${out}`;
+}
+
+/** What to set in the user's own GitHub fork so the workflow watches this account. */
+export function alertSetup(address: string, net: NetId, topic: string): { subscribeUrl: string; variables: string; secret: string; command: string } {
+  const watchNet = net === 'mainnet' ? 'mainnet' : 'onyx';
+  return {
+    subscribeUrl: `https://ntfy.sh/${topic}`,
+    variables: `COALMINE_ADDR=${address}\nCOALMINE_NET=${watchNet}`,
+    secret: `NTFY_TOPIC=${topic}`,
+    command: `node tools/watch/watch.mjs --addr ${address} --net ${watchNet} --ntfy ${topic}`,
+  };
+}

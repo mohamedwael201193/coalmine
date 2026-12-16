@@ -43,3 +43,25 @@ describe('watch', () => {
     expect(alertText(A, 'changed').body).toContain(A.slice(0, 8));
   });
 });
+
+import { alertSetup, randomTopic } from './watch';
+
+describe('phone alerts', () => {
+  it('makes a long topic of safe characters, different each time', () => {
+    const a = randomTopic(), b = randomTopic();
+    expect(a).toMatch(/^coalmine-[a-z0-9]{32}$/);
+    expect(a).not.toBe(b);
+  });
+  it('skips biased bytes', () => {
+    const t = randomTopic((n) => new Uint8Array(n).fill(255).map((_, i) => (i % 2 ? 255 : 3)));
+    expect(t).toBe(`coalmine-${'d'.repeat(32)}`);
+  });
+  it('lists the exact settings for the workflow and the command', () => {
+    const s = alertSetup(A, 'testnet', 'coalmine-abc');
+    expect(s.subscribeUrl).toBe('https://ntfy.sh/coalmine-abc');
+    expect(s.variables).toBe(`COALMINE_ADDR=${A}\nCOALMINE_NET=onyx`);
+    expect(s.secret).toBe('NTFY_TOPIC=coalmine-abc');
+    expect(s.command).toBe(`node tools/watch/watch.mjs --addr ${A} --net onyx --ntfy coalmine-abc`);
+    expect(alertSetup(A, 'mainnet', 'x').variables).toContain('COALMINE_NET=mainnet');
+  });
+});

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarPlus, Eye } from 'lucide-react';
-import { Notice } from '../ui/bits';
+import { CalendarPlus, Eye, Smartphone } from 'lucide-react';
+import { CopyButton, Notice } from '../ui/bits';
 import { useNet } from '../ui/NetContext';
 import { useWallet } from './wallet';
 import { NETWORKS, realmPath } from '../chain/networks';
 import { qeval } from '../chain/rpc';
 import { sealStateWith } from '../engine/chain';
 import { buildIcs, downloadIcs } from '../lib/reminder';
-import { GNO_ADDR, WATCH_POLL_MS, addWatched, alertText, evaluate, loadWatched, removeWatched, saveWatched, type WatchEntry } from '../lib/watch';
+import { GNO_ADDR, WATCH_POLL_MS, WATCH_TOOL_URL, addWatched, alertSetup, alertText, randomTopic, evaluate, loadWatched, removeWatched, saveWatched, type WatchEntry } from '../lib/watch';
 import { shorten } from '../lib/format';
 
 /** The link a reminder or alert opens: the account's page in this app. */
@@ -109,7 +109,36 @@ export function WatchPanel({ initial }: { initial?: string }) {
           </ul>
         )}
         {list.length > 0 && last && <p className="cm-muted" style={{ margin: 0, fontSize: 14 }}>Last check {new Date(last).toLocaleTimeString()}. The list is remembered in this browser only.</p>}
+        <PhoneAlerts address={list[0]?.address ?? me ?? (typedOk ? typed : '')} />
       </div>
     </section>
+  );
+}
+
+/** "Get alerts on your phone": a random ntfy topic and the exact settings for the GitHub workflow. Nothing is sent from here. */
+function PhoneAlerts({ address }: { address: string }) {
+  const { net } = useNet();
+  const [topic, setTopic] = useState<string | null>(null);
+  const ok = GNO_ADDR.test(address);
+  const setup = topic ? alertSetup(ok ? address : 'g1...your address...', net, topic) : null;
+  return (
+    <div className="cm-act" style={{ borderTop: '1px solid var(--cm-line, rgba(127,127,127,.3))', paddingTop: 16 }}>
+      <h3 style={{ margin: 0, display: 'flex', gap: 8, alignItems: 'center' }}><Smartphone size={18} aria-hidden />Get alerts on your phone</h3>
+      <p style={{ margin: 0 }}>For alerts that work while this tab is closed, a free workflow in your own GitHub copy checks every 10 minutes and pushes to your phone through the ntfy app. No server of ours, no sign-up.</p>
+      {!setup && <div className="cm-act__go"><button type="button" className="cm-btn cm-btn--sm" onClick={() => setTopic(randomTopic())}>Make my private topic</button></div>}
+      {setup && (
+        <>
+          <ol className="cm-steps-list" style={{ margin: 0 }}>
+            <li>Install the ntfy app and subscribe to <a href={setup.subscribeUrl} target="_blank" rel="noreferrer noopener" className="cm-mono" style={{ wordBreak: 'break-all' }}>{setup.subscribeUrl}</a> <CopyButton text={setup.subscribeUrl} /></li>
+            <li>Fork the repository on GitHub and copy <span className="cm-mono">tools/watch/coalmine-watch.yml</span> to <span className="cm-mono">.github/workflows/</span>.</li>
+            <li>In the fork, under Settings, Secrets and variables, Actions, add these repository variables{ok ? '' : ' (put your own address in COALMINE_ADDR)'}:<pre className="cm-code">{setup.variables}<CopyButton text={setup.variables} /></pre></li>
+            <li>Add this as a repository secret:<pre className="cm-code">{setup.secret}<CopyButton text={setup.secret} /></pre></li>
+            <li>Or run it on your own computer or a cron job:<pre className="cm-code">{setup.command}<CopyButton text={setup.command} /></pre></li>
+          </ol>
+          <Notice>Anyone who knows the topic name can read what is sent to it, so keep it to yourself. It tells you, it cannot act for you. GitHub may run the check several minutes late.</Notice>
+        </>
+      )}
+      <p className="cm-muted" style={{ margin: 0, fontSize: 14 }}><a href={WATCH_TOOL_URL} target="_blank" rel="noreferrer noopener">Step-by-step guide on GitHub</a></p>
+    </div>
   );
 }

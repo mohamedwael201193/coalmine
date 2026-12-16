@@ -1,0 +1,50 @@
+# Coalmine watch: copy this file to .github/workflows/coalmine-watch.yml in your own repository (a fork of coalmine works).
+# It checks one account every 10 minutes and sends a phone push through ntfy.sh when its seal changes.
+#
+# Set in the repository (Settings, Secrets and variables, Actions):
+#   Variable COALMINE_ADDR  your g1... address
+#   Variable COALMINE_NET   mainnet or onyx (default mainnet)
+#   Secret   NTFY_TOPIC     a long random ntfy topic name (optional; without it the result only shows in the run log)
+#
+# If you use a fork of coalmine, the script is already at tools/watch/watch.mjs. If you copy only this file into a
+# different repository, copy tools/watch/watch.mjs there too. GitHub may start scheduled runs several minutes late,
+# and it pauses scheduled workflows in a repository with no activity for 60 days; open the Actions tab to re-enable.
+name: coalmine-watch
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coalmine-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Restore the last reading
+        uses: actions/cache@v4
+        with:
+          path: coalmine-state.json
+          key: coalmine-state-${{ github.run_id }}
+          restore-keys: coalmine-state-
+      - name: Check the account
+        env:
+          COALMINE_ADDR: ${{ vars.COALMINE_ADDR }}
+          COALMINE_NET: ${{ vars.COALMINE_NET }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          if [ -z "$COALMINE_ADDR" ]; then echo "Set the repository variable COALMINE_ADDR first."; exit 1; fi
+          args=(--addr "$COALMINE_ADDR" --net "${COALMINE_NET:-mainnet}" --state coalmine-state.json)
+          if [ -n "$NTFY_TOPIC" ]; then args+=(--ntfy "$NTFY_TOPIC"); fi
+          node tools/watch/watch.mjs "${args[@]}"
