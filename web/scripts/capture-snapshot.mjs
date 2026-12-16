@@ -9,8 +9,8 @@ const NETS = {
   testnet: process.env.VITE_RPC_TESTNET || 'https://rpc.onyx.testnets.gno.land:443',
   mainnet: process.env.VITE_RPC_MAINNET || 'https://rpc.gno.land:443',
 };
-const REALMS = ['qrc', 'vault', 'drillvault', 'canary', 'tipjar'];
-const REALM_NAME = { qrc: 'coalqrc', vault: 'coalmine3', drillvault: 'coaldrill3', canary: 'coalcanary3', tipjar: 'coaltipjar' }; // v3 on-chain names (gno/BUILD_V3.md)
+const REALMS = ['seal', 'vault', 'tips', 'keys', 'canary'];
+const REALM_NAME = { seal: 'coalseal', vault: 'coalvault', tips: 'coaltips', keys: 'coalkeys', canary: 'coalcanary3' };
 
 async function rpc(url, method, params) {
   const r = await fetch(url, {

@@ -1,6 +1,6 @@
 # Coalmine
 
-**If your key leaks, your coins stay. If a thief locks you out first, your seed phrase takes the account back.**
+**If your key leaks, sealed coins stay. If a thief seals your account first, your seed phrase takes the account back.**
 
 Put coins in the Coalmine vault and seal your gno.land account to a second set of keys that a quantum computer cannot break. After the seal, the account's ordinary private key moves nothing in any realm that asks the registry: the request is refused and the caller is written into the Hall of Thieves. Coins leave only on a one-time, hash-based signature.
 
@@ -11,7 +11,7 @@ Live on **gno.land mainnet** (`gnoland-1`) and on the Onyx testnet.
 | | |
 |---|---|
 | App | https://coalmine-drab.vercel.app |
-| Try it with no wallet, about 2 minutes | https://coalmine-drab.vercel.app/practice |
+| Try it with no wallet, about 5 minutes | https://coalmine-drab.vercel.app/practice |
 | Page for judges | https://coalmine-drab.vercel.app/judges |
 | Registry on mainnet | https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal |
 | Vault on mainnet | https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault |

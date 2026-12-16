@@ -1,48 +1,64 @@
 {
-  "capturedAt": "2026-12-14T23:11:06.195Z",
+  "capturedAt": "2026-12-16T09:58:46.047Z",
   "namespace": "g1ae4tram78uupm0zteed05hdq88f49sg52t5a26",
   "networks": {
     "testnet": {
       "rpc": "https://rpc.onyx.testnets.gno.land:443",
       "reachable": true,
       "realms": {
-        "vault": {
-          "deployed": false,
-          "note": "package not found"
+        "seal": {
+          "deployed": true,
+          "renderBytes": 3752
         },
-        "drillvault": {
-          "deployed": false,
-          "note": "package not found"
+        "vault": {
+          "deployed": true,
+          "renderBytes": 4098
+        },
+        "tips": {
+          "deployed": true,
+          "renderBytes": 530
+        },
+        "keys": {
+          "deployed": true,
+          "renderBytes": 1178
         },
         "canary": {
-          "deployed": false,
-          "note": "package not found"
+          "deployed": true,
+          "renderBytes": 1051
         }
       },
       "chainId": "onyx-1",
-      "height": 1864942,
-      "blockTime": "2026-12-14T23:10:44.659152652Z"
+      "height": 1898497,
+      "blockTime": "2026-12-16T09:58:42.834481727Z"
     },
     "mainnet": {
       "rpc": "https://rpc.gno.land:443",
       "reachable": true,
       "realms": {
-        "vault": {
-          "deployed": false,
-          "note": "package not found"
+        "seal": {
+          "deployed": true,
+          "renderBytes": 3759
         },
-        "drillvault": {
-          "deployed": false,
-          "note": "package not found"
+        "vault": {
+          "deployed": true,
+          "renderBytes": 3141
+        },
+        "tips": {
+          "deployed": true,
+          "renderBytes": 510
+        },
+        "keys": {
+          "deployed": true,
+          "renderBytes": 1178
         },
         "canary": {
-          "deployed": false,
-          "note": "package not found"
+          "deployed": true,
+          "renderBytes": 1048
         }
       },
       "chainId": "gnoland-1",
-      "height": 2290469,
-      "blockTime": "2026-12-14T23:11:01.130677111Z"
+      "height": 2323443,
+      "blockTime": "2026-12-16T09:58:42.269203668Z"
     }
   }
 }
