@@ -39,18 +39,28 @@ function Deposit() {
   const ug = gnotToUgnot(amt);
   const ok = ug !== null && ug > 0n;
   const tx = useTx('Deposited');
+  const w = useWallet();
+  const v = useSealView(w.session?.address, true);
+  const unsealed = !!w.session && !!v.q.data && v.q.data.state === 'ok' && !(v.s && v.s.bound);
+  const [anyway, setAnyway] = useState(false);
   return (
     <section className="cm-card cm-gap">
       <div className="cm-card__h"><h2>Deposit GNOT</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>coalvault.Deposit()</span></div>
       <div className="cm-card__pad cm-act">
         <p style={{ margin: 0 }}>Coins in the vault leave only two ways: a normal withdrawal that waits, or, once you sealed, a signature from your 24 recovery words.</p>
+        {unsealed && (
+          <Notice tone="warn">
+            <b>Seal first.</b> This account is not sealed, so anyone holding its key could ask for these coins, and the request pays after a short wait. Sealing takes one transaction. <Link to="/app/seal">Seal this account</Link>
+            <label style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center' }}><input type="checkbox" checked={anyway} onChange={(e) => setAnyway(e.target.checked)} /> Deposit without a seal anyway</label>
+          </Notice>
+        )}
         <div className="cm-field" style={{ marginTop: 0, maxWidth: 320 }}>
           <label className="cm-label" htmlFor="dp-amt">Amount (GNOT)</label>
           <input id="dp-amt" className="cm-input" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value.trim())} aria-invalid={!ok} />
           <p className={`cm-hint ${!ok ? 'cm-hint--bad' : ''}`}>{ok ? 'Sent with the call.' : 'A positive amount, up to 6 decimals.'}</p>
         </div>
         <div className="cm-act__go">
-          <button type="button" className="cm-btn cm-btn--primary" disabled={!g.ok || !ok || tx.busy} onClick={() => tx.review(calls.deposit('vault', ug!, amt))}>Review<ArrowRight size={18} aria-hidden className="cm-go" /></button>
+          <button type="button" className="cm-btn cm-btn--primary" disabled={!g.ok || !ok || tx.busy || (unsealed && !anyway)} onClick={() => tx.review(calls.deposit('vault', ug!, amt))}>Review<ArrowRight size={18} aria-hidden className="cm-go" /></button>
           <GateLine why={g.why} />
         </div>
         {tx.node}
