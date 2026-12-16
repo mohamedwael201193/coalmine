@@ -195,7 +195,7 @@ export interface EscalateInput {
 }
 
 export const ESCALATE_DANGER =
-  "This publishes your seed's hardened coin-type-118 key m/44'/118' (k32, c32) forever. Coin type 118 is shared with Cosmos: every account of this seed on gno.land and on every Cosmos-family chain (Cosmos Hub, Osmosis and the rest) becomes spendable by anyone who reads this transaction. Escalate is the last-resort answer to a hostile seal when the account itself cannot send. Move everything else this seed holds first, and treat the seed as burned afterwards.";
+  "This publishes your seed's hardened coin-type-118 key m/44'/118' (k32, c32) forever. Coin type 118 is shared with Cosmos: every account of this seed on gno.land and on every Cosmos-family chain (Cosmos Hub, Osmosis and the rest) becomes spendable by anyone who reads this transaction. Escalate is the last-resort answer to a hostile seal when the account itself cannot send. Strangers can also seal every other account of this seed, gno.land addresses included, so move those coins out FIRST. Move everything else this seed holds too, and treat the seed as burned afterwards.";
 
 export function escalate(c: EscalateInput): CallSpec {
   return {

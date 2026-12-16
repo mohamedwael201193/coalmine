@@ -23,7 +23,8 @@ export function ReviewSheet({ spec, busy, onConfirm, onCancel }: { spec: CallSpe
     document.addEventListener('keydown', key);
     return () => { document.removeEventListener('keydown', key); prev?.focus?.(); };
   }, [onCancel]);
-  const raw = JSON.stringify({ pkg_path: realmPath(spec.realm), func: spec.func, args: spec.args, send: spec.sendUgnot ? `${spec.sendUgnot}ugnot` : '', gasWanted: spec.gasWanted }, null, 2);
+  const shown = spec.args.map((a) => (a.length > 200 ? `${a.slice(0, 48)}… (${a.length.toLocaleString('en-US')} characters of base64, the one-time signature)` : a));
+  const raw = JSON.stringify({ pkg_path: realmPath(spec.realm), func: spec.func, args: shown, send: spec.sendUgnot ? `${spec.sendUgnot}ugnot` : '', gasWanted: spec.gasWanted }, null, 2);
   return (
     <div className="cm-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
       <div ref={box} className="cm-dialog" role="dialog" aria-modal="true" aria-labelledby="rs-h">

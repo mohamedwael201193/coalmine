@@ -1,38 +1,9 @@
 import type { ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Notice, Skeleton, Tag } from '../ui/bits';
 import { useNet } from '../ui/NetContext';
-import { NETWORKS, realmNet, realmPath, realmSourceUrl, realmUrl, type RealmKey } from '../chain/networks';
-import type { VaultInstance } from '../chain/calls';
+import { NETWORKS, REALM_NAME, realmPath, realmSourceUrl, realmUrl, type RealmKey } from '../chain/networks';
 import type { Loaded } from '../chain/queries';
-
-/** The vault instance lives in the URL (?vault=drill), so a link always opens the same view. */
-export function useInst(): [VaultInstance, (v: VaultInstance) => void] {
-  const [sp, setSp] = useSearchParams();
-  const inst: VaultInstance = sp.get('vault') === 'drill' ? 'drillvault' : 'vault';
-  const set = (v: VaultInstance) => {
-    const n = new URLSearchParams(sp);
-    if (v === 'drillvault') n.set('vault', 'drill'); else n.delete('vault');
-    setSp(n, { replace: true });
-  };
-  return [inst, set];
-}
-
-/** Keep ?vault=drill when moving between app pages. */
-export function useInstSearch(): string {
-  const [sp] = useSearchParams();
-  return sp.get('vault') === 'drill' ? '?vault=drill' : '';
-}
-
-export function InstanceSwitch() {
-  const [inst, setInst] = useInst();
-  return (
-    <div className="cm-seg" role="group" aria-label="Which vault">
-      <button type="button" aria-pressed={inst === 'vault'} onClick={() => setInst('vault')}>Vault</button>
-      <button type="button" aria-pressed={inst === 'drillvault'} onClick={() => setInst('drillvault')}>Drill vault</button>
-    </div>
-  );
-}
 
 export function PageHead({ title, sub, aside }: { title: string; sub?: ReactNode; aside?: ReactNode }) {
   return (
@@ -47,23 +18,23 @@ export function PageHead({ title, sub, aside }: { title: string; sub?: ReactNode
 }
 
 export function SubTabs({ base, tabs, current }: { base: string; tabs: { id: string; label: string }[]; current: string }) {
-  const s = useInstSearch();
   return (
     <nav className="cm-subtabs" aria-label="Sections">
       {tabs.map((t) => (
-        <Link key={t.id} to={`${base}/${t.id}${s}`} aria-current={t.id === current ? 'page' : undefined}>{t.label}</Link>
+        <Link key={t.id} to={`${base}/${t.id}`} aria-current={t.id === current ? 'page' : undefined}>{t.label}</Link>
       ))}
     </nav>
   );
 }
 
+/** The honest empty: the realm is not on this network yet. Everything on the page switches on by itself when it answers. */
 export function NotDeployed({ realm }: { realm: RealmKey }) {
   const { net } = useNet();
   return (
     <div className="cm-card cm-empty">
-      <Tag kind="WAIT">Waiting for the realm</Tag>
-      <h3 className="cm-display cm-h3">The {realm} realm is not on {NETWORKS[realmNet(realm, net)].label} yet.</h3>
-      <p>The node answers that the package does not exist. Nothing is filled in for it: this view shows the realm's own data from the block it lands.</p>
+      <Tag kind="WAIT">Not deployed yet</Tag>
+      <h3 className="cm-display cm-h3">{REALM_NAME[realm]} is not on {NETWORKS[net].label} yet.</h3>
+      <p>The node answers that the package does not exist. Nothing is filled in for it. This page checks again every 15 seconds and fills in by itself, from the block where the realm lands.</p>
       <a className="cm-btn cm-btn--sm" href={realmSourceUrl(net, realm)} target="_blank" rel="noreferrer noopener">Read the realm source</a>
     </div>
   );
@@ -81,7 +52,7 @@ export function DataState<T>({ q, realm, rows = 3, children }: {
   if (q.isError && !q.data) {
     return (
       <Notice tone="err" role="alert">
-        <b>The node did not answer.</b> {NETWORKS[realmNet(realm, net)].rpc} could not be reached for {realmPath(realm)}. The page asks again every 15 seconds.{' '}
+        <b>The node did not answer.</b> {NETWORKS[net].rpc} could not be reached for {realmPath(realm)}. The page asks again every 15 seconds.{' '}
         <button type="button" className="cm-btn cm-btn--quiet cm-btn--sm" onClick={() => q.refetch()}>Ask now</button>
       </Notice>
     );

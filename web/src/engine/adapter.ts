@@ -28,6 +28,9 @@ export function realmPath(name: string, ns: string = DEFAULT_NAMESPACE): string 
 
 // ---- constants of the format
 export const LEAVES = 64;
+/** After review: key 63 is reserved for Rotate, so a set has 63 spends. Update here if the final contract text differs. */
+export const ROTATE_LEAF = 63;
+export const SPEND_LEAVES = 63;
 /** Two trees, each 256 secrets + 256 elements + 6 siblings of 32 bytes. */
 export const PROOF_BYTES = 33_152;
 export const MAX_PAYLOAD = 1024;

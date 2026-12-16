@@ -1,8 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { connectAdena, restoreAdena, restoreWithin, doCall, hasAdena, type CallResult, type WalletSession } from '../chain/adena';
+import { connectAdena, restoreAdena, restoreWithin, doCall, doSend, hasAdena, type CallResult, type WalletSession } from '../chain/adena';
 import type { CallSpec } from '../chain/calls';
 import { useNet } from '../ui/NetContext';
-import { sendBlock } from '../chain/networks';
 
 /** How long the page says "Checking your wallet" at most. After this it falls back to the connect button. */
 export const RESTORE_MS = 3000;
@@ -18,6 +17,8 @@ interface Ctx {
   connect: () => Promise<void>;
   disconnect: () => void;
   send: (spec: CallSpec) => Promise<CallResult>;
+  /** A plain GNOT transfer signed in Adena. */
+  sendCoins: (to: string, ugnot: bigint) => Promise<CallResult>;
   installed: boolean;
 }
 
@@ -61,16 +62,19 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [net]);
   const disconnect = useCallback(() => setSession(null), []);
   const send = useCallback(async (spec: CallSpec) => {
-    const blocked = sendBlock(net, spec.realm);
-    if (blocked) throw new Error(blocked);
     if (!session) throw new Error('Connect Adena first');
     return doCall(net, session, spec);
   }, [net, session]);
 
+  const sendCoins = useCallback(async (to: string, ugnot: bigint) => {
+    if (!session) throw new Error('Connect Adena first');
+    return doSend(net, session, to, ugnot);
+  }, [net, session]);
+
   const restoring = !checked && !session;
   const v = useMemo(
-    () => ({ session, connecting, restoring, error, connect, disconnect, send, installed }),
-    [session, installed, connecting, restoring, error, connect, disconnect, send],
+    () => ({ session, connecting, restoring, error, connect, disconnect, send, sendCoins, installed }),
+    [session, installed, connecting, restoring, error, connect, disconnect, send, sendCoins],
   );
   return <C.Provider value={v}>{children}</C.Provider>;
 }
