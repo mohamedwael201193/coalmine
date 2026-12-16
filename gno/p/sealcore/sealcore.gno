@@ -39,9 +39,13 @@
 //	R10 Calls that take no coins are refused by the realms when a DIRECT user
 //	   call attaches coins. A realm that charges a fee and then calls in is not
 //	   refused: no coins reach the registry from it.
-//	R11 A root set belongs to one address, ever. Every rootSha and rootKec ever
-//	   bound by a seal or a Rotate is recorded globally with its address, and a
-//	   seal or Rotate with a root that belongs to a different address is refused.
+//	R11 A root belongs to the address that holds it in a FINAL binding, and to
+//	   no other address ever after. A seal or Rotate is refused when another
+//	   address holds one of its roots in a final binding, or when a Rotate
+//	   retired the root. A provisional binding of another address blocks
+//	   nothing: roots are public in a pending transaction, so a copy by a
+//	   stranger cannot burn them. An account never returns to a root it left
+//	   (Rotate, R6).
 //
 // The registry holds no coins. Never hand the *Registry to another realm.
 package sealcore
@@ -178,7 +182,7 @@ type Registry struct {
 	binds     *avl.Tree // addr -> *binding
 	events    *avl.Tree // idKey(seq) -> *eventRec
 	hist      *avl.Tree // addr+"/sha/"+root, addr+"/kec/"+root: roots this account was ever bound to
-	rootOwners *avl.Tree // "sha/"+root, "kec/"+root -> owner address string: every root ever bound, by anyone
+	rootOwners *avl.Tree // "sha/"+root+"/"+addr, "kec/"+root+"/"+addr: every address that ever bound the root; "retired/sha/"+root, "retired/kec/"+root: roots a Rotate gave up
 	nextEvent uint64
 	nUsed     int // leaves burned by Authorize
 	nRotate   int
@@ -361,7 +365,7 @@ func (r *Registry) SealWithKey(in KeyInput, now int64) (BindingView, error) {
 		return BindingView{}, errors.New("this account already has a seal (" + KindName(b.tier) +
 			"); a key seal never replaces anything. Only an xpub or ancestor proof can replace a seal that is not final yet")
 	}
-	if err := r.checkRoots(in.Caller, hex.EncodeToString(rs), hex.EncodeToString(rk)); err != nil {
+	if err := r.checkRoots(in.Caller, hex.EncodeToString(rs), hex.EncodeToString(rk), now); err != nil {
 		return BindingView{}, err
 	}
 	return r.bind(in.Caller, &binding{
@@ -440,7 +444,7 @@ func (r *Registry) SealWithXpub(in XpubInput, now int64) (BindingView, error) {
 	if err := r.checkReplace(in.Addr, TierXpub, c.height, now); err != nil {
 		return BindingView{}, err
 	}
-	if err := r.checkRoots(in.Addr, shaHex, kecHex); err != nil {
+	if err := r.checkRoots(in.Addr, shaHex, kecHex, now); err != nil {
 		return BindingView{}, err
 	}
 	if err := bip32proof.VerifyXpub(pub, ch, in.Index, in.Addr); err != nil {
@@ -501,7 +505,7 @@ func (r *Registry) Escalate(in EscalateInput, now int64) (BindingView, error) {
 	if err := r.checkReplace(in.Addr, TierAncestor, c.height, now); err != nil {
 		return BindingView{}, err
 	}
-	if err := r.checkRoots(in.Addr, shaHex, kecHex); err != nil {
+	if err := r.checkRoots(in.Addr, shaHex, kecHex, now); err != nil {
 		return BindingView{}, err
 	}
 	pub, ch, err := bip32proof.AccountXpubFromAncestor(k, cc, in.Account)
@@ -543,30 +547,57 @@ func (r *Registry) checkReplace(addr address, tier int, commitHeight, now int64)
 	return errors.New("the existing " + KindName(b.tier) + " seal can only be replaced by a higher tier than " + KindName(b.tier))
 }
 
-// checkRoots applies R11: a root that was ever bound to another address is refused.
+// checkRoots applies R11: a root is refused only when another address holds it in a FINAL binding
+// (or held it in a final binding that a Rotate has since retired). A provisional binding of another
+// address never blocks: a stranger who copies roots out of a pending transaction cannot burn them.
 // It changes nothing.
-func (r *Registry) checkRoots(addr address, rootSha, rootKec string) error {
-	if owner, ok := r.rootOwner("sha/" + rootSha); ok && owner != string(addr) {
+func (r *Registry) checkRoots(addr address, rootSha, rootKec string, now int64) error {
+	if r.heldByOther(addr, "sha/"+rootSha, now) {
 		return errors.New("this SHA-256 root was already used by another account: one root set belongs to one address, ever")
 	}
-	if owner, ok := r.rootOwner("kec/" + rootKec); ok && owner != string(addr) {
+	if r.heldByOther(addr, "kec/"+rootKec, now) {
 		return errors.New("this Keccak-256 root was already used by another account: one root set belongs to one address, ever")
 	}
 	return nil
 }
 
-func (r *Registry) rootOwner(key string) (string, bool) {
-	raw := r.rootOwners.Get(key)
-	if raw == nil {
-		return "", false
+// heldByOther reports whether key ("sha/<root>" or "kec/<root>") is taken against addr: retired by a
+// Rotate (of any account, addr's own retired roots included: an account never goes back to a root it
+// left), or held by another address in a binding that is FINAL at height now.
+func (r *Registry) heldByOther(addr address, key string, now int64) bool {
+	if r.rootOwners.Has("retired/" + key) {
+		return true
 	}
-	return raw.(string), true
+	tree, root := key[:3], key[4:]
+	held := false
+	r.rootOwners.Iterate(key+"/", key+"/~", func(k string, _ any) bool {
+		o := address(k[len(key)+1:])
+		if o == addr {
+			return false
+		}
+		b := r.get(o)
+		if b == nil || !r.isFinal(b, now) {
+			return false
+		}
+		if (tree == "sha" && b.rootSha == root) || (tree == "kec" && b.rootKec == root) {
+			held = true
+			return true
+		}
+		return false
+	})
+	return held
 }
 
-// RootUsed reports whether root (64 hex characters, either tree) was ever bound
-// by a seal or a Rotate, to any address.
+// RootUsed reports whether root (64 hex characters, either tree) was ever bound by a seal or a
+// Rotate, by any address (provisional holders included; this is a statistic, not the R11 test).
 func (r *Registry) RootUsed(root string) bool {
-	return r.rootOwners.Has("sha/"+root) || r.rootOwners.Has("kec/"+root)
+	return r.rootOwners.Has("retired/sha/"+root) || r.rootOwners.Has("retired/kec/"+root) || r.anyHolder("sha/"+root) || r.anyHolder("kec/"+root)
+}
+
+func (r *Registry) anyHolder(key string) bool {
+	found := false
+	r.rootOwners.Iterate(key+"/", key+"/~", func(string, any) bool { found = true; return true })
+	return found
 }
 
 // bind stores nb for addr (R4: its window starts now) and logs the event.
@@ -590,12 +621,8 @@ func (r *Registry) bind(addr address, nb *binding, now int64) BindingView {
 func (r *Registry) remember(addr address, rootSha, rootKec string) {
 	r.hist.Set(string(addr)+"/sha/"+rootSha, "")
 	r.hist.Set(string(addr)+"/kec/"+rootKec, "")
-	if _, ok := r.rootOwner("sha/" + rootSha); !ok {
-		r.rootOwners.Set("sha/"+rootSha, string(addr))
-	}
-	if _, ok := r.rootOwner("kec/" + rootKec); !ok {
-		r.rootOwners.Set("kec/"+rootKec, string(addr))
-	}
+	r.rootOwners.Set("sha/"+rootSha+"/"+string(addr), "")
+	r.rootOwners.Set("kec/"+rootKec+"/"+string(addr), "")
 }
 
 func (r *Registry) logEvent(e *eventRec) {
@@ -703,13 +730,15 @@ func (r *Registry) Rotate(in RotateInput, now int64) (BindingView, error) {
 	if r.hist.Has(string(in.Addr)+"/sha/"+newSha) || r.hist.Has(string(in.Addr)+"/kec/"+newKec) {
 		return BindingView{}, errors.New("this account has already used one of these roots: a rotation needs two brand-new roots (new recovery words)")
 	}
-	if err := r.checkRoots(in.Addr, newSha, newKec); err != nil {
+	if err := r.checkRoots(in.Addr, newSha, newKec, now); err != nil {
 		return BindingView{}, err
 	}
 	if err := r.authorize(in.Addr, in.Leaf, r.cfg.Instance, RotatePayload(newSha, newKec), in.Proof, now); err != nil {
 		return BindingView{}, err
 	}
-	oldSha := b.rootSha
+	oldSha, oldKec := b.rootSha, b.rootKec
+	r.rootOwners.Set("retired/sha/"+oldSha, string(in.Addr))
+	r.rootOwners.Set("retired/kec/"+oldKec, string(in.Addr))
 	b.rootSha, b.rootKec = newSha, newKec
 	b.leaves = 0
 	b.epoch++

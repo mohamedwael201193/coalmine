@@ -57,15 +57,17 @@ here on Windows: use `go build -o NUL .` or `go vet .` when you only want to typ
    unused one-time key, shows the fee, and signs and sends only after you type `send`. It records each key before
    signing (`coalmine-leaves-<address>.json`), so no key ever signs twice, even if a send fails. This is the
    tool's only network call: a browser wallet cannot carry the 44 KB proof.
-7. **Rotate to new recovery words**: builds the unsigned `Rotate` transaction, saved as a file.
+7. **Rotate to new recovery words**: asks for the wallet phrase (to simulate the call with the account's own key), builds the unsigned `Rotate` transaction, has the chain simulate it, and saves it as a file.
 
 ## Command line
 
 Every step also exists as a plain command. Secrets come from stdin only, never from arguments or the
 environment. Where two phrases are needed they are two lines: the wallet phrase first, the recovery words
-second (for `rotate`: the OLD recovery words first, the NEW ones second). Run `rescue help`.
+second (for `rotate`: the wallet phrase, then the OLD recovery words, then the NEW ones). Run `rescue help`.
 
 Second-review safety (see `gno/BUILD_V4.md`, "Changes after second review", E): the signing commands read the chain first and refuse a sealed-but-wrong epoch or a leaf already used on chain; every leaf is recorded in `saltDir()/coalmine-ledger-<fp>.json` with the exact message it signed, and a second, different message for the same leaf is refused; a retry resends the saved signed bytes (answer `resend`); `escalate` is simulated before anything is printed; the same words on a second account print a warning.
+
+Third-review safety (`gno/BUILD_V4.md`, "Changes after third review"): `escalate` first reads `CommitInfo` from the registry and sends nothing (no k, no c, not even to the simulation) unless the ancestor commit exists and is old enough; `rotate` is simulated like `escalate` before anything is printed, so it also needs the wallet phrase (first line) to sign the simulation with the account's own key; the ledger is written under a lock file and fsynced, and re-read under the lock, so two runs at once keep both entries. The ledger is local: keep `coalmine-ledger-<fp>.json` together with the recovery words, because on another machine the tool only knows the leaves that are burned on chain.
 
 | Command | stdin | Result |
 |---|---|---|
@@ -75,7 +77,7 @@ Second-review safety (see `gno/BUILD_V4.md`, "Changes after second review", E): 
 | `commit --index I [--salt] [--kind xpub|ancestor]` | wallet, recovery | `h_xpub` and `h_ancestor` (one commit per tier), args for `Commit` of the chosen kind |
 | `seal-xpub --index I --salt S` | wallet, recovery | args for `SealWithXpub` (must be sent by the account) |
 | `escalate --index I --salt S` | wallet, recovery | args for `Escalate` (reveals m/44'/118') |
-| `rotate --addr G --epoch E --out F` | old recovery, new recovery | unsigned `Rotate` tx (always leaf 63, the leaf reserved for it; the new words must be brand new) |
+| `rotate --addr G --epoch E --out F` | wallet phrase, old recovery, new recovery | unsigned `Rotate` tx (always leaf 63, the leaf reserved for it; the new words must be brand new) |
 | `authorize --addr G --consumer C --payload P --leaf L --epoch E` | recovery | base64 proof for `coalseal.Authorize` |
 | `spend --addr G --consumer coalvault\|coaltips --to T --amount N --leaf L --epoch E --out F` | recovery | unsigned `Spend` / `Withdraw` tx |
 | `derive --account N --index I [--ancestor]` | wallet | address, account xpub, coin key with `--ancestor` |

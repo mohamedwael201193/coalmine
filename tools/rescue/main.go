@@ -15,7 +15,7 @@
 //	printf '%s\n%s\n' "<wallet>" "<recovery>" | rescue commit    --index I [--salt HEX] [--out tx.json]
 //	printf '%s\n%s\n' "<wallet>" "<recovery>" | rescue seal-xpub --index I --salt HEX   [--out tx.json]
 //	printf '%s\n%s\n' "<wallet>" "<recovery>" | rescue escalate  --index I --salt HEX   [--out tx.json]
-//	printf '%s\n%s\n' "<old recovery>" "<new recovery>" | rescue rotate --addr g1... --leaf L --epoch E --out tx.json
+//	printf '%s\n%s\n%s\n' "<wallet phrase>" "<old recovery>" "<new recovery>" | rescue rotate --addr g1... --leaf L --epoch E --out tx.json
 //	echo "<recovery words>" | rescue authorize --addr g1... --consumer NAME --payload TEXT --leaf L --epoch E
 //	echo "<recovery words>" | rescue spend --addr g1... --consumer coalvault --to g1... --amount N --leaf L --epoch E --out tx.json
 //	echo "<wallet words>"   | rescue derive --account N --index I [--ancestor]
@@ -47,7 +47,8 @@ const usage = `rescue <command> [flags]   (secret phrases on stdin, never in arg
   seal-xpub        wallet + recovery, --salt: args for coalseal.SealWithXpub (xpub proof; must be sent BY the account)  (alias: seal)
   escalate         wallet + recovery, --salt: args for coalseal.Escalate (REVEALS the m/44'/118' key!). The chain simulates
                    it first; nothing is printed if the chain would refuse it
-  rotate           old recovery line + new recovery line, --addr: args for coalseal.Rotate (signs with leaf 63)
+  rotate           wallet line + old recovery line + new recovery line, --addr: args for coalseal.Rotate (signs with leaf 63;
+                   the chain simulates it first, so a refused Rotate prints nothing)
   authorize        recovery words, --addr --consumer --payload --leaf: one-time proof for coalseal.Authorize (base64)
   spend            recovery words, --addr --consumer coalvault|coaltips --to --amount --leaf --out: unsigned MsgCall
                    of Spend / Withdraw; the proof is ~44 KB of base64, so use --out
@@ -136,7 +137,7 @@ func phrases(wallet bool, n int) (walletWords string, recovery []string, err err
 			what = "the wallet phrase, then the recovery words (one line each)"
 		}
 		if n == 2 {
-			what = "the old recovery words, then the new recovery words (one line each)"
+			what = "the wallet phrase, the old recovery words, then the new recovery words (one line each)"
 		}
 		return "", nil, fmt.Errorf("expected %d line(s) on stdin: %s (it is never read from args or env); got %d", need, what, len(lines))
 	}
@@ -471,7 +472,7 @@ func cmdReveal(cmd string, args []string) error {
 		fmt.Fprintln(stderr, "!!! The simulation below sends the coin key to --remote ("+c.remote+"): use an RPC you trust.")
 		a := []string{k.Addr, hx(k.Coin.k[:]), hx(k.Coin.c[:]), strconv.Itoa(int(c.account)), strconv.Itoa(int(c.index)), hx(l.RootSha), hx(l.RootKec), hx(salt)}
 		// Simulate before anything is printed: a refused Escalate must not hand out a key for nothing.
-		sim, gas, err := simulateEscalate(&c, k, a)
+		sim, gas, err := simulateEscalate(&c, k, a, h)
 		if err != nil {
 			return err
 		}
@@ -569,22 +570,37 @@ func readySeal(c *common, rec string, leaf int) (*Lamport, chainAPI, error) {
 
 // simulateEscalate signs the Escalate call with the account's own key and asks the node to run it.
 // It returns the gas it used and the gas to put in the transaction (with a margin). A refused Escalate is an error.
-func simulateEscalate(c *common, k *Keys, args []string) (int64, int64, error) {
+//
+// Before anything that contains k and c leaves this machine (the simulation sends the signed call to --remote),
+// a read of public data confirms that the ancestor commit h exists on chain and is old enough to reveal. Without
+// it a too-early or commit-less run would publish k and c to the RPC operator for nothing, and the operator could
+// then win with a commit of its own that is earlier than the owner's later one.
+func simulateEscalate(c *common, k *Keys, args []string, h []byte) (int64, int64, error) {
 	ch := openChain(c.remote)
+	if err := requireAgedCommit(ch, c.registryPkg(), hx(h)); err != nil {
+		return 0, 0, err
+	}
+	return simulateCall(ch, c, k, "Escalate", args, gasEscal, "none was printed and no key was revealed by this tool")
+}
+
+// simulateCall signs fn(args) with the account's own key and asks the node to run it without committing it.
+// It returns the gas it used and the gas to put in the real transaction (with a margin). A call the chain
+// would refuse is an error; consequence says what that means for the caller.
+func simulateCall(ch chainAPI, c *common, k *Keys, fn string, args []string, gasWanted int64, consequence string) (int64, int64, error) {
 	acc, err := ch.account(k.Addr)
 	if err != nil {
-		return 0, 0, errors.New("Escalate is simulated before it is printed, so the account must exist on chain (it must have received GNOT once): " + err.Error())
+		return 0, 0, errors.New(fn + " is simulated before it is printed, so the account must exist on chain (it must have received GNOT once): " + err.Error())
 	}
-	probe, err := buildSignedCall(k.Leaf.k, c.chainID, acc.accNum, acc.seq, c.registryPkg(), "Escalate", args, gasEscal)
+	probe, err := buildSignedCall(k.Leaf.k, c.chainID, acc.accNum, acc.seq, c.registryPkg(), fn, args, gasWanted)
 	if err != nil {
 		return 0, 0, err
 	}
 	sim, err := ch.simulate(probe)
 	if err != nil {
-		return 0, 0, fmt.Errorf("the chain could not simulate Escalate, so none was printed: %v", err)
+		return 0, 0, fmt.Errorf("the chain could not simulate %s, so none was printed: %v", fn, err)
 	}
 	if sim.refused != "" {
-		return 0, 0, fmt.Errorf("the chain would refuse this Escalate, so none was printed and no key was revealed by this tool: %s", sim.refused)
+		return 0, 0, fmt.Errorf("the chain would refuse this %s, so %s: %s", fn, consequence, sim.refused)
 	}
 	return sim.gasUsed, gasMargin(sim.gasUsed), nil
 }
@@ -598,9 +614,17 @@ func cmdRotate(args []string) error {
 	if err := c.needAddr(); err != nil {
 		return err
 	}
-	_, rec, err := phrases(false, 2)
+	wallet, rec, err := phrases(true, 2)
 	if err != nil {
 		return err
+	}
+	// The wallet phrase is needed only to simulate the call with the account's own key before anything is printed.
+	k, err := derive(wallet, uint32(c.account), uint32(c.index))
+	if err != nil {
+		return err
+	}
+	if k.Addr != c.addr {
+		return errors.New("the wallet phrase with --account " + strconv.Itoa(int(c.account)) + " --index " + strconv.Itoa(int(c.index)) + " gives " + k.Addr + ", not " + c.addr)
 	}
 	const leaf = rotateLeaf // the one-time leaf reserved for Rotate
 	old, ch, err := readySeal(&c, rec[0], leaf)
@@ -627,9 +651,17 @@ func cmdRotate(args []string) error {
 		return err
 	}
 	a := []string{c.addr, hx(nw.RootSha), hx(nw.RootKec), strconv.Itoa(leaf), b64(proof)}
+	// Simulate before anything is printed. The signature is deterministic and the ledger accepts the same message
+	// again, so a refused simulation costs nothing: nothing was published, and a later run signs the same bytes.
+	simGas, gas, err := simulateCall(ch, &c, k, "Rotate", a, gasProof,
+		"no transaction was printed. Leaf 63 stays recorded in the ledger, but its signature was not published; a later run signs the same message again")
+	if err != nil {
+		return err
+	}
 	kv := [][2]string{{"address", c.addr}, {"message", msg}, {"new_root_sha", hx(nw.RootSha)}, {"new_root_kec", hx(nw.RootKec)},
+		{"gas_simulated", strconv.FormatInt(simGas, 10)}, {"gas_suggested", strconv.FormatInt(gas, 10)},
 		{"warning", "leaf " + strconv.Itoa(leaf) + " of the old roots is now spent; the new roots start with 64 fresh leaves"}}
-	more, err := c.maybeTx(c.addr, reg, "Rotate", a, gasProof)
+	more, err := c.maybeTx(c.addr, reg, "Rotate", a, gas)
 	if err != nil {
 		return err
 	}
@@ -664,7 +696,7 @@ func cmdAuthorize(args []string) error {
 		return err
 	}
 	kv := [][2]string{{"address", c.addr}, {"message", msg}, {"leaf", strconv.Itoa(*leaf)}, {"proof_base64", b64(proof)},
-		{"warning", "leaf " + strconv.Itoa(*leaf) + " is now spent: never sign another message with it"}}
+		{"warning", "leaf " + strconv.Itoa(*leaf) + " is now spent: never sign another message with it. The ledger file (coalmine-ledger-*.json) is the only local record of it: keep it together with the recovery words"}}
 	if c.out != "" {
 		if err := os.WriteFile(c.out, []byte(b64(proof)), 0o600); err != nil {
 			return err
@@ -726,7 +758,7 @@ func cmdSpend(args []string) error {
 		return err
 	}
 	emit(c.asJSON, append([][2]string{{"address", c.addr}, {"message", msg}, {"leaf", strconv.Itoa(*leaf)},
-		{"warning", "leaf " + strconv.Itoa(*leaf) + " is now spent: never sign another message with it, even if this tx fails to land"}}, more...))
+		{"warning", "leaf " + strconv.Itoa(*leaf) + " is now spent: never sign another message with it, even if this tx fails to land. The ledger file (coalmine-ledger-*.json) is the only local record of it: keep it together with the recovery words"}}, more...))
 	return nil
 }
 
@@ -740,3 +772,41 @@ func spendCall(c *common, l *Lamport, spec consumerSpec, to string, amount int64
 	return spec.fn, []string{c.addr, to, strconv.FormatInt(amount, 10), strconv.Itoa(leaf), b64(proof)}, msg, nil
 }
 
+
+// requireAgedCommit reads CommitInfo(h) from the registry and refuses unless the commit exists and its reveal
+// height has been reached. It reads public data only and sends no secret.
+func requireAgedCommit(ch chainAPI, reg, hHex string) error {
+	ans, err := ch.qeval(reg, `CommitInfo("`+hHex+`")`)
+	if err != nil {
+		return errors.New("could not read the ancestor commit from the chain, so nothing secret was sent: " + err.Error())
+	}
+	f := qvalues(ans)
+	if len(f) != 4 {
+		return errors.New("unexpected answer to CommitInfo, so nothing secret was sent: " + ans)
+	}
+	if f[0] != "true" {
+		return errors.New("the ancestor commit " + hHex + " is not on chain: run commit --kind ancestor first. Nothing secret was sent")
+	}
+	ready, err1 := strconv.ParseInt(f[2], 10, 64)
+	now, err2 := strconv.ParseInt(f[3], 10, 64)
+	if err1 != nil || err2 != nil {
+		return errors.New("unexpected answer to CommitInfo, so nothing secret was sent: " + ans)
+	}
+	if now < ready {
+		return fmt.Errorf("the ancestor commit is too recent: it can be revealed from block %d and the chain is at block %d. Wait %d more blocks. Nothing secret was sent", ready, now, ready-now)
+	}
+	return nil
+}
+
+// qvalues returns the first word of every parenthesised value of a qeval answer like "(true bool)(12 int64)".
+func qvalues(s string) []string {
+	var out []string
+	for _, part := range strings.Split(strings.TrimSpace(s), ")") {
+		part = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(part), "("))
+		if part == "" {
+			continue
+		}
+		out = append(out, strings.Fields(part)[0])
+	}
+	return out
+}

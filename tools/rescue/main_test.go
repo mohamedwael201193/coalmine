@@ -155,7 +155,7 @@ func TestSecretsNeverPrinted(t *testing.T) {
 		{lines(testRecA), []string{"seal-key", "--addr", testAddr}},
 		{lines(testMnemonic, testRecA), []string{"commit"}},
 		{lines(testMnemonic, testRecA), []string{"seal-xpub", "--salt", strings.Repeat("ab", 32)}},
-		{lines(testRecA, testRecB), []string{"rotate", "--addr", testAddr}},
+		{lines(testMnemonic, testRecA, testRecB), []string{"rotate", "--addr", testAddr}},
 		{lines(testRecA), []string{"authorize", "--addr", testAddr, "--payload", "p", "--leaf", "1"}},
 	} {
 		o, e, err := runCmd(t, tc.in, tc.args...)
@@ -204,7 +204,7 @@ func TestBadOrMissingInput(t *testing.T) {
 	if _, _, err := runCmd(t, lines(w24, w24), "commit"); err == nil {
 		t.Fatal("recovery words must differ from the wallet phrase")
 	}
-	if _, _, err := runCmd(t, lines(testRecA, testRecA), "rotate", "--addr", testAddr, "--leaf", "0"); err == nil {
+	if _, _, err := runCmd(t, lines(testMnemonic, testRecA, testRecA), "rotate", "--addr", testAddr, "--leaf", "0"); err == nil {
 		t.Fatal("rotate to the same words must fail")
 	}
 	if _, _, err := runCmd(t, "", "nope"); err == nil {
@@ -439,7 +439,7 @@ func TestRotateArgsAndProof(t *testing.T) {
 	addr := testAddr
 	isolate(t, testRecA, addr, 2)
 	out := filepath.Join(t.TempDir(), "rot.json")
-	m := jsonOut(t, lines(testRecA, testRecB), "rotate", "--addr", addr, "--epoch", "2", "--out", out)
+	m := jsonOut(t, lines(testMnemonic, testRecA, testRecB), "rotate", "--addr", addr, "--epoch", "2", "--out", out)
 	b, err := os.ReadFile(out)
 	if err != nil {
 		t.Fatal(err)
@@ -468,10 +468,10 @@ func TestRotateArgsAndProof(t *testing.T) {
 	if lamportVerify([]byte(msg), 63, proof, lb.RootSha, lb.RootKec) {
 		t.Fatal("not under the new roots")
 	}
-	if _, _, err := runCmd(t, lines(testRecA, testRecB), "rotate"); err == nil {
+	if _, _, err := runCmd(t, lines(testMnemonic, testRecA, testRecB), "rotate"); err == nil {
 		t.Fatal("rotate needs --addr")
 	}
-	if _, _, err := runCmd(t, lines(testRecA, testRecB), "rotate", "--addr", addr, "--leaf", "4"); err == nil {
+	if _, _, err := runCmd(t, lines(testMnemonic, testRecA, testRecB), "rotate", "--addr", addr, "--leaf", "4"); err == nil {
 		t.Fatal("rotate has no --leaf: it always uses the reserved leaf 63")
 	}
 }
@@ -479,7 +479,7 @@ func TestRotateArgsAndProof(t *testing.T) {
 func TestRotateRefusesRootsBoundBefore(t *testing.T) {
 	f := isolate(t, testRecA, testAddr, 0)
 	f.rootUsed = true
-	if _, _, err := runCmd(t, lines(testRecA, testRecB), "rotate", "--addr", testAddr); err == nil {
+	if _, _, err := runCmd(t, lines(testMnemonic, testRecA, testRecB), "rotate", "--addr", testAddr); err == nil {
 		t.Fatal("rotate to roots that were bound before must be refused")
 	}
 }

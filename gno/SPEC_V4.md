@@ -12,6 +12,11 @@ v3 is sound but has five real weaknesses, found by an outside review:
 **One click to seal. The seed is the court of appeal.**
 A normal seal is one transaction from the wallet. It reveals nothing about the seed. Only when someone else sealed first does the owner prove the seed, and that proof overturns the hostile seal. First come, first served, with a remedy for the case where the thief came first.
 
+## Changes after third review
+- R11 is narrower (HIGH finding, root squatting): a root is refused for an address only when another address holds it in a FINAL binding, or when a Rotate retired it. A provisional holder elsewhere blocks nothing, because roots are public in every pending seal, Escalate or Rotate and a copy by a stranger must not be able to burn them. The check runs at seal time and at Rotate. An account's own past roots stay refused at Rotate (R6).
+- Two addresses that hold the same roots cannot use each other's one-time signatures: the signed message contains the address and the epoch (R8), so a proof for one address does not open the digest of the other, and the copy has no secret keys. Two final holders of the same roots are allowed on purpose (refusing at Authorize would let a squatter lock the owner out).
+- New read: `coalseal.CommitInfo(hHex) (found bool, recordedAt, readyAt, now int64)`. The rescue tool reads it before it sends k and c anywhere, and simulates Rotate before it prints it. Details and the answer in full: `BUILD_V4.md`, "Changes after third review".
+
 ## Seal tiers
 | Tier | Kind | Who | Evidence | Becomes final after |
 |---|---|---|---|---|
@@ -32,7 +37,7 @@ R7. A provisional binding already blocks curve-key `Request`, voids pending requ
 R8. Every signed message contains the chain id, the registry path, the consumer realm path, the address, the current rootSha and rootKec, the rotation epoch and the leaf.
 R9. Commits are per tier. The xpub commit binds the xpub. The ancestor commit binds the ancestor secret itself (k, c, addr, roots, salt; the account and index are NOT in it, second review), so nobody can pre-commit for tier 2 without already knowing it, and one commit no longer serves both paths.
 R10. Calls that take no coins abort when coins are attached, when the call comes straight from a user. A realm that calls in may forward coins (rule C, second review). No page contains raw user input. A vault is labelled by chain id. A signature from before a rotation is useless after it.
-R11. One root set belongs to one address, ever (second review). The registry keeps a global record of every SHA-256 and Keccak root ever bound. A seal, an Escalate or a Rotate whose root was bound to a different address is refused. Each address keeps its own history, so rotating back to its own old roots is still refused by R6. `RootUsed(root)` reads the record.
+R11. A root belongs to the address that holds it in a FINAL binding, and to no other address ever after (third review; before it, any binding counted). A seal, an Escalate or a Rotate is refused when another address holds one of its roots in a final binding, or when a Rotate retired the root. A provisional binding of another address blocks nothing. Each address keeps its own history, so rotating back to its own old roots is still refused by R6. `RootUsed(root)` reports any binding, provisional ones included.
 
 ## One-time signatures
 Two independent trees of 64 Lamport keys, as LAWS.md lines 98-104 describe them: one uses SHA-256 only for elements, leaves, nodes and the message digest, the other Keccak-256 only. An authorization carries one signature per tree for the same leaf index, and both must verify. Breaking one hash function is not enough.
@@ -65,7 +70,8 @@ Every Render page is written for a person who has never heard of any of this: wh
 | 2 | Thief with the key seals first | owner overturns with an xpub proof, or with an ancestor proof from any wallet, inside the window |
 | 3 | Thief with the key and the xpub (even with a pre-dated commit) | overturned by an ancestor proof inside D2; a thief's ancestor binding is replaced only by a strictly earlier ancestor commit (R3) |
 | 10 | Watcher seals tier 2 first with roots of the owner's, then the owner retries with an earlier commit (second review) | the earlier commit replaces the watcher inside the window; a tie or later commit is refused |
-| 11 | The same roots (words) sealed on many accounts (second review) | one root set belongs to one address: every other account is refused (R11) |
+| 11 | The same roots (words) sealed on many accounts (second review) | once one account holds the roots in a final seal, every other account is refused (R11, third review) |
+| 13 | A stranger copies the roots of a pending seal, Escalate or Rotate and seals them first from a fresh address (third review) | the victim's call still lands: a provisional holder blocks nothing (R11); the copy cannot sign for the owner (R8) |
 | 12 | A realm calls in with coins (second review) | allowed; a user call with coins is refused (R10, rule C) |
 | 4 | Thief replays any signature | refused: used leaf, other consumer, other payload, other chain, before rotation |
 | 5 | Seed leaks after the seal is final | nothing changes |

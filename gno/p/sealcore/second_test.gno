@@ -54,9 +54,9 @@ func TestSecondSameWordsOnManyAccountsAllowsForgery(t *testing.T) {
 	first := chain.PackageAddress("gno.land/r/test/acct0")
 	_, err := r.SealWithKey(keyIn(first, sha, kec), 100)
 	mustOK(t, err, "first account with the shared words")
-	for i := 1; i <= 8; i++ {
+	for i := 1; i <= 8; i++ { // the first account is final at 140; only a final holder blocks (R11)
 		a := chain.PackageAddress("gno.land/r/test/acct" + strconv.Itoa(i))
-		_, err := r.SealWithKey(keyIn(a, sha, kec), 100)
+		_, err := r.SealWithKey(keyIn(a, sha, kec), 200)
 		mustErrHas(t, err, "already used by another account", "same roots on account "+strconv.Itoa(i))
 	}
 	if !r.RootUsed(sha) || !r.RootUsed(kec) {

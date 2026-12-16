@@ -428,15 +428,14 @@ func showAndCopy(text string) {
 	}
 }
 
-// wizardRotate builds the Rotate arguments and saves them in a file (the proof is too long to paste).
+// wizardRotate builds the Rotate arguments, has the chain simulate them, and saves them in a file (the proof is too long to paste).
 func wizardRotate() error {
-	addr, err := ask("\nWhich address is sealed? Paste it (g1...): ")
+	// the wallet phrase picks the account and lets the tool simulate the call with the account's own key
+	mn, keys, idx, err := pickAccount()
 	if err != nil {
 		return err
 	}
-	if !strings.HasPrefix(addr, "g1") {
-		return errors.New("that is not a gno.land address")
-	}
+	addr := keys[idx].Addr
 	ch := openChain(defaultRemote)
 	ep, err := ch.qeval(realmPath(deployer, "coalseal"), `Epoch("`+addr+`")`)
 	if err != nil {
@@ -458,13 +457,13 @@ func wizardRotate() error {
 	// The rotate command checks the chain (final seal, epoch, roots, leaf 63 unused, new roots never bound)
 	// and records leaf 63 in the ledger. A second try for the same seal must use the same new words.
 	out := filepath.Join(saltDir(), "coalmine-rotate-"+addr+".json")
-	_, text, err := runCaptured([]string{old, nw}, "rotate", "--addr", addr, "--epoch", strconv.FormatInt(epoch, 10), "--out", out, "--json")
+	_, text, err := runCaptured([]string{mn, old, nw}, "rotate", "--addr", addr, "--index", strconv.Itoa(idx), "--epoch", strconv.FormatInt(epoch, 10), "--out", out, "--json")
 	if err != nil {
 		return err
 	}
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, text)
-	fmt.Fprintln(stdout, "\nSaved the unsigned Rotate transaction. Sign and send it with gnokey as shown above, from any funded account.")
+	fmt.Fprintln(stdout, "\nSaved the unsigned Rotate transaction. The chain simulated it first. Sign and send it with gnokey as shown above, from any funded account.")
 	fmt.Fprintln(stdout, "One-time key #63 of the old roots is spent. Keep the NEW words; destroy the old paper after it lands.")
 	return nil
 }
