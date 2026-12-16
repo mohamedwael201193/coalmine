@@ -209,7 +209,7 @@ func TestR2HigherTierReplacesProvisional(t *testing.T) {
 
 	// xpub (EARLY commit) -> ancestor (LATE commit): the higher tier wins whatever the commit order
 	r = newR(t)
-	r.ownerCommit(t, tvAddr00, a, ak, salt(1), 90) // thief committed long ago
+	r.xpubOnlyCommit(t, tvAddr00, a, ak, salt(1), 90) // thief committed long ago
 	r.ownerCommit(t, bob, c, ck, salt(2), 100)     // owner commits later
 	_, err = r.SealWithXpub(xpubIn(tvAddr00, a, ak, salt(1)), 106)
 	mustOK(t, err, "thief xpub seal")
@@ -249,10 +249,11 @@ func TestR3FirstBindingOfATierStands(t *testing.T) {
 	mustOK(t, err, "ancestor B")
 	_, err = r.Escalate(escIn(bob, b, bk, salt(2)), 111)
 	mustErrHas(t, err, "higher tier", "same ancestor roots")
+	// a strictly EARLIER ancestor commit (100 < 101) replaces it (R2); the window restarts
 	_, err = r.Escalate(escIn(alice, a, ak, salt(1)), 112)
-	mustErrHas(t, err, "higher tier", "an earlier ancestor commit does not replace the first ancestor seal")
-	if v := r.Binding(tvAddr00, 113); v.RootShaHex != b || v.BindHeight != 110 {
-		t.Fatal("the first ancestor seal must stand")
+	mustOK(t, err, "an earlier ancestor commit replaces the ancestor seal")
+	if v := r.Binding(tvAddr00, 113); v.RootShaHex != a || v.BindHeight != 112 || v.CommitHeight != 100 {
+		t.Fatal("the earlier ancestor seal must now stand")
 	}
 
 	// no downgrade: an xpub proof never replaces an ancestor binding, a key seal neither
@@ -370,18 +371,23 @@ func TestR5BoundaryHeights(t *testing.T) {
 			mustErrHas(t, err, "final", "ancestor at D2")
 		}
 	}
-	// tier 2, D2 = 20: bound at 110, final at 130; nothing replaces it, before or at finality
+	// tier 2, D2 = 20: bound at 110 (commit 100), final at 130. Until then only a strictly EARLIER
+	// ancestor commit (90) replaces it (R2); at finality nothing does.
 	for _, tc := range []struct {
-		h    int64
-		want string
-	}{{129, "higher tier"}, {130, "final"}} {
+		h  int64
+		ok bool
+	}{{129, true}, {130, false}} {
 		r := newR(t)
 		r.ownerCommit(t, bob, a, ak, salt(1), 90)
 		r.ownerCommit(t, bob, c, ck, salt(2), 100)
 		_, err := r.Escalate(escIn(bob, c, ck, salt(2)), 110)
 		mustOK(t, err, "ancestor seal")
 		_, err = r.Escalate(escIn(bob, a, ak, salt(1)), tc.h)
-		mustErrHas(t, err, tc.want, "second ancestor proof")
+		if tc.ok {
+			mustOK(t, err, "earlier ancestor commit before finality")
+		} else {
+			mustErrHas(t, err, "final", "earlier ancestor commit at finality")
+		}
 	}
 }
 
@@ -440,9 +446,13 @@ func TestR8ReplayMatrix(t *testing.T) {
 	_, err = r3.SealWithKey(keyIn(tvAddr00, a, ak), 100)
 	mustOK(t, err, "key seal, other registry")
 	mustErrHas(t, r3.Authorize(tvAddr00, 1, testConsumer, "spend:to:5", p, h), "rejected", "other registry")
-	// other account with the same roots
+	// the same roots on another account are refused (R11): one root set belongs to one address, ever
 	_, err = r.SealWithKey(keyIn(tvAddr01, a, ak), 100)
-	mustOK(t, err, "second account, same roots")
+	mustErrHas(t, err, "already used by another account", "second account, same roots")
+	// another account with its own roots is sealed, and the proof of tvAddr00 does not open it
+	c, ck := roots(sgC)
+	_, err = r.SealWithKey(keyIn(tvAddr01, c, ck), 100)
+	mustOK(t, err, "second account, other roots")
 	mustErrHas(t, r.Authorize(tvAddr01, 1, testConsumer, "spend:to:5", p, h), "rejected", "other account")
 	// the right one works exactly once
 	mustOK(t, r.Authorize(tvAddr00, 1, testConsumer, "spend:to:5", p, h), "authorize")
@@ -673,7 +683,7 @@ func TestThreat3KeyAndXpubThiefOverturnedByAncestor(t *testing.T) {
 	b, bk := roots(sgB) // owner
 	d, dk := roots(sgD) // thief's second try
 	r := newR(t)
-	r.ownerCommit(t, tvAddr00, a, ak, salt(1), 1) // the thief committed long ago
+	r.xpubOnlyCommit(t, tvAddr00, a, ak, salt(1), 1) // the thief pre-dated an xpub commit only
 	r.ownerCommit(t, bob, b, bk, salt(2), 100)
 	_, err := r.SealWithXpub(xpubIn(tvAddr00, a, ak, salt(1)), 106)
 	mustOK(t, err, "thief seals with key + xpub")
@@ -687,10 +697,10 @@ func TestThreat3KeyAndXpubThiefOverturnedByAncestor(t *testing.T) {
 	}
 	// the thief now knows k and c from the owner's transaction. It commits for tier 2 NOW (the old
 	// pre-dated commits are useless: they bind the xpub, not the ancestor secret)...
-	_, _, err = r.Commit(tvAddr00, ancCommitHex(tvAddr00, d, dk, salt(5), tvKCoin, tvCCoin, 0, 0), 126)
+	_, _, err = r.Commit(tvAddr00, ancCommitHex(tvAddr00, d, dk, salt(5), tvKCoin, tvCCoin), 126)
 	mustOK(t, err, "thief commits for tier 2 after the owner's reveal")
 	// ... and a pre-dated commit made for the xpub path does not open Escalate
-	r.ownerCommit(t, tvAddr00, d, dk, salt(6), 1)
+	r.xpubOnlyCommit(t, tvAddr00, d, dk, salt(6), 1)
 	for _, h := range []int64{131, 140} {
 		_, err = r.Escalate(escIn(tvAddr00, d, dk, salt(5)), h)
 		mustErr(t, err, "thief re-escalates")
@@ -705,7 +715,7 @@ func TestThreat3KeyAndXpubThiefOverturnedByAncestor(t *testing.T) {
 	}
 	// the same answer one block later would have been too late
 	r = newR(t)
-	r.ownerCommit(t, tvAddr00, a, ak, salt(1), 90)
+	r.xpubOnlyCommit(t, tvAddr00, a, ak, salt(1), 90)
 	r.ownerCommit(t, bob, b, bk, salt(2), 100)
 	_, err = r.SealWithXpub(xpubIn(tvAddr00, a, ak, salt(1)), 106)
 	mustOK(t, err, "thief seals again")
@@ -713,8 +723,9 @@ func TestThreat3KeyAndXpubThiefOverturnedByAncestor(t *testing.T) {
 	mustErrHas(t, err, "final", "ancestor proof at D2 is too late")
 }
 
-// The ancestor commit binds the ancestor secret: an xpub commit, a commit with another k, c,
-// account or index, or no commit at all does not open Escalate.
+// The ancestor commit binds the ancestor secret: an xpub commit, a commit with another k, c or
+// salt, or no commit at all does not open Escalate. Account and index are not in the commit (R9):
+// a wrong account or index fails the proof, and the owner's retry with the right ones reuses it.
 func TestEscalateNeedsItsOwnCommit(t *testing.T) {
 	b, bk := roots(sgB)
 	r := newR(t)
@@ -723,10 +734,8 @@ func TestEscalateNeedsItsOwnCommit(t *testing.T) {
 	_, err = r.Escalate(escIn(bob, b, bk, salt(1)), 110)
 	mustErrHas(t, err, "no commit", "an xpub commit does not serve Escalate")
 	for _, h := range []string{
-		ancCommitHex(tvAddr00, b, bk, salt(1), tvAtkKCoin, tvAtkCCoin, 0, 0), // someone else's k, c
-		ancCommitHex(tvAddr00, b, bk, salt(1), tvKCoin, tvCCoin, 1, 0),       // other account
-		ancCommitHex(tvAddr00, b, bk, salt(1), tvKCoin, tvCCoin, 0, 1),       // other index
-		ancCommitHex(tvAddr00, b, bk, salt(9), tvKCoin, tvCCoin, 0, 0),       // other salt
+		ancCommitHex(tvAddr00, b, bk, salt(1), tvAtkKCoin, tvAtkCCoin), // someone else's k, c
+		ancCommitHex(tvAddr00, b, bk, salt(9), tvKCoin, tvCCoin),       // other salt
 	} {
 		r.Commit(bob, h, 100)
 	}
@@ -735,8 +744,12 @@ func TestEscalateNeedsItsOwnCommit(t *testing.T) {
 	r.ancCommit(t, bob, b, bk, salt(1), 100)
 	_, err = r.Escalate(escIn(bob, b, bk, salt(1)), 104)
 	mustErrHas(t, err, "too recent", "N-1 old")
+	wrong := escIn(bob, b, bk, salt(1))
+	wrong.Index = 1
+	_, err = r.Escalate(wrong, 105)
+	mustErrHas(t, err, "ancestor proof failed", "a wrong index fails the proof")
 	_, err = r.Escalate(escIn(bob, b, bk, salt(1)), 105)
-	mustOK(t, err, "N old")
+	mustOK(t, err, "N old: the corrected retry reuses the same commit")
 	// and the xpub path refuses an ancestor commit
 	r2 := newR(t)
 	r2.ancCommit(t, bob, b, bk, salt(1), 100)
@@ -752,7 +765,7 @@ func TestNoCommitLadderFreeze(t *testing.T) {
 	r := newR(t)
 	for i := 0; i < 30; i++ {
 		x := fill32(byte(0x80 + i))
-		r.ownerCommit(t, tvAddr00, x, x, salt(byte(i%200)), int64(1+i))
+		r.ownerCommit(t, tvAddr00, x, x, salt(byte(i%200)), int64(51+i))
 	}
 	r.ownerCommit(t, bob, b, bk, salt(2), 50)
 	_, err := r.SealWithKey(keyIn(tvAddr00, a, ak), 100)
@@ -884,7 +897,9 @@ func TestEventsAndPaging(t *testing.T) {
 	if len(r.Events(1, 10)) != 1 || len(r.Events(2, 10)) != 0 {
 		t.Fatal("event paging")
 	}
-	_, err = r.SealWithKey(keyIn(tvAddr01, a, ak), 100)
+	// the same roots on a second address are refused (R11), so the second account gets its own
+	c, ck := roots(sgC)
+	_, err = r.SealWithKey(keyIn(tvAddr01, c, ck), 100)
 	mustOK(t, err, "second account")
 	if got := r.Sealed(0, 1); len(got) != 1 || got[0] != tvAddr00 {
 		t.Fatal("sealed paging")

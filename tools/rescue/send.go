@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/gnolang/gno/tm2/pkg/amino"
+	abci "github.com/gnolang/gno/tm2/pkg/bft/abci/types"
 	"github.com/gnolang/gno/tm2/pkg/crypto"
 	"github.com/gnolang/gno/tm2/pkg/crypto/secp256k1"
 	"github.com/gnolang/gno/tm2/pkg/std"
@@ -164,6 +165,42 @@ func ugnotIn(coins string) int64 {
 func (r *rpcClient) qeval(pkg, expr string) (string, error) {
 	b, err := r.query("vm/qeval", []byte(pkg+"."+expr))
 	return string(b), err
+}
+
+// simResult is what the node answers for a simulated transaction: the gas the messages used, and the
+// reason the node gives when they would fail (empty when they would run).
+type simResult struct {
+	gasUsed int64
+	refused string
+}
+
+// simulate runs a signed transaction through the node's .app/simulate query (it executes the messages
+// without committing them). Nothing is broadcast. A message that would fail comes back with refused set.
+func (r *rpcClient) simulate(tx []byte) (simResult, error) {
+	var out struct {
+		Response struct {
+			Value string `json:"Value"`
+		} `json:"response"`
+	}
+	if err := r.call("abci_query", map[string]string{"path": ".app/simulate", "data": base64.StdEncoding.EncodeToString(tx)}, &out); err != nil {
+		return simResult{}, err
+	}
+	raw, err := base64.StdEncoding.DecodeString(out.Response.Value)
+	if err != nil {
+		return simResult{}, errors.New("unexpected simulation answer from the RPC")
+	}
+	var dt abci.ResponseDeliverTx
+	if err := amino.Unmarshal(raw, &dt); err != nil {
+		return simResult{}, errors.New("unexpected simulation answer from the RPC: " + err.Error())
+	}
+	res := simResult{gasUsed: dt.GasUsed}
+	if dt.Error != nil {
+		res.refused = strings.TrimSpace(dt.Log)
+		if res.refused == "" {
+			res.refused = dt.Error.Error()
+		}
+	}
+	return res, nil
 }
 
 type broadcastResult struct {

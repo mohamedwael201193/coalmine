@@ -78,7 +78,7 @@ func Tip(cur realm, to address) {
 // proof is 33,152 bytes (a base64 transaction argument). Anyone may submit it;
 // the signature is the authority and is spent once.
 func Withdraw(cur realm, addr, to address, amount, leaf int64, proof []byte) {
-	if len(unsafe.OriginSend()) != 0 {
+	if cur.Previous().IsUserCall() && len(unsafe.OriginSend()) != 0 { // rule C: a realm that calls in may forward coins
 		panic("Withdraw takes no coins: send none")
 	}
 	if !to.IsValid() || amount <= 0 {

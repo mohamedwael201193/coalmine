@@ -19,6 +19,7 @@ var (
 	sgOwner = newSigner("owner", 0, 1, 2, 3, 63)
 	sgNext  = newSigner("owner-next", 0, 1, 63)
 	sgPlain = newSigner("plain", 0, 1)
+	sgOwner10 = newSigner("owner-10", 0, 1, 2, 3, 63) // the owner's second account (tvAddr10) has roots of its own (R11)
 
 	ownerSalt = fill32(0x51)
 	thiefSalt = fill32(0x52)
@@ -335,19 +336,20 @@ func TestEscalatePrepare(cur realm, t *testing.T) {
 	// a fresh account (tvAddr10 is m/44'/118'/1'/0/0) sealed hostile by key, answered by Escalate from a relayer
 	as(tvAddr10)
 	testing.SetRealm(testing.NewUserRealm(tvAddr10))
-	tsha, tkec := roots(sgThief)
+	// the thief's roots of tvAddr00 are bound to that address for good (R11): this one needs roots of its own
+	tsha, tkec := roots(newSigner("thief-10", 0, 1))
 	SealWithKey(cross(cur), tsha, tkec)
-	osha, okec := roots(sgOwner)
+	osha, okec := roots(sgOwner10)
 	as(alice)
 	testing.SetRealm(testing.NewUserRealm(alice))
-	Commit(cross(cur), ancCommitHex(tvAddr10, osha, okec, ownerSalt, tvKCoin, tvCCoin, 1, 0)) // the ancestor commit binds k, c, account, index
+	Commit(cross(cur), ancCommitHex(tvAddr10, osha, okec, ownerSalt, tvKCoin, tvCCoin)) // the ancestor commit binds the address, roots, salt, k and c
 	testing.SkipHeights(5)
 }
 
 func TestGas06Escalate(cur realm, t *testing.T) {
 	begin()
 	defer end()
-	osha, okec := roots(sgOwner)
+	osha, okec := roots(sgOwner10)
 	as(relayer)
 	testing.SetRealm(testing.NewUserRealm(relayer))
 	Escalate(cross(cur), tvAddr10, tvKCoin, tvCCoin, 1, 0, osha, okec, ownerSalt)
@@ -356,7 +358,7 @@ func TestGas06Escalate(cur realm, t *testing.T) {
 func TestEscalateEffects(cur realm, t *testing.T) {
 	begin()
 	defer end()
-	osha, _ := roots(sgOwner)
+	osha, _ := roots(sgOwner10)
 	kind, _, _, final := SealInfo(tvAddr10)
 	rs, _ := Roots(tvAddr10)
 	if kind != "ancestor" || final || rs != osha {

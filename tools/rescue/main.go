@@ -10,7 +10,7 @@
 // Where stdin holds both, the wallet words are the first line and the recovery words the second line.
 //
 //	rescue recovery-new                                                    24 fresh recovery words
-//	echo "<recovery words>" | rescue roots                                  the two Merkle roots
+//	echo "<recovery words>" | rescue roots --addr g1...                    the two Merkle roots of that account
 //	echo "<recovery words>" | rescue seal-key --addr g1... [--out tx.json]  args for coalseal.SealWithKey
 //	printf '%s\n%s\n' "<wallet>" "<recovery>" | rescue commit    --index I [--salt HEX] [--out tx.json]
 //	printf '%s\n%s\n' "<wallet>" "<recovery>" | rescue seal-xpub --index I --salt HEX   [--out tx.json]
@@ -33,6 +33,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const usage = `rescue <command> [flags]   (secret phrases on stdin, never in arguments)
@@ -40,20 +41,26 @@ const usage = `rescue <command> [flags]   (secret phrases on stdin, never in arg
   (no command, in a terminal or by double-click)   guided mode: one question at a time
 
   recovery-new     make 24 NEW recovery words (not your wallet phrase). Write them down offline.
-  roots            recovery words on stdin: the SHA-256 and Keccak-256 Merkle roots of 64 one-time keys
-  seal-key         recovery words: args for coalseal.SealWithKey (one click from the wallet; reveals nothing about the seed)
+  roots            recovery words + --addr G: the SHA-256 and Keccak-256 roots of the 64 one-time keys of that account
+  seal-key         recovery words + --addr G: args for coalseal.SealWithKey (one click from the wallet; reveals nothing about the seed)
   commit           wallet line + recovery line: commit hash h  -> coalseal.Commit
   seal-xpub        wallet + recovery, --salt: args for coalseal.SealWithXpub (xpub proof; must be sent BY the account)  (alias: seal)
-  escalate         wallet + recovery, --salt: args for coalseal.Escalate (REVEALS the m/44'/118' key!)
-  rotate           old recovery line + new recovery line, --addr --leaf --epoch: args for coalseal.Rotate
-  authorize        recovery words, --addr --consumer --payload --leaf --epoch: one-time proof for coalseal.Authorize (base64)
-  spend            recovery words, --addr --consumer coalvault|coaltips --to --amount --leaf --epoch --out: unsigned MsgCall
+  escalate         wallet + recovery, --salt: args for coalseal.Escalate (REVEALS the m/44'/118' key!). The chain simulates
+                   it first; nothing is printed if the chain would refuse it
+  rotate           old recovery line + new recovery line, --addr: args for coalseal.Rotate (signs with leaf 63)
+  authorize        recovery words, --addr --consumer --payload --leaf: one-time proof for coalseal.Authorize (base64)
+  spend            recovery words, --addr --consumer coalvault|coaltips --to --amount --leaf --out: unsigned MsgCall
                    of Spend / Withdraw; the proof is ~44 KB of base64, so use --out
   derive           wallet words: address, account xpub; coin key with --ancestor
 
 common: --registry (default coalseal) --consumer (default coalvault) --owner (default ` + deployer + `)
         --chain-id (default onyx-1; gnoland-1 for mainnet) --remote RPC --json --out FILE (unsigned gnokey tx)
-        --addr G (the sealed account) --epoch E (rotations done so far; see SealInfo, default 0)
+        --addr G (the sealed account) --epoch E (rotations done so far; checked against the chain, default 0)
+
+Keys are made per account and per rotation epoch: the same recovery words give other keys on every account.
+Commands that sign or reveal first read the chain (public data only) and refuse when they cannot check it.
+The local ledger file next to the tool records every one-time key signed with a set of words; a leaf is never
+signed twice for different messages.
 `
 
 var stdin io.Reader = os.Stdin
@@ -150,12 +157,29 @@ func phrases(wallet bool, n int) (walletWords string, recovery []string, err err
 	return walletWords, lines, nil
 }
 
-func lamportOf(words string) (*Lamport, error) {
+// openKeys derives the one-time keys of addr at a rotation epoch from the recovery words, and records
+// the account in the local ledger of these words. A second account with the same words is warned about.
+func openKeys(words, addr string, epoch int) (*Lamport, error) {
 	seed, err := recoverySeed(words)
 	if err != nil {
 		return nil, err
 	}
-	return newLamport(seed)
+	l, err := newLamport(seed, addr, epoch)
+	if err != nil {
+		return nil, err
+	}
+	led, err := loadLedger(seed)
+	if err != nil {
+		return nil, err
+	}
+	warn, err := led.note(addr)
+	if err != nil {
+		return nil, err
+	}
+	if warn != "" {
+		fmt.Fprintln(stderr, warn)
+	}
+	return l, nil
 }
 
 func run(args []string) error {
@@ -270,15 +294,10 @@ func cmdRecoveryNew(args []string) error {
 	if err != nil {
 		return err
 	}
-	l, err := lamportOf(w)
-	if err != nil {
-		return err
-	}
 	emit(c.asJSON, [][2]string{
 		{"recovery_words", w},
-		{"root_sha", hx(l.RootSha)},
-		{"root_kec", hx(l.RootKec)},
-		{"note", "24 NEW words. Write them on paper, offline. They are NOT your wallet phrase; never type them into a website."},
+		{"note", "24 NEW words. Write them on paper, offline. They are NOT your wallet phrase; never type them into a website. " +
+			"The roots are made per account: run roots --addr with these words."},
 	})
 	return nil
 }
@@ -325,18 +344,23 @@ func cmdRoots(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if err := c.needAddr(); err != nil {
+		return err
+	}
 	_, rec, err := phrases(false, 1)
 	if err != nil {
 		return err
 	}
-	l, err := lamportOf(rec[0])
+	l, err := openKeys(rec[0], c.addr, c.epoch)
 	if err != nil {
 		return err
 	}
 	emit(c.asJSON, [][2]string{
+		{"address", c.addr},
+		{"epoch", strconv.Itoa(c.epoch)},
 		{"root_sha", hx(l.RootSha)},
 		{"root_kec", hx(l.RootKec)},
-		{"note", "the two Merkle roots of 64 one-time keys (SHA-256 tree and Keccak-256 tree); never sign two messages with one leaf"},
+		{"note", "the two Merkle roots of the 64 one-time keys of this account (SHA-256 tree and Keccak-256 tree); never sign two messages with one leaf"},
 	})
 	return nil
 }
@@ -347,20 +371,21 @@ func cmdSealKey(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if err := c.needAddr(); err != nil {
+		return err
+	}
+	if c.epoch != 0 {
+		return errors.New("a new seal is at epoch 0: --epoch must not be given to seal-key")
+	}
 	_, rec, err := phrases(false, 1)
 	if err != nil {
 		return err
 	}
-	l, err := lamportOf(rec[0])
+	l, err := openKeys(rec[0], c.addr, 0)
 	if err != nil {
 		return err
 	}
-	kv := [][2]string{{"root_sha", hx(l.RootSha)}, {"root_kec", hx(l.RootKec)}}
-	if c.out != "" {
-		if err := c.needAddr(); err != nil {
-			return err
-		}
-	}
+	kv := [][2]string{{"address", c.addr}, {"root_sha", hx(l.RootSha)}, {"root_kec", hx(l.RootKec)}}
 	more, err := c.maybeTx(c.addr, c.registryPkg(), "SealWithKey", []string{hx(l.RootSha), hx(l.RootKec)}, gasSealKey)
 	if err != nil {
 		return err
@@ -406,12 +431,12 @@ func cmdReveal(cmd string, args []string) error {
 	if err != nil {
 		return err
 	}
-	l, err := lamportOf(rec[0])
+	l, err := openKeys(rec[0], k.Addr, 0) // a seal is always made at epoch 0
 	if err != nil {
 		return err
 	}
 	hX := commitHashXpub(k.Addr, l.RootSha, l.RootKec, salt, k.XPub, k.XChain)
-	hA := commitHashAncestor(k.Addr, l.RootSha, l.RootKec, salt, k.Coin.k[:], k.Coin.c[:], uint32(c.account), uint32(c.index))
+	hA := commitHashAncestor(k.Addr, l.RootSha, l.RootKec, salt, k.Coin.k[:], k.Coin.c[:])
 	h := hX
 	if cmd == "escalate" || c.kind == "ancestor" {
 		h = hA
@@ -443,9 +468,15 @@ func cmdReveal(cmd string, args []string) error {
 		fmt.Fprintln(stderr, "!!! WARNING: Escalate publishes the COIN-LEVEL key m/44'/118' (shared with Cosmos).")
 		fmt.Fprintln(stderr, "!!! After it lands, that key is public: EVERY other account of this phrase, gno.land addresses included and Cosmos Hub, Osmosis and the rest too,")
 		fmt.Fprintln(stderr, "!!! can be sealed by strangers and drained. Move the coins out of all of them FIRST.")
+		fmt.Fprintln(stderr, "!!! The simulation below sends the coin key to --remote ("+c.remote+"): use an RPC you trust.")
 		a := []string{k.Addr, hx(k.Coin.k[:]), hx(k.Coin.c[:]), strconv.Itoa(int(c.account)), strconv.Itoa(int(c.index)), hx(l.RootSha), hx(l.RootKec), hx(salt)}
-		kv = [][2]string{{"address", k.Addr}, {"h", hx(h)}}
-		more, err := c.maybeTx(k.Addr, q, "Escalate", a, gasEscal)
+		// Simulate before anything is printed: a refused Escalate must not hand out a key for nothing.
+		sim, gas, err := simulateEscalate(&c, k, a)
+		if err != nil {
+			return err
+		}
+		kv = [][2]string{{"address", k.Addr}, {"h", hx(h)}, {"gas_simulated", strconv.FormatInt(sim, 10)}, {"gas_suggested", strconv.FormatInt(gas, 10)}}
+		more, err := c.maybeTx(k.Addr, q, "Escalate", a, gas)
 		if err != nil {
 			return err
 		}
@@ -456,8 +487,10 @@ func cmdReveal(cmd string, args []string) error {
 }
 
 // signProof signs payload with leaf under l's roots for the (registry, consumer, addr, epoch) context and
-// self-checks it. It returns the proof bytes and the signed message.
-func signProof(c *common, l *Lamport, consumerPath string, leaf int, payload string) ([]byte, string, error) {
+// self-checks it. The leaf is recorded in the local ledger BEFORE it signs; a leaf that already signed a
+// different message is refused, and the same message gets the same bytes back. It returns the proof bytes
+// and the signed message.
+func signProof(c *common, l *Lamport, consumerPath string, leaf int, payload, kind, what string) ([]byte, string, error) {
 	if c.addr == "" {
 		return nil, "", errors.New("--addr G is required")
 	}
@@ -471,10 +504,18 @@ func signProof(c *common, l *Lamport, consumerPath string, leaf int, payload str
 	if len(payload) > maxPayload {
 		return nil, "", errors.New("payload too long (max 1024 bytes)")
 	}
-	if c.epoch < 0 {
-		return nil, "", errors.New("--epoch must be >= 0")
+	if c.epoch < 0 || l.epoch != c.epoch || l.addr != c.addr {
+		return nil, "", errors.New("internal error: the keys do not belong to this account and epoch")
 	}
 	msg := authMessage(c.chainID, c.registryPkg(), consumerPath, c.addr, hx(l.RootSha), hx(l.RootKec), c.epoch, leaf, payload)
+	led, err := loadLedger(l.seed)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := led.record(ledgerEntry{Address: c.addr, Epoch: c.epoch, Leaf: leaf, Kind: kind, Message: msg, What: what,
+		Saved: time.Now().UTC().Format(time.RFC3339)}); err != nil {
+		return nil, "", err
+	}
 	proof, err := l.Sign(leaf, []byte(msg))
 	if err != nil {
 		return nil, "", err
@@ -487,14 +528,73 @@ func signProof(c *common, l *Lamport, consumerPath string, leaf int, payload str
 
 func b64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
 
+// readySeal reads the chain (public data only) for the seal of c.addr and returns the keys of the words
+// at the sealed epoch. It refuses unless the seal is FINAL, the epoch matches --epoch, the words derive
+// the sealed roots, and leaf (when 0..63) is unused on chain.
+func readySeal(c *common, rec string, leaf int) (*Lamport, chainAPI, error) {
+	ch := openChain(c.remote)
+	reg := c.registryPkg()
+	sealed, err := ch.qeval(reg, `IsSealed("`+c.addr+`")`)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !isTrue(sealed) {
+		return nil, nil, errors.New(c.addr + " has no FINAL seal in " + reg + ", so no one-time key of it can be used")
+	}
+	epoch, err := sealEpoch(ch, reg, c.addr)
+	if err != nil {
+		return nil, nil, err
+	}
+	if c.epoch != epoch {
+		return nil, nil, fmt.Errorf("this seal is at epoch %d (rotations so far): pass --epoch %d", epoch, epoch)
+	}
+	l, err := openKeys(rec, c.addr, epoch)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := checkWords(ch, reg, l); err != nil {
+		return nil, nil, err
+	}
+	if leaf >= 0 && leaf < lLeaves {
+		used, err := ch.qeval(reg, fmt.Sprintf(`LeafUsed("%s", %d)`, c.addr, leaf))
+		if err != nil {
+			return nil, nil, err
+		}
+		if isTrue(used) {
+			return nil, nil, fmt.Errorf("one-time key #%d is already used on chain: choose another leaf", leaf)
+		}
+	}
+	return l, ch, nil
+}
+
+// simulateEscalate signs the Escalate call with the account's own key and asks the node to run it.
+// It returns the gas it used and the gas to put in the transaction (with a margin). A refused Escalate is an error.
+func simulateEscalate(c *common, k *Keys, args []string) (int64, int64, error) {
+	ch := openChain(c.remote)
+	acc, err := ch.account(k.Addr)
+	if err != nil {
+		return 0, 0, errors.New("Escalate is simulated before it is printed, so the account must exist on chain (it must have received GNOT once): " + err.Error())
+	}
+	probe, err := buildSignedCall(k.Leaf.k, c.chainID, acc.accNum, acc.seq, c.registryPkg(), "Escalate", args, gasEscal)
+	if err != nil {
+		return 0, 0, err
+	}
+	sim, err := ch.simulate(probe)
+	if err != nil {
+		return 0, 0, fmt.Errorf("the chain could not simulate Escalate, so none was printed: %v", err)
+	}
+	if sim.refused != "" {
+		return 0, 0, fmt.Errorf("the chain would refuse this Escalate, so none was printed and no key was revealed by this tool: %s", sim.refused)
+	}
+	return sim.gasUsed, gasMargin(sim.gasUsed), nil
+}
+
 func cmdRotate(args []string) error {
 	var c common
 	fs := c.flags("rotate")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	leaf := new(int)
-	*leaf = rotateLeaf // the one-time leaf reserved for Rotate
 	if err := c.needAddr(); err != nil {
 		return err
 	}
@@ -502,22 +602,34 @@ func cmdRotate(args []string) error {
 	if err != nil {
 		return err
 	}
-	old, err := lamportOf(rec[0])
+	const leaf = rotateLeaf // the one-time leaf reserved for Rotate
+	old, ch, err := readySeal(&c, rec[0], leaf)
 	if err != nil {
 		return err
 	}
-	nw, err := lamportOf(rec[1])
+	// the new roots take effect at the next epoch, so they are derived for it
+	nw, err := openKeys(rec[1], c.addr, c.epoch+1)
 	if err != nil {
 		return err
 	}
-	proof, msg, err := signProof(&c, old, c.registryPkg(), *leaf, rotatePayload(hx(nw.RootSha), hx(nw.RootKec)))
+	reg := c.registryPkg()
+	for _, root := range []string{hx(nw.RootSha), hx(nw.RootKec)} {
+		used, err := ch.qeval(reg, fmt.Sprintf(`RootUsed("%s")`, root))
+		if err != nil {
+			return err
+		}
+		if isTrue(used) {
+			return errors.New("these new roots were bound before (to this or another account): a rotation needs brand-new recovery words")
+		}
+	}
+	proof, msg, err := signProof(&c, old, reg, leaf, rotatePayload(hx(nw.RootSha), hx(nw.RootKec)), "rotate", "rotate to new roots")
 	if err != nil {
 		return err
 	}
-	a := []string{c.addr, hx(nw.RootSha), hx(nw.RootKec), strconv.Itoa(*leaf), b64(proof)}
+	a := []string{c.addr, hx(nw.RootSha), hx(nw.RootKec), strconv.Itoa(leaf), b64(proof)}
 	kv := [][2]string{{"address", c.addr}, {"message", msg}, {"new_root_sha", hx(nw.RootSha)}, {"new_root_kec", hx(nw.RootKec)},
-		{"warning", "leaf " + strconv.Itoa(*leaf) + " of the old roots is now spent; the new roots start with 64 fresh leaves"}}
-	more, err := c.maybeTx(c.addr, c.registryPkg(), "Rotate", a, gasProof)
+		{"warning", "leaf " + strconv.Itoa(leaf) + " of the old roots is now spent; the new roots start with 64 fresh leaves"}}
+	more, err := c.maybeTx(c.addr, reg, "Rotate", a, gasProof)
 	if err != nil {
 		return err
 	}
@@ -529,22 +641,25 @@ func cmdRotate(args []string) error {
 func cmdAuthorize(args []string) error {
 	var c common
 	fs := c.flags("authorize")
-	leaf := fs.Int("leaf", -1, "one-time leaf 0..63 (never reuse)")
+	leaf := fs.Int("leaf", -1, "one-time leaf 0..62 (never reuse)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if c.payload == "" {
 		return errors.New("authorize needs --payload TEXT")
 	}
+	if err := c.needAddr(); err != nil {
+		return err
+	}
 	_, rec, err := phrases(false, 1)
 	if err != nil {
 		return err
 	}
-	l, err := lamportOf(rec[0])
+	l, _, err := readySeal(&c, rec[0], *leaf)
 	if err != nil {
 		return err
 	}
-	proof, msg, err := signProof(&c, l, c.pkg(), *leaf, c.payload)
+	proof, msg, err := signProof(&c, l, c.pkg(), *leaf, c.payload, "authorize", c.payload)
 	if err != nil {
 		return err
 	}
@@ -576,7 +691,7 @@ func cmdSpend(args []string) error {
 	fs := c.flags("spend")
 	to := fs.String("to", "", "recipient g1 address")
 	amount := fs.Int64("amount", 0, "ugnot")
-	leaf := fs.Int("leaf", -1, "one-time leaf 0..63 (never reuse)")
+	leaf := fs.Int("leaf", -1, "one-time leaf 0..62 (never reuse)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -598,11 +713,11 @@ func cmdSpend(args []string) error {
 	if err != nil {
 		return err
 	}
-	l, err := lamportOf(rec[0])
+	l, _, err := readySeal(&c, rec[0], *leaf)
 	if err != nil {
 		return err
 	}
-	fn, a, msg, err := spendCall(&c, l, spec, *to, *amount, *leaf)
+	fn, a, msg, err := spendCall(&c, l, spec, *to, *amount, *leaf, "spend", fmt.Sprintf("%s %d to %s", name, *amount, *to))
 	if err != nil {
 		return err
 	}
@@ -617,10 +732,11 @@ func cmdSpend(args []string) error {
 
 // spendCall signs one spend of amount ugnot to `to` with leaf and returns the consumer function, its
 // five arguments (addr, to, amount, leaf, proof base64) and the signed message.
-func spendCall(c *common, l *Lamport, spec consumerSpec, to string, amount int64, leaf int) (string, []string, string, error) {
-	proof, msg, err := signProof(c, l, c.pkg(), leaf, spec.payload(to, amount))
+func spendCall(c *common, l *Lamport, spec consumerSpec, to string, amount int64, leaf int, kind, what string) (string, []string, string, error) {
+	proof, msg, err := signProof(c, l, c.pkg(), leaf, spec.payload(to, amount), kind, what)
 	if err != nil {
 		return "", nil, "", err
 	}
 	return spec.fn, []string{c.addr, to, strconv.FormatInt(amount, 10), strconv.Itoa(leaf), b64(proof)}, msg, nil
 }
+

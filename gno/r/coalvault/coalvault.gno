@@ -63,8 +63,8 @@ func chainLabel() string {
 }
 
 // noCoins aborts a call that takes no coins when coins are attached: they would be owned by nobody.
-func noCoins() {
-	if len(unsafe.OriginSend()) != 0 {
+func noCoins(cur realm) {
+	if cur.Previous().IsUserCall() && len(unsafe.OriginSend()) != 0 { // rule C: a realm that calls in may forward coins
 		panic("this call takes no coins: send none")
 	}
 }
@@ -156,7 +156,7 @@ func DepositTo(cur realm, to address) {
 // the Hall of Thieves records (caller, to, amount, height, reason) and the call
 // returns 0.
 func Request(cur realm, to address, amount int64) int64 {
-	noCoins()
+	noCoins(cur)
 	syncTrip()
 	caller := cur.Previous().Address()
 	if isSession() {
@@ -195,7 +195,7 @@ func Request(cur realm, to address, amount int64) int64 {
 // (even provisionally) or the vault is tripped. Anyone may call. Returns "paid"
 // or "void: <reason>".
 func Settle(cur realm, id int64) string {
-	noCoins()
+	noCoins(cur)
 	if id <= 0 {
 		panic("id must be positive")
 	}
@@ -224,7 +224,7 @@ func Settle(cur realm, id int64) string {
 // Anyone may submit it (relayers welcome); the signature is the authority and
 // coalseal.Authorize panics unless it is valid, so nothing can be paid without it.
 func Spend(cur realm, addr, to address, amount, leaf int64, proof []byte) {
-	noCoins()
+	noCoins(cur)
 	if leaf < 0 || leaf >= sealcore.Leaves {
 		panic("leaf must be in 0..63")
 	}
@@ -243,7 +243,7 @@ func Spend(cur realm, addr, to address, amount, leaf int64, proof []byte) {
 
 // Sync records the canary's trip height now (anyone; also done by every write).
 func Sync(cur realm) int64 {
-	noCoins()
+	noCoins(cur)
 	syncTrip()
 	return core.TripHeight()
 }

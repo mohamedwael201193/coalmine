@@ -48,7 +48,7 @@ func TestCommitFormulaMatchesGoTool(cur realm, t *testing.T) {
 	if h != tvCommitA {
 		t.Fatal("xpub commit hash differs from the Go tool: " + h)
 	}
-	if ancCommitHex(tvAddr00, tvRootShaA, tvRootKecA, tvSalt, tvKCoin, tvCCoin, 0, 0) != tvCommitAncA {
+	if ancCommitHex(tvAddr00, tvRootShaA, tvRootKecA, tvSalt, tvKCoin, tvCCoin) != tvCommitAncA {
 		t.Fatal("ancestor commit hash differs from the Go tool")
 	}
 }

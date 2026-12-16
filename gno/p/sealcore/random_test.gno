@@ -49,7 +49,7 @@ func ckey(ri, si int) string { return strconv.Itoa(ri) + "/" + strconv.Itoa(si) 
 func commitOf(ri, si int) (string, string) {
 	sha, kec := roots(sgs[ri])
 	return commitHex(tvAddr00, sha, kec, salt(byte(si)), tvAcct0Pub, tvAcct0Chain),
-		ancCommitHex(tvAddr00, sha, kec, salt(byte(si)), tvKCoin, tvCCoin, 0, 0)
+		ancCommitHex(tvAddr00, sha, kec, salt(byte(si)), tvKCoin, tvCCoin)
 }
 
 func sameView(a, b BindingView) bool {
@@ -152,7 +152,9 @@ func runEpisode(t *testing.T, g *lcg, seed uint64, steps int, counts, okCounts m
 				switch {
 				case m.final(now): // R5
 					want = false
-				case tier <= m.tier: // R2, R3: only a strictly higher tier replaces
+				case tier > m.tier: // R2: a strictly higher tier replaces
+				case tier == TierAncestor && m.tier == TierAncestor && c < m.commitH: // R2: a strictly earlier ancestor commit
+				default: // R3: the first binding of a tier stands
 					want = false
 				}
 			}

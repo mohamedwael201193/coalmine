@@ -21,7 +21,7 @@ func TestVectorsFromGoTool(t *testing.T) {
 	if hx(h) != tvCommitA {
 		t.Fatal("xpub commit hash differs from the Go tool: " + hx(h))
 	}
-	ha := CommitHashAncestor(tvAddr00, unhex(tvRootShaA), unhex(tvRootKecA), unhex(tvSalt), unhex(tvKCoin), unhex(tvCCoin), 0, 0)
+	ha := CommitHashAncestor(tvAddr00, unhex(tvRootShaA), unhex(tvRootKecA), unhex(tvSalt), unhex(tvKCoin), unhex(tvCCoin))
 	if hx(ha) != tvCommitAncA {
 		t.Fatal("ancestor commit hash differs from the Go tool: " + hx(ha))
 	}
