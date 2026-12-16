@@ -115,17 +115,18 @@ func (e *vecEnv) common(pkg string) string {
 // roots block shared by sealcore and the realms.
 func (e *vecEnv) rootsBlock() string {
 	k0 := e.ownerAt(0, 0)
-	h := commitHash(k0.Addr, e.a.RootSha, e.a.RootKec, e.salt, k0.XPub, k0.XChain)
+	h := commitHashXpub(k0.Addr, e.a.RootSha, e.a.RootKec, e.salt, k0.XPub, k0.XChain)
+	hA := commitHashAncestor(k0.Addr, e.a.RootSha, e.a.RootKec, e.salt, k0.Coin.k[:], k0.Coin.c[:], 0, 0)
 	var b strings.Builder
 	w := func(f string, a ...any) { fmt.Fprintf(&b, f, a...) }
 	w("// recovery words A and B (public test words) and their roots\n")
 	w("const tvRootShaA = %q\nconst tvRootKecA = %q\nconst tvRootShaB = %q\nconst tvRootKecB = %q\n", hx(e.a.RootSha), hx(e.a.RootKec), hx(e.b.RootSha), hx(e.b.RootKec))
-	w("// commit of roots A by owner account 0 xpub, address 0, salt 0x42.. (checks the commit formula)\nconst tvSalt = %q\nconst tvCommitA = %q\n\n", hx(e.salt), hx(h))
+	w("// commit of roots A by owner account 0 xpub, address 0, salt 0x42.. (checks the commit formula)\nconst tvSalt = %q\nconst tvCommitA = %q\nconst tvCommitAncA = %q // ancestor commit: binds k, c, account 0, index 0\n\n", hx(e.salt), hx(h), hx(hA))
 	return b.String()
 }
 
 func (e *vecEnv) proofConst(name string, l *Lamport, registry, consumer, addr string, epoch, leaf int, payload string) string {
-	msg := authMessage(vecChain, registry, consumer, addr, hx(l.RootSha), epoch, leaf, payload)
+	msg := authMessage(vecChain, registry, consumer, addr, hx(l.RootSha), hx(l.RootKec), epoch, leaf, payload)
 	p, err := l.Sign(leaf, []byte(msg))
 	if err != nil {
 		panic(err)
@@ -208,8 +209,8 @@ func cmdVectors(args []string) error {
 		fmt.Fprintf(&b, "// account of the authorize/rotate vectors: tvAddr02, sealed to roots A with a key seal\nconst tvRegistry = %q\nconst tvConsumer = %q\n", t.registry, testConsumer)
 		fmt.Fprintf(&b, "const tvAuthPayload = %q\nconst tvAuthLeaf = 3\n\n", "spend:"+vecFresh+":5")
 		b.WriteString(e.proofConst("tvAuthProofA", e.a, t.registry, testConsumer, k2.Addr, 0, 3, "spend:"+vecFresh+":5"))
-		fmt.Fprintf(&b, "const tvRotLeaf = 4\n")
-		b.WriteString(e.proofConst("tvRotProofAB", e.a, t.registry, t.registry, k2.Addr, 0, 4, rotatePayload(hx(e.b.RootSha), hx(e.b.RootKec))))
+		fmt.Fprintf(&b, "const tvRotLeaf = 63\n")
+		b.WriteString(e.proofConst("tvRotProofAB", e.a, t.registry, t.registry, k2.Addr, 0, 63, rotatePayload(hx(e.b.RootSha), hx(e.b.RootKec))))
 		fmt.Fprintf(&b, "const tvAuthLeafB = 0\n")
 		b.WriteString(e.proofConst("tvAuthProofB", e.b, t.registry, testConsumer, k2.Addr, 1, 0, "spend:"+vecFresh+":7"))
 		if err := writeVec(t.dir, b.String()); err != nil {

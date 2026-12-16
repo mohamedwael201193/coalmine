@@ -14,6 +14,7 @@ func TestVectorSpendFromGoTool(cur realm, t *testing.T) {
 	asPaying(tvAddr02, 5000000)
 	testing.SetRealm(testing.NewUserRealm(tvAddr02))
 	Deposit(cross(cur))
+	testing.SetOriginSend(nil) // one call per transaction: no coins on the next one
 	coalseal.SealWithKey(cross(cur), tvRootShaA, tvRootKecA)
 	testing.SkipHeights(40)
 	proof, err := base64.StdEncoding.DecodeString(tvSpendProof)

@@ -16,18 +16,23 @@
 // Rules, as tested:
 //
 //	R1 SealWithKey works only when the account has no binding.
-//	R2 A tier 1 or 2 proof replaces any lower tier while that binding is not final.
-//	R3 Within tier 1 and within tier 2 the strictly earlier commit wins; a lower
-//	   tier never replaces a higher one.
+//	R2 Only a strictly HIGHER tier replaces a binding that is not final.
+//	R3 Within a tier the first binding stands: a seal is replaced at most twice
+//	   (key, xpub, ancestor) and nobody can keep restarting the window.
 //	R4 Every replacement restarts the window of the new tier.
 //	R5 After a binding is final nothing replaces it, the seed included.
-//	R6 Rotate needs a one-time signature under the current FINAL roots; the new
-//	   roots are final at once, the leaf map is cleared, tier and original
-//	   heights are kept.
+//	R6 Rotate needs a one-time signature (leaf 63, reserved for it) under the
+//	   current FINAL roots; the new roots are final at once and must never have
+//	   been used by this account, the leaf map is cleared, tier and heights stay.
+//	   Anyone may relay it: the signature is the authority.
 //	R7 A provisional binding blocks curve-key withdrawals (the vault checks
 //	   IsBound) but cannot be used to Authorize: Authorize needs a final one.
 //	R8 Every signed message names the chain, the registry, the consumer realm,
-//	   the address, the current rootSha, the rotation epoch and the leaf.
+//	   the address, the current rootSha and rootKec, the rotation epoch and the leaf.
+//
+// Commits are per tier. An xpub commit binds the xpub; an ancestor commit binds
+// the ancestor secret itself (k, c, account, index), so nobody can pre-commit
+// for tier 2 without already knowing it.
 //
 // The registry holds no coins. Never hand the *Registry to another realm.
 package sealcore
@@ -65,9 +70,14 @@ const (
 // MaxPayload is the longest payload Authorize accepts, in bytes.
 const MaxPayload = 1024
 
+// RotateLeaf is the one-time leaf reserved for Rotate. Authorize refuses it and
+// NextLeaf never offers it, so a rotation is always possible.
+const RotateLeaf = Leaves - 1
+
 // EscalateWarning must be shown wherever Escalate is offered.
-const EscalateWarning = "Escalate reveals the hardened coin-type-118 key m/44'/118' of this seed: every Cosmos-family " +
-	"account of the same seed (Cosmos Hub, Osmosis, ...) is exposed. Use it only to beat a hostile seal, then migrate those accounts."
+const EscalateWarning = "Escalate publishes the hardened coin-type-118 key m/44'/118' of this seed. Afterwards every other account of the " +
+	"same seed, gno.land addresses included and Cosmos Hub, Osmosis and the rest too, can be sealed by strangers and drained, so move the coins " +
+	"out of all of them FIRST. Use it only to beat a hostile seal."
 
 // KindName returns the kind of a tier ("" for an unknown tier).
 func KindName(tier int) string {
@@ -158,6 +168,7 @@ type Registry struct {
 	commits   *avl.Tree // hex(h) -> *commitRec
 	binds     *avl.Tree // addr -> *binding
 	events    *avl.Tree // idKey(seq) -> *eventRec
+	hist      *avl.Tree // addr+"/sha/"+root, addr+"/kec/"+root: roots this account was ever bound to
 	nextEvent uint64
 	nUsed     int // leaves burned by Authorize
 	nRotate   int
@@ -171,7 +182,7 @@ func New(cfg Config) (*Registry, error) {
 	if cfg.Instance == "" || cfg.ChainID == "" {
 		return nil, errors.New("instance and chain id required")
 	}
-	return &Registry{cfg: cfg, commits: avl.NewTree(), binds: avl.NewTree(), events: avl.NewTree()}, nil
+	return &Registry{cfg: cfg, commits: avl.NewTree(), binds: avl.NewTree(), events: avl.NewTree(), hist: avl.NewTree()}, nil
 }
 
 // Config returns a copy of the configuration.
@@ -230,11 +241,11 @@ type Totals struct {
 
 // ---------------------------------------------------------------- commit
 
-// CommitHash h = sha256("coalseal:commit:v4:" || addr_ascii || rootSha32 ||
-// rootKec32 || salt32 || digest32).
-func CommitHash(addr address, rootSha, rootKec, salt32, digest32 []byte) []byte {
+// CommitHashXpub h = sha256("coalseal:commit:v4:xpub:" || addr_ascii ||
+// rootSha32 || rootKec32 || salt32 || digest32), digest32 = XpubDigest.
+func CommitHashXpub(addr address, rootSha, rootKec, salt32, digest32 []byte) []byte {
 	buf := make([]byte, 0, len(addr)+190)
-	buf = append(buf, []byte("coalseal:commit:v4:")...)
+	buf = append(buf, []byte("coalseal:commit:v4:xpub:")...)
 	buf = append(buf, []byte(string(addr))...)
 	buf = append(buf, rootSha...)
 	buf = append(buf, rootKec...)
@@ -244,9 +255,28 @@ func CommitHash(addr address, rootSha, rootKec, salt32, digest32 []byte) []byte 
 	return s[:]
 }
 
+func be32(n uint32) []byte { return []byte{byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)} }
+
+// CommitHashAncestor h = sha256("coalseal:commit:v4:ancestor:" || addr_ascii ||
+// rootSha32 || rootKec32 || salt32 || k32 || c32 || be32(account) || be32(index)).
+// It binds the ancestor secret itself, so only someone who already holds k and c
+// can make a commit that an Escalate will accept.
+func CommitHashAncestor(addr address, rootSha, rootKec, salt32, k32, c32 []byte, account, index uint32) []byte {
+	buf := make([]byte, 0, len(addr)+260)
+	buf = append(buf, []byte("coalseal:commit:v4:ancestor:")...)
+	buf = append(buf, []byte(string(addr))...)
+	buf = append(buf, rootSha...)
+	buf = append(buf, rootKec...)
+	buf = append(buf, salt32...)
+	buf = append(buf, k32...)
+	buf = append(buf, c32...)
+	buf = append(buf, be32(account)...)
+	buf = append(buf, be32(index)...)
+	s := sha256.Sum256(buf)
+	return s[:]
+}
+
 // XpubDigest = sha256(pub33 || chain32) of the ACCOUNT-level xpub m/44'/118'/a'.
-// An ancestor reveal uses the digest of AccountXpubFromAncestor(k, c, a), so
-// one commit serves either path.
 func XpubDigest(pub33, chain32 []byte) []byte {
 	buf := make([]byte, 0, 65)
 	buf = append(buf, pub33...)
@@ -390,12 +420,12 @@ func (r *Registry) SealWithXpub(in XpubInput, now int64) (BindingView, error) {
 		return BindingView{}, errors.New("an xpub seal must be sent by the account itself (key + xpub); a relayer or third party can only Escalate")
 	}
 	digest := XpubDigest(pub, ch)
-	c, err := r.agedCommit(CommitHash(in.Addr, rs, rk, salt, digest), now)
+	c, err := r.agedCommit(CommitHashXpub(in.Addr, rs, rk, salt, digest), now)
 	if err != nil {
 		return BindingView{}, err
 	}
 	shaHex, kecHex := hex.EncodeToString(rs), hex.EncodeToString(rk)
-	if err := r.checkReplace(in.Addr, TierXpub, c.height, shaHex, kecHex, now); err != nil {
+	if err := r.checkReplace(in.Addr, TierXpub, now); err != nil {
 		return BindingView{}, err
 	}
 	if err := bip32proof.VerifyXpub(pub, ch, in.Index, in.Addr); err != nil {
@@ -445,26 +475,18 @@ func (r *Registry) Escalate(in EscalateInput, now int64) (BindingView, error) {
 		return BindingView{}, errors.New("account and index must be < 2^31")
 	}
 	shaHex, kecHex := hex.EncodeToString(rs), hex.EncodeToString(rk)
-	// cheap refusals first: final, or the same ancestor roots again
-	if b := r.get(in.Addr); b != nil {
-		if r.isFinal(b, now) {
-			return BindingView{}, errors.New("seal is final since height " + strconv.FormatInt(r.finalHeight(b), 10))
-		}
-		if b.tier == TierAncestor && b.rootSha == shaHex && b.rootKec == kecHex {
-			return BindingView{}, errors.New("already sealed to these roots by an ancestor proof")
-		}
+	// cheap refusals first: final, or already at the top tier
+	if err := r.checkReplace(in.Addr, TierAncestor, now); err != nil {
+		return BindingView{}, err
+	}
+	// the commit binds the ancestor secret itself, so it is looked up BEFORE the expensive derivation
+	c, err := r.agedCommit(CommitHashAncestor(in.Addr, rs, rk, salt, k, cc, in.Account, in.Index), now)
+	if err != nil {
+		return BindingView{}, err
 	}
 	pub, ch, err := bip32proof.AccountXpubFromAncestor(k, cc, in.Account)
 	if err != nil {
 		return BindingView{}, errors.New("ancestor proof failed: " + err.Error())
-	}
-	digest := XpubDigest(pub, ch)
-	c, err := r.agedCommit(CommitHash(in.Addr, rs, rk, salt, digest), now)
-	if err != nil {
-		return BindingView{}, err
-	}
-	if err := r.checkReplace(in.Addr, TierAncestor, c.height, shaHex, kecHex, now); err != nil {
-		return BindingView{}, err
 	}
 	if err := bip32proof.VerifyXpub(pub, ch, in.Index, in.Addr); err != nil {
 		return BindingView{}, errors.New("ancestor proof failed: " + err.Error())
@@ -475,9 +497,9 @@ func (r *Registry) Escalate(in EscalateInput, now int64) (BindingView, error) {
 	}, now), nil
 }
 
-// checkReplace applies R2, R3 and R5 for a tier 1 or 2 candidate whose commit
-// has height commitHeight. It changes nothing.
-func (r *Registry) checkReplace(addr address, tier int, commitHeight int64, shaHex, kecHex string, now int64) error {
+// checkReplace applies R2, R3 and R5: nothing replaces a final binding, and
+// only a strictly higher tier replaces one that is not final. It changes nothing.
+func (r *Registry) checkReplace(addr address, tier int, now int64) error {
 	b := r.get(addr)
 	if b == nil {
 		return nil
@@ -485,17 +507,10 @@ func (r *Registry) checkReplace(addr address, tier int, commitHeight int64, shaH
 	if r.isFinal(b, now) { // R5
 		return errors.New("seal is final since height " + strconv.FormatInt(r.finalHeight(b), 10))
 	}
-	if b.tier > tier { // R3: a lower tier never replaces a higher one
-		return errors.New("the existing " + KindName(b.tier) + " seal outranks an " + KindName(tier) + " proof")
+	if tier <= b.tier { // R2, R3: only a strictly higher tier replaces; the first binding of a tier stands
+		return errors.New("the existing " + KindName(b.tier) + " seal can only be replaced by a higher tier than " + KindName(b.tier))
 	}
-	if b.rootSha == shaHex && b.rootKec == kecHex && b.tier == tier {
-		return errors.New("already sealed to these roots")
-	}
-	if b.tier == tier && commitHeight >= b.commitHeight { // R3: same tier, strictly earlier commit wins
-		return errors.New("the existing " + KindName(b.tier) + " seal has an earlier or equal commit (height " +
-			strconv.FormatInt(b.commitHeight, 10) + "); only a higher tier can override it")
-	}
-	return nil // b.tier < tier (R2), or same tier with a strictly earlier commit (R3)
+	return nil
 }
 
 // bind stores nb for addr (R4: its window starts now) and logs the event.
@@ -504,16 +519,20 @@ func (r *Registry) bind(addr address, nb *binding, now int64) BindingView {
 	if old := r.get(addr); old != nil {
 		replacedKind, replacedRoot = KindName(old.tier), old.rootSha
 		nb.overrides = old.overrides + 1
-		if old.rootSha == nb.rootSha && old.rootKec == nb.rootKec {
-			nb.leaves = old.leaves
-		}
 	}
 	r.binds.Set(string(addr), nb)
+	r.remember(addr, nb.rootSha, nb.rootKec)
 	r.logEvent(&eventRec{
 		height: now, addr: addr, kind: KindName(nb.tier), rootSha: nb.rootSha, commitHeight: nb.commitHeight,
 		claimer: nb.claimer, replacedKind: replacedKind, replacedRoot: replacedRoot,
 	})
 	return r.view(nb, now)
+}
+
+// remember records roots this account was bound to (Rotate refuses them forever).
+func (r *Registry) remember(addr address, rootSha, rootKec string) {
+	r.hist.Set(string(addr)+"/sha/"+rootSha, "")
+	r.hist.Set(string(addr)+"/kec/"+rootKec, "")
 }
 
 func (r *Registry) logEvent(e *eventRec) {
@@ -526,13 +545,13 @@ func (r *Registry) logEvent(e *eventRec) {
 
 // AuthMessage is the exact text whose digest a leaf signs (R8):
 //
-//	coalseal:authorize:v4:<chain_id>:<registry path>:<consumer realm path>:<addr>:<rootSha hex>:<epoch>:<leaf>:<payload>
+//	coalseal:authorize:v4:<chain_id>:<registry path>:<consumer realm path>:<addr>:<rootSha hex>:<rootKec hex>:<epoch>:<leaf>:<payload>
 //
 // The payload is last; every earlier field has a fixed alphabet without ':'
 // ambiguity, so one message has one reading.
-func AuthMessage(chainID, registry, consumer string, addr address, rootShaHex string, epoch, leaf int, payload string) string {
+func AuthMessage(chainID, registry, consumer string, addr address, rootShaHex, rootKecHex string, epoch, leaf int, payload string) string {
 	return "coalseal:authorize:v4:" + chainID + ":" + registry + ":" + consumer + ":" + string(addr) + ":" +
-		rootShaHex + ":" + strconv.Itoa(epoch) + ":" + strconv.Itoa(leaf) + ":" + payload
+		rootShaHex + ":" + rootKecHex + ":" + strconv.Itoa(epoch) + ":" + strconv.Itoa(leaf) + ":" + payload
 }
 
 // RotatePayload is the payload a rotation signs (the consumer is the registry itself).
@@ -541,9 +560,17 @@ func RotatePayload(newShaHex, newKecHex string) string {
 }
 
 // Authorize verifies one dual-tree Lamport signature of addr's FINAL binding
-// over AuthMessage(consumer, payload) and burns the leaf. On any error nothing
-// changes. Cheap checks run before the signature check.
+// over AuthMessage(consumer, payload) and burns the leaf. Leaf 63 is reserved
+// for Rotate and refused here. On any error nothing changes. Cheap checks run
+// before the signature check.
 func (r *Registry) Authorize(addr address, leaf int, consumer, payload string, proof []byte, now int64) error {
+	if leaf == RotateLeaf {
+		return errors.New("leaf 63 is reserved for Rotate")
+	}
+	return r.authorize(addr, leaf, consumer, payload, proof, now)
+}
+
+func (r *Registry) authorize(addr address, leaf int, consumer, payload string, proof []byte, now int64) error {
 	if leaf < 0 || leaf >= Leaves {
 		return errors.New("leaf must be in 0..63")
 	}
@@ -568,7 +595,7 @@ func (r *Registry) Authorize(addr address, leaf int, consumer, payload string, p
 	if err != nil {
 		return errors.New("internal: bad stored root")
 	}
-	msg := AuthMessage(r.cfg.ChainID, r.cfg.Instance, consumer, addr, b.rootSha, b.epoch, leaf, payload)
+	msg := AuthMessage(r.cfg.ChainID, r.cfg.Instance, consumer, addr, b.rootSha, b.rootKec, b.epoch, leaf, payload)
 	if err := lamport2.Check([]byte(msg), leaf, proof, rs, rk); err != nil {
 		return errors.New("lamport signature rejected: " + err.Error())
 	}
@@ -577,27 +604,28 @@ func (r *Registry) Authorize(addr address, leaf int, consumer, payload string, p
 	return nil
 }
 
-// RotateInput is a Rotate request. Anyone may relay it; the signature is the authority.
+// RotateInput is a Rotate request. Anyone may relay it, session keys included:
+// the signature is the authority.
 type RotateInput struct {
-	Caller      address
-	IsSession   bool
-	Addr        address
-	NewShaHex   string
-	NewKecHex   string
-	Leaf        int
-	Proof       []byte
+	Caller    address
+	Addr      address
+	NewShaHex string
+	NewKecHex string
+	Leaf      int // must be RotateLeaf (63)
+	Proof     []byte
 }
 
 // Rotate (R6) replaces the roots of a FINAL binding by new ones, authorised by
-// a one-time signature of the current roots over RotatePayload. The new roots
-// are final at once, the leaf map is cleared and the epoch advances, so no
-// older signature can be replayed (R8). Tier, bindHeight and commit stay.
+// a one-time signature of leaf 63 of the current roots over RotatePayload. The
+// new roots are final at once, must never have been used by this account (either
+// tree), the leaf map is cleared and the epoch advances, so no older signature
+// can be replayed (R8). Tier, bindHeight and commit stay.
 func (r *Registry) Rotate(in RotateInput, now int64) (BindingView, error) {
-	if in.IsSession {
-		return BindingView{}, errors.New("rotating needs the master key (session keys refused)")
-	}
 	if !in.Addr.IsValid() {
 		return BindingView{}, errors.New("invalid address")
+	}
+	if in.Leaf != RotateLeaf {
+		return BindingView{}, errors.New("Rotate must be signed with leaf 63, the leaf reserved for it")
 	}
 	ns, nk, err := decodeRoots(in.NewShaHex, in.NewKecHex)
 	if err != nil {
@@ -608,10 +636,10 @@ func (r *Registry) Rotate(in RotateInput, now int64) (BindingView, error) {
 	if b == nil {
 		return BindingView{}, errors.New("account is not sealed")
 	}
-	if b.rootSha == newSha || b.rootKec == newKec {
-		return BindingView{}, errors.New("both new roots must differ from the current roots")
+	if r.hist.Has(string(in.Addr)+"/sha/"+newSha) || r.hist.Has(string(in.Addr)+"/kec/"+newKec) {
+		return BindingView{}, errors.New("this account has already used one of these roots: a rotation needs two brand-new roots (new recovery words)")
 	}
-	if err := r.Authorize(in.Addr, in.Leaf, r.cfg.Instance, RotatePayload(newSha, newKec), in.Proof, now); err != nil {
+	if err := r.authorize(in.Addr, in.Leaf, r.cfg.Instance, RotatePayload(newSha, newKec), in.Proof, now); err != nil {
 		return BindingView{}, err
 	}
 	oldSha := b.rootSha
@@ -620,6 +648,7 @@ func (r *Registry) Rotate(in RotateInput, now int64) (BindingView, error) {
 	b.epoch++
 	b.overrides++
 	r.nRotate++
+	r.remember(in.Addr, newSha, newKec)
 	r.logEvent(&eventRec{
 		height: now, addr: in.Addr, kind: "rotate", rootSha: newSha, commitHeight: b.commitHeight,
 		claimer: in.Caller, replacedKind: KindName(b.tier), replacedRoot: oldSha,
@@ -653,14 +682,14 @@ func (r *Registry) LeafUsed(addr address, leaf int) bool {
 	return b != nil && leaf >= 0 && leaf < Leaves && b.leaves&(uint64(1)<<uint(leaf)) != 0
 }
 
-// NextLeaf is the lowest unused leaf of addr's binding, or -1 if none is bound
-// or all 64 are used.
+// NextLeaf is the lowest unused leaf 0..62 of addr's binding (63 is reserved for Rotate), or -1 if none is bound
+// or all 63 usable ones are used.
 func (r *Registry) NextLeaf(addr address) int {
 	b := r.get(addr)
 	if b == nil {
 		return -1
 	}
-	for i := 0; i < Leaves; i++ {
+	for i := 0; i < RotateLeaf; i++ {
 		if b.leaves&(uint64(1)<<uint(i)) == 0 {
 			return i
 		}

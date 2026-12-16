@@ -56,5 +56,9 @@ func fill32(c byte) string {
 }
 
 func commitHex(addr address, shaHex, kecHex, saltHex, pubHex, chainHex string) string {
-	return hx(sealcore.CommitHash(addr, unhex(shaHex), unhex(kecHex), unhex(saltHex), sealcore.XpubDigest(unhex(pubHex), unhex(chainHex))))
+	return hx(sealcore.CommitHashXpub(addr, unhex(shaHex), unhex(kecHex), unhex(saltHex), sealcore.XpubDigest(unhex(pubHex), unhex(chainHex))))
+}
+
+func ancCommitHex(addr address, shaHex, kecHex, saltHex, kHex, cHex string, account, index uint32) string {
+	return hx(sealcore.CommitHashAncestor(addr, unhex(shaHex), unhex(kecHex), unhex(saltHex), unhex(kHex), unhex(cHex), account, index))
 }

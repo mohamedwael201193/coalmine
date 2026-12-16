@@ -78,6 +78,9 @@ func Tip(cur realm, to address) {
 // proof is 33,152 bytes (a base64 transaction argument). Anyone may submit it;
 // the signature is the authority and is spent once.
 func Withdraw(cur realm, addr, to address, amount, leaf int64, proof []byte) {
+	if len(unsafe.OriginSend()) != 0 {
+		panic("Withdraw takes no coins: send none")
+	}
 	if !to.IsValid() || amount <= 0 {
 		panic("Withdraw: valid destination and positive amount required")
 	}
@@ -105,6 +108,9 @@ func Render(path string) string {
 	path = strings.Trim(path, "/")
 	if strings.HasPrefix(path, "account/") {
 		a := address(strings.TrimPrefix(path, "account/"))
+		if !a.IsValid() {
+			return "# Not found\n\nThat is not a valid gno.land address.\n"
+		}
 		kind, _, finalAt, final := coalseal.SealInfo(a)
 		st := "no seal in coalseal"
 		if kind != "" {

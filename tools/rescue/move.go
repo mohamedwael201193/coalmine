@@ -181,7 +181,7 @@ func moveCoins(wallet, recovery string, k *Keys, idx int) error {
 	c.epoch = int(ep64)
 	lf := loadLeaves(k.Addr)
 	leaf := -1
-	for i := 0; i < lLeaves && leaf < 0; i++ {
+	for i := 0; i < rotateLeaf && leaf < 0; i++ {
 		if slices.Contains(lf.Used, i) {
 			continue
 		}
@@ -194,7 +194,7 @@ func moveCoins(wallet, recovery string, k *Keys, idx int) error {
 		}
 	}
 	if leaf < 0 {
-		return errors.New("all 64 one-time keys of this seal are used up; rotate to new recovery words")
+		return errors.New("all 63 one-time keys of this seal are used up; rotate to new recovery words (the 64th is reserved for that)")
 	}
 	acc, err := ch.account(k.Addr)
 	fee, _ := strconv.ParseInt(strings.TrimSuffix(feeFor(gasProof), "ugnot"), 10, 64)

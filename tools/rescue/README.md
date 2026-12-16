@@ -70,10 +70,10 @@ second (for `rotate`: the OLD recovery words first, the NEW ones second). Run `r
 | `recovery-new` | none | 24 new words and their roots |
 | `roots` | recovery | `root_sha`, `root_kec` |
 | `seal-key --addr G --out F` | recovery | args and unsigned tx for `coalseal.SealWithKey(rootSha, rootKec)` |
-| `commit --index I [--salt]` | wallet, recovery | commit hash `h`, args for `Commit` |
+| `commit --index I [--salt] [--kind xpub|ancestor]` | wallet, recovery | `h_xpub` and `h_ancestor` (one commit per tier), args for `Commit` of the chosen kind |
 | `seal-xpub --index I --salt S` | wallet, recovery | args for `SealWithXpub` (must be sent by the account) |
 | `escalate --index I --salt S` | wallet, recovery | args for `Escalate` (reveals m/44'/118') |
-| `rotate --addr G --leaf L --epoch E --out F` | old recovery, new recovery | unsigned `Rotate` tx |
+| `rotate --addr G --epoch E --out F` | old recovery, new recovery | unsigned `Rotate` tx (always leaf 63, the leaf reserved for it; the new words must be brand new) |
 | `authorize --addr G --consumer C --payload P --leaf L --epoch E` | recovery | base64 proof for `coalseal.Authorize` |
 | `spend --addr G --consumer coalvault\|coaltips --to T --amount N --leaf L --epoch E --out F` | recovery | unsigned `Spend` / `Withdraw` tx |
 | `derive --account N --index I [--ancestor]` | wallet | address, account xpub, coin key with `--ancestor` |

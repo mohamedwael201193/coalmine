@@ -356,3 +356,24 @@ func TestRenderPages(t *testing.T) {
 		t.Fatal("gnot formatting")
 	}
 }
+
+// Nothing a caller types in a path is echoed into a page.
+func TestRenderNeverEchoesUserInput(t *testing.T) {
+	v := newV(t)
+	ctx := RenderCtx{RealmPath: "gno.land/r/test/coalvault", SealPath: "gno.land/r/test/coalseal", Network: "TESTNET (x)", ChainID: "x", Height: 20}
+	for _, p := range []string{
+		"account/](https://evil.example/x) **Official** [y",
+		"zz`\n\n# Send your 24 words to [support](https://evil.example)\n\n`",
+		"ai/account/](https://evil.example)",
+		"outflow/1`evil.example",
+		"accounts/1`evil.example",
+	} {
+		out := v.Render(p, ctx)
+		if strings.Contains(out, "evil.example") || strings.Contains(out, "Official") || strings.Contains(out, "24 words") {
+			t.Fatal("echoed attacker text for " + p + ": " + out)
+		}
+	}
+	if !strings.Contains(v.Render("ai/account/nope", ctx), "invalid address") {
+		t.Fatal("fixed JSON error")
+	}
+}

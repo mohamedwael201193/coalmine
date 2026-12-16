@@ -71,7 +71,7 @@ type common struct {
 	account, index           uint
 	consumer, registry, owner string
 	chainID, remote          string
-	salt, payload            string
+	salt, payload, kind      string
 	addr, caller, out        string
 	epoch                    int
 	asJSON                   bool
@@ -89,6 +89,7 @@ func (c *common) flags(name string) *flag.FlagSet {
 	fs.StringVar(&c.owner, "owner", deployer, "realm namespace address")
 	fs.StringVar(&c.chainID, "chain-id", "onyx-1", "chain id signed into messages")
 	fs.StringVar(&c.salt, "salt", "", "32-byte hex salt")
+	fs.StringVar(&c.kind, "kind", "xpub", "commit: which tier the Commit transaction is for (xpub or ancestor)")
 	fs.StringVar(&c.addr, "addr", "", "the sealed account (g1...)")
 	fs.IntVar(&c.epoch, "epoch", 0, "rotations the seal has had (coalseal.Epoch)")
 	fs.StringVar(&c.caller, "caller", "", "tx sender (default: the account address)")
@@ -409,18 +410,26 @@ func cmdReveal(cmd string, args []string) error {
 	if err != nil {
 		return err
 	}
-	h := commitHash(k.Addr, l.RootSha, l.RootKec, salt, k.XPub, k.XChain)
+	hX := commitHashXpub(k.Addr, l.RootSha, l.RootKec, salt, k.XPub, k.XChain)
+	hA := commitHashAncestor(k.Addr, l.RootSha, l.RootKec, salt, k.Coin.k[:], k.Coin.c[:], uint32(c.account), uint32(c.index))
+	h := hX
+	if cmd == "escalate" || c.kind == "ancestor" {
+		h = hA
+	}
 	q := c.registryPkg()
 	var kv [][2]string
 	switch cmd {
 	case "commit":
-		kv = [][2]string{{"address", k.Addr}, {"root_sha", hx(l.RootSha)}, {"root_kec", hx(l.RootKec)}, {"salt", hx(salt)}, {"h", hx(h)}}
+		kv = [][2]string{{"address", k.Addr}, {"root_sha", hx(l.RootSha)}, {"root_kec", hx(l.RootKec)}, {"salt", hx(salt)}, {"h_xpub", hx(hX)}, {"h_ancestor", hx(hA)}, {"h", hx(h)}}
+		if c.kind != "xpub" && c.kind != "ancestor" {
+			return errors.New("--kind must be xpub or ancestor")
+		}
 		more, err := c.maybeTx(k.Addr, q, "Commit", []string{hx(h)}, gasCommit)
 		if err != nil {
 			return err
 		}
 		kv = append(kv, more...)
-		fmt.Fprintln(stderr, "keep the salt; wait at least 5 blocks after the commit lands, then run seal-xpub (or escalate) with --salt.")
+		fmt.Fprintln(stderr, "keep the salt; wait at least 5 blocks after the commit lands, then run seal-xpub with --salt. Each tier has its OWN commit: h_xpub for seal-xpub, h_ancestor for escalate (commit it with --kind ancestor, ONLY if you may need the last resort).")
 	case "seal-xpub":
 		fmt.Fprintln(stderr, "note: SealWithXpub must be SENT BY the account itself (--caller defaults to it): the key signs the tx, the seed supplies the xpub.")
 		a := []string{k.Addr, hx(k.XPub), hx(k.XChain), strconv.Itoa(int(c.index)), hx(l.RootSha), hx(l.RootKec), hx(salt)}
@@ -432,7 +441,8 @@ func cmdReveal(cmd string, args []string) error {
 		kv = append(kv, more...)
 	case "escalate":
 		fmt.Fprintln(stderr, "!!! WARNING: Escalate publishes the COIN-LEVEL key m/44'/118' (shared with Cosmos).")
-		fmt.Fprintln(stderr, "!!! After it lands, that key is public: treat every address of this phrase, on every 118 chain, as burned; migrate them.")
+		fmt.Fprintln(stderr, "!!! After it lands, that key is public: EVERY other account of this phrase, gno.land addresses included and Cosmos Hub, Osmosis and the rest too,")
+		fmt.Fprintln(stderr, "!!! can be sealed by strangers and drained. Move the coins out of all of them FIRST.")
 		a := []string{k.Addr, hx(k.Coin.k[:]), hx(k.Coin.c[:]), strconv.Itoa(int(c.account)), strconv.Itoa(int(c.index)), hx(l.RootSha), hx(l.RootKec), hx(salt)}
 		kv = [][2]string{{"address", k.Addr}, {"h", hx(h)}}
 		more, err := c.maybeTx(k.Addr, q, "Escalate", a, gasEscal)
@@ -452,7 +462,11 @@ func signProof(c *common, l *Lamport, consumerPath string, leaf int, payload str
 		return nil, "", errors.New("--addr G is required")
 	}
 	if leaf < 0 || leaf >= lLeaves {
-		return nil, "", errors.New("--leaf must be 0..63")
+		return nil, "", errors.New("--leaf must be 0..62 (63 is reserved for rotate)")
+	}
+	isRotate := consumerPath == c.registryPkg() && strings.HasPrefix(payload, "rotate:")
+	if (leaf == rotateLeaf) != isRotate {
+		return nil, "", errors.New("leaf 63 is reserved for rotate, and rotate must use it")
 	}
 	if len(payload) > maxPayload {
 		return nil, "", errors.New("payload too long (max 1024 bytes)")
@@ -460,7 +474,7 @@ func signProof(c *common, l *Lamport, consumerPath string, leaf int, payload str
 	if c.epoch < 0 {
 		return nil, "", errors.New("--epoch must be >= 0")
 	}
-	msg := authMessage(c.chainID, c.registryPkg(), consumerPath, c.addr, hx(l.RootSha), c.epoch, leaf, payload)
+	msg := authMessage(c.chainID, c.registryPkg(), consumerPath, c.addr, hx(l.RootSha), hx(l.RootKec), c.epoch, leaf, payload)
 	proof, err := l.Sign(leaf, []byte(msg))
 	if err != nil {
 		return nil, "", err
@@ -476,10 +490,11 @@ func b64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
 func cmdRotate(args []string) error {
 	var c common
 	fs := c.flags("rotate")
-	leaf := fs.Int("leaf", -1, "unused one-time leaf 0..63 of the CURRENT roots")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	leaf := new(int)
+	*leaf = rotateLeaf // the one-time leaf reserved for Rotate
 	if err := c.needAddr(); err != nil {
 		return err
 	}

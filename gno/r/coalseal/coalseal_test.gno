@@ -16,8 +16,8 @@ const consumer = "gno.land/r/test/consumer"
 var (
 	// thief: has the leaked key of tvAddr00. owner: has the seed (and the same key).
 	sgThief = newSigner("thief", 0, 1)
-	sgOwner = newSigner("owner", 0, 1, 2, 3)
-	sgNext  = newSigner("owner-next", 0, 1)
+	sgOwner = newSigner("owner", 0, 1, 2, 3, 63)
+	sgNext  = newSigner("owner-next", 0, 1, 63)
 	sgPlain = newSigner("plain", 0, 1)
 
 	ownerSalt = fill32(0x51)
@@ -46,7 +46,11 @@ func as(who address) {
 func roots(s *tsigner) (string, string) { return hx(s.rootSha), hx(s.rootKec) }
 
 func msgFor(consumerPath string, addr address, rootSha string, epoch, leaf int, payload string) []byte {
-	return []byte(sealcore.AuthMessage("dev", realmPath, consumerPath, addr, rootSha, epoch, leaf, payload))
+	cs, ck := Roots(addr) // the registry's current roots of the account
+	if rootSha != cs {
+		panic("msgFor: roots out of step with the registry")
+	}
+	return []byte(sealcore.AuthMessage("dev", realmPath, consumerPath, addr, cs, ck, epoch, leaf, payload))
 }
 
 func TestParams(cur realm, t *testing.T) {
@@ -86,12 +90,14 @@ func TestMalformedInputEveryEntry(cur realm, t *testing.T) {
 	mustAbort(t, "must be in 0..2147483647", func() { Escalate(cross(cur), tvAddr00, tvKCoin, tvCCoin, 0, 2147483648, sha, kec, ownerSalt) })
 	mustAbort(t, "leaf must be", func() { Rotate(cross(cur), tvAddr00, sha, kec, -1, nil) })
 	mustAbort(t, "leaf must be", func() { Rotate(cross(cur), tvAddr00, sha, kec, 64, nil) })
-	mustAbort(t, "not sealed", func() { Rotate(cross(cur), tvAddr00, sha, kec, 0, nil) })
+	mustAbort(t, "leaf 63", func() { Rotate(cross(cur), tvAddr00, sha, kec, 5, nil) })
+	mustAbort(t, "not sealed", func() { Rotate(cross(cur), tvAddr00, sha, kec, 63, nil) })
 	// Authorize: a user may not call it; as a realm, bad leaves and unsealed accounts abort
 	mustAbort(t, "must be called by a realm", func() { Authorize(cross(cur), tvAddr00, 0, "x", nil) })
 	testing.SetRealm(testing.NewCodeRealm(consumer))
 	mustAbort(t, "leaf must be", func() { Authorize(cross(cur), tvAddr00, -1, "x", nil) })
 	mustAbort(t, "leaf must be", func() { Authorize(cross(cur), tvAddr00, 64, "x", nil) })
+	mustAbort(t, "reserved", func() { Authorize(cross(cur), tvAddr00, 63, "x", nil) })
 	mustAbort(t, "not sealed", func() { Authorize(cross(cur), tvAddr00, 0, "x", nil) })
 	mustAbort(t, "payload too long", func() { Authorize(cross(cur), tvAddr00, 0, strings.Repeat("x", 1025), nil) })
 	// reads on an unknown account never panic
@@ -247,15 +253,15 @@ func TestRotateRefusals(cur realm, t *testing.T) {
 	defer end()
 	sha, _ := roots(sgOwner)
 	nsha, nkec := roots(sgNext)
-	proofRot = sgOwner.Sign(msgFor(realmPath, tvAddr00, sha, 0, 2, sealcore.RotatePayload(nsha, nkec)), 2)
+	proofRot = sgOwner.Sign(msgFor(realmPath, tvAddr00, sha, 0, 63, sealcore.RotatePayload(nsha, nkec)), 63)
 	// same roots, swapped roots, wrong leaf are refused
 	as(relayer)
 	testing.SetRealm(testing.NewUserRealm(relayer))
 	osha, _ := roots(sgOwner)
-	mustAbort(t, "differ", func() { Rotate(cross(cur), tvAddr00, osha, nkec, 2, proofRot) })
-	mustAbort(t, "rejected", func() { Rotate(cross(cur), tvAddr00, nsha, fill32(0x99), 2, proofRot) })
-	mustAbort(t, "rejected", func() { Rotate(cross(cur), tvAddr00, nsha, nkec, 3, proofRot) })
-	if Epoch(tvAddr00) != 0 || LeafUsed(tvAddr00, 2) {
+	mustAbort(t, "already used", func() { Rotate(cross(cur), tvAddr00, osha, nkec, 63, proofRot) })
+	mustAbort(t, "rejected", func() { Rotate(cross(cur), tvAddr00, nsha, fill32(0x99), 63, proofRot) })
+	mustAbort(t, "leaf 63", func() { Rotate(cross(cur), tvAddr00, nsha, nkec, 3, proofRot) })
+	if Epoch(tvAddr00) != 0 || LeafUsed(tvAddr00, 63) {
 		t.Fatal("refused rotations must change nothing")
 	}
 }
@@ -266,7 +272,7 @@ func TestGas05Rotate(cur realm, t *testing.T) {
 	nsha, nkec := roots(sgNext)
 	as(relayer)
 	testing.SetRealm(testing.NewUserRealm(relayer))
-	Rotate(cross(cur), tvAddr00, nsha, nkec, 2, proofRot) // anyone may relay
+	Rotate(cross(cur), tvAddr00, nsha, nkec, 63, proofRot) // anyone may relay
 }
 
 func TestRotateEffects(cur realm, t *testing.T) {
@@ -286,7 +292,7 @@ func TestRotateEffects(cur realm, t *testing.T) {
 	mustAbort(t, "rejected", func() { Authorize(cross(cur), tvAddr00, 0, "spend:x:5", proofSpend) })
 	as(relayer)
 	testing.SetRealm(testing.NewUserRealm(relayer))
-	mustAbort(t, "", func() { Rotate(cross(cur), tvAddr00, nsha, nkec, 2, proofRot) })
+	mustAbort(t, "", func() { Rotate(cross(cur), tvAddr00, nsha, nkec, 63, proofRot) })
 	// new roots work at once
 	testing.SetRealm(testing.NewCodeRealm(consumer))
 	p := sgNext.Sign(msgFor(consumer, tvAddr00, nsha, 1, 0, "spend:y:1"), 0)
@@ -334,7 +340,7 @@ func TestEscalatePrepare(cur realm, t *testing.T) {
 	osha, okec := roots(sgOwner)
 	as(alice)
 	testing.SetRealm(testing.NewUserRealm(alice))
-	Commit(cross(cur), commitHex(tvAddr10, osha, okec, ownerSalt, tvAcct1Pub, tvAcct1Chain))
+	Commit(cross(cur), ancCommitHex(tvAddr10, osha, okec, ownerSalt, tvKCoin, tvCCoin, 1, 0)) // the ancestor commit binds k, c, account, index
 	testing.SkipHeights(5)
 }
 

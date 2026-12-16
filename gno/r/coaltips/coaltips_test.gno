@@ -19,8 +19,8 @@ var (
 func roots(s *tsigner) (string, string) { return hx(s.rootSha), hx(s.rootKec) }
 
 func withdrawMsg(addr, to address, amount int64, leaf int) []byte {
-	sha, _ := roots(sg)
-	return []byte(sealcore.AuthMessage("dev", sealPath, realmPath, addr, sha, 0, leaf, WithdrawPayload(to, amount)))
+	sha, kec := roots(sg)
+	return []byte(sealcore.AuthMessage("dev", sealPath, realmPath, addr, sha, kec, 0, leaf, WithdrawPayload(to, amount)))
 }
 
 func TestTipNeedsFinalSeal(cur realm, t *testing.T) {

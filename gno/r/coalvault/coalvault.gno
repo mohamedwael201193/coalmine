@@ -35,14 +35,13 @@ import (
 const (
 	realmPath  = "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault"
 	sealPath   = "gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal"
-	label      = "PRODUCTION"
 	maxPending = 8
 )
 
 var core *vaultcore4.Vault // never exported, never returned
 
 func init() {
-	v, err := vaultcore4.New(vaultcore4.Config{Label: label, W: sealcore.ChainParams(runtime.ChainID()).W, MaxPending: maxPending})
+	v, err := vaultcore4.New(vaultcore4.Config{Label: chainLabel(), W: sealcore.ChainParams(runtime.ChainID()).W, MaxPending: maxPending})
 	if err != nil {
 		panic(err.Error())
 	}
@@ -50,6 +49,25 @@ func init() {
 }
 
 // ---------------------------------------------------------------- helpers
+
+// chainLabel names the vault by the chain it runs on, never with a fixed word.
+func chainLabel() string {
+	id := runtime.ChainID()
+	switch {
+	case id == "onyx-1":
+		return "TESTNET " + id
+	case sealcore.IsTestnet(id):
+		return "LOCAL " + id
+	}
+	return "MAINNET " + id
+}
+
+// noCoins aborts a call that takes no coins when coins are attached: they would be owned by nobody.
+func noCoins() {
+	if len(unsafe.OriginSend()) != 0 {
+		panic("this call takes no coins: send none")
+	}
+}
 
 func height() int64 { return runtime.ChainHeight() }
 
@@ -138,10 +156,18 @@ func DepositTo(cur realm, to address) {
 // the Hall of Thieves records (caller, to, amount, height, reason) and the call
 // returns 0.
 func Request(cur realm, to address, amount int64) int64 {
+	noCoins()
 	syncTrip()
 	caller := cur.Previous().Address()
 	if isSession() {
 		panic("session keys may not request withdrawals")
+	}
+	// nothing is logged for a malformed request: it aborts like any other bad call
+	if !to.IsValid() {
+		panic("invalid destination address")
+	}
+	if amount <= 0 {
+		panic("amount must be positive")
 	}
 	reason := ""
 	switch {
@@ -169,6 +195,7 @@ func Request(cur realm, to address, amount int64) int64 {
 // (even provisionally) or the vault is tripped. Anyone may call. Returns "paid"
 // or "void: <reason>".
 func Settle(cur realm, id int64) string {
+	noCoins()
 	if id <= 0 {
 		panic("id must be positive")
 	}
@@ -192,11 +219,12 @@ func Settle(cur realm, id int64) string {
 // Spend pays amount from addr to `to` with a one-time Lamport signature of
 // addr's FINAL coalseal seal. The signed payload is "spend:<to>:<amount>"; the
 // full message is
-// coalseal:authorize:v4:<chain_id>:<coalseal path>:<this realm path>:<addr>:<rootSha>:<epoch>:<leaf>:<payload>.
+// coalseal:authorize:v4:<chain_id>:<coalseal path>:<this realm path>:<addr>:<rootSha>:<rootKec>:<epoch>:<leaf>:<payload>.
 // proof is the 33,152-byte dual-tree signature (a base64 transaction argument).
 // Anyone may submit it (relayers welcome); the signature is the authority and
 // coalseal.Authorize panics unless it is valid, so nothing can be paid without it.
 func Spend(cur realm, addr, to address, amount, leaf int64, proof []byte) {
+	noCoins()
 	if leaf < 0 || leaf >= sealcore.Leaves {
 		panic("leaf must be in 0..63")
 	}
@@ -215,6 +243,7 @@ func Spend(cur realm, addr, to address, amount, leaf int64, proof []byte) {
 
 // Sync records the canary's trip height now (anyone; also done by every write).
 func Sync(cur realm) int64 {
+	noCoins()
 	syncTrip()
 	return core.TripHeight()
 }

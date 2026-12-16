@@ -18,6 +18,7 @@ func TestVectorWithdrawFromGoTool(cur realm, t *testing.T) {
 	asPaying(carol, 3000000)
 	testing.SetRealm(testing.NewUserRealm(carol))
 	Tip(cross(cur), tvAddr02)
+	testing.SetOriginSend(nil)
 	proof, err := base64.StdEncoding.DecodeString(tvSpendProof)
 	if err != nil || len(proof) != 33152 {
 		t.Fatal("vector proof")

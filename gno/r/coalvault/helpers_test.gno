@@ -68,7 +68,7 @@ func fill32(c byte) string {
 }
 
 func commitHex(addr address, shaHex, kecHex, saltHex, pubHex, chainHex string) string {
-	return hx(sealcore.CommitHash(addr, unhex(shaHex), unhex(kecHex), unhex(saltHex), sealcore.XpubDigest(unhex(pubHex), unhex(chainHex))))
+	return hx(sealcore.CommitHashXpub(addr, unhex(shaHex), unhex(kecHex), unhex(saltHex), sealcore.XpubDigest(unhex(pubHex), unhex(chainHex))))
 }
 
 // The harness gives every Test* function a fresh context (mock bank, block
