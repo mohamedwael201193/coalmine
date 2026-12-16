@@ -52,6 +52,13 @@
     },
     {
       "version": "v4",
+      "kind": "register",
+      "net": "mainnet",
+      "hash": "4zVyOmtpdwJmbLUTcb3/gUI4rvMWO5TE5FilH4pBE/w=",
+      "note": "Account 3 signs in 64 new public keys (test bytes) with one one-time key, in coalkeys. Block 2323203, gas 222M."
+    },
+    {
+      "version": "v4",
       "kind": "spend",
       "net": "mainnet",
       "hash": "5B1iQx990IUhcGi0eHIWUeNTPCmGxCXPbkst9YnSfjs=",

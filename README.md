@@ -41,7 +41,7 @@ gno.land's [LAWS.md](https://github.com/gnolang/gno/blob/master/docs/LAWS.md) ha
 Coalmine is a working candidate for that protocol, both halves of it:
 
 - **`coalseal` is the commit**: 64 one-time Lamport keys per account, under a SHA-256 root and a Keccak-256 root, readable by any realm.
-- **`coalkeys` is the register/sign-for**: one one-time key signs in up to 128 new public keys of any length. 64 keys, half of them ML-DSA-65 sized, took one signature and 1.26 GNOT of storage deposit on the testnet.
+- **`coalkeys` is the register/sign-for**: one one-time key signs in up to 128 new public keys of any length. On mainnet, 64 test keys, half of them ML-DSA-65 sized, took one signature and 1.38 GNOT of storage deposit (block 2,323,203, tx `4zVyOmtpdwJmbLUTcb3/gUI4rvMWO5TE5FilH4pBE/w=`).
 
 It also answers a question the roadmap leaves open: **if registering only needs the current key, what stops a thief who has that key from registering first?** The roadmap's neighbour, [PR #6537](https://github.com/gnolang/gno/pull/6537), points at the answer: "account safety comes from a seed-based recovery fork, not a new key type."
 
