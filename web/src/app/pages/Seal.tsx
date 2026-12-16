@@ -126,7 +126,7 @@ export default function Seal() {
         <section className="cm-card cm-gap" aria-labelledby="sl-go">
           <div className="cm-card__h"><h2 id="sl-go">2. Seal</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>coalseal.SealWithKey()</span></div>
           <div className="cm-card__pad cm-act">
-            <p style={{ margin: 0 }}>One transaction from your wallet. It reveals nothing about your wallet seed phrase. The fee is about {(calls.gasFeeFor(calls.GAS.key) / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 3 })} GNOT at most.</p>
+            <p style={{ margin: 0 }}>One transaction from your wallet. It reveals nothing about your wallet seed phrase. The fee is about {(calls.gasFeeFor(calls.GAS.key) / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 3 })} GNOT at most. The seal also locks a storage deposit of about 1.6 GNOT for its state on chain.</p>
             {w.session && !v.notDeployed && <BuildBar progress={null} label="" />}
             <div className="cm-act__go">
               <button type="button" className="cm-btn cm-btn--primary" disabled={!!why || tx.busy} onClick={() => roots && tx.review(calls.sealWithKey(roots.rootSha, roots.rootKec, win.K, blocksToWords(win.K, secs)))}>

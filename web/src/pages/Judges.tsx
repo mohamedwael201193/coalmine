@@ -14,15 +14,15 @@ import { IMPORT_SNIPPET } from '../ui/landing/Story';
 import { PROOFS } from '../data/proofs';
 import { shorten } from '../lib/format';
 
-/** [what, v4 figure from gno/BUILD_V4.md (VM gas in gno test, one call), v3 measured on Onyx (gno/V3_LIVE_TEST.md)] */
+/** [what, v4 gas used on Onyx (gno/V4_LIVE_TEST.md, section S8), v3 measured on Onyx (gno/V3_LIVE_TEST.md)] */
 const GAS: [string, string, string][] = [
-  ['Seal with the account key (SealWithKey)', '2.6M', 'v3 had no such call'],
-  ['Commit', 'about 1M', '6.7M'],
-  ['Seed proof (SealWithXpub)', '527M', '541M to 552M'],
-  ['Escalate', '792M', '804M'],
-  ['Spend / Withdraw (Authorize through a consumer)', '16.3M / 15.7M', '277M to 282M'],
-  ['Rotate (renew keys)', '17.3M', 'v3 had no such call'],
-  ['Refused Request, Settle, Deposit', 'about 1M to 2M', '8M to 12.5M'],
+  ["Seal with the account key (SealWithKey)", "10.2M to 18.95M, grows with each seal", "v3 had no such call"],
+  ["Commit", "7.1M to 8.2M", "6.7M"],
+  ["Seed proof (SealWithXpub)", "545.1M", "541M to 552M"],
+  ["Escalate", "811.7M", "804M"],
+  ["Spend / Withdraw (Authorize through coaltips)", "31.1M to 32.8M / 25.9M", "277M to 282M"],
+  ["Rotate (renew keys)", "36.5M", "v3 had no such call"],
+  ["Deposit / Request / Settle / Tip", "7.9M to 9.3M / 12.0M to 12.5M / 12.6M / 8.2M", "8M to 12.5M"],
 ];
 
 const TABS = [
@@ -124,18 +124,18 @@ export default function Judges() {
                     <p className="cm-muted" style={{ margin: '0 24px 12px' }}>Each row says which version of the realms it ran against. v3 realms (coalqrc, coalmine3, coaldrill3, coaltipjar) are still readable: <a href={v3SourceUrl(net, 'coalqrc')} target="_blank" rel="noreferrer noopener">coalqrc source</a>.</p>
                     <div className="cm-scroll-x"><table className="cm-table">
                       <thead><tr><th scope="col">Version</th><th scope="col">What</th><th scope="col">Transaction</th><th scope="col">Note</th></tr></thead>
-                      <tbody>{proofs.map((p) => (<tr key={p.hash}><td><Tag kind={p.version === 'v4' ? 'LIVE' : 'RECORDED'}>{p.version}</Tag></td><td>{p.kind}</td><td className="cm-mono"><a href={txUrl(p.net, p.hash)} target="_blank" rel="noreferrer noopener">{shorten(p.hash, 10, 8)}<ExternalLink size={14} aria-hidden style={{ display: 'inline', marginLeft: 6 }} /></a></td><td>{p.note ?? ''}</td></tr>))}</tbody>
+                      <tbody>{proofs.map((p) => (<tr key={p.hash}><td><Tag kind={p.version === 'v4' ? 'LIVE' : 'RECORDED'}>{`${p.version} ${p.net}`}</Tag></td><td>{p.kind}</td><td className="cm-mono"><a href={txUrl(p.net, p.hash)} target="_blank" rel="noreferrer noopener">{shorten(p.hash, 10, 8)}<ExternalLink size={14} aria-hidden style={{ display: 'inline', marginLeft: 6 }} /></a></td><td>{p.note ?? ''}</td></tr>))}</tbody>
                     </table></div></section>
                 ))}
 
               {tab === 'gas' && (
                 <section className="cm-card" aria-label="Gas table">
-                  <div className="cm-card__h"><h2>Gas per call, v4 against v3</h2><Tag kind="RECORDED" /></div>
+                  <div className="cm-card__h"><h2>Gas used per call, v4 against v3</h2><Tag kind="RECORDED" /></div>
                   <div className="cm-scroll-x"><table className="cm-table">
-                    <thead><tr><th scope="col">Call</th><th scope="col">v4 (VM gas in gno test)</th><th scope="col">v3 (measured on Onyx)</th></tr></thead>
+                    <thead><tr><th scope="col">Call</th><th scope="col">v4 testnet (gas used, Onyx)</th><th scope="col">v3 testnet (measured on Onyx)</th></tr></thead>
                     <tbody>{GAS.map(([a, b, c]) => (<tr key={a}><th scope="row" style={{ fontWeight: 500 }}>{a}</th><td className="cm-num">{b}</td><td className="cm-num">{c}</td></tr>))}</tbody>
                   </table></div>
-                  <div className="cm-card__foot"><span className="cm-muted">v4 figures are VM gas from gno/BUILD_V4.md section 5, without package load, store reads or transaction size; real transactions cost more and are re-measured when v4 is on a chain. v3 figures are measured on Onyx (gno/V3_LIVE_TEST.md). Windows on {NETWORKS[net].label}: key seal final after {P.K.toLocaleString('en-US')} blocks, seed proof after {P.D2.toLocaleString('en-US')}, settle delay {P.W.toLocaleString('en-US')}, commit age {P.N}.</span></div>
+                  <div className="cm-card__foot"><span className="cm-muted">v4 figures are the gas the node reports as used by each v4 transaction on Onyx (gno/V4_LIVE_TEST.md, 2026-12-16). The gas limits in the app are these peaks plus 30 percent. v3 figures are measured on Onyx (gno/V3_LIVE_TEST.md). Windows on {NETWORKS[net].label}: key seal final after {P.K.toLocaleString('en-US')} blocks, seed proof after {P.D2.toLocaleString('en-US')}, settle delay {P.W.toLocaleString('en-US')}, commit age {P.N}.</span></div>
                 </section>
               )}
 

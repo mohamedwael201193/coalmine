@@ -41,12 +41,28 @@ export interface CallSpec {
 }
 
 /**
- * Gas requested per call. Figures from gno/BUILD_V4.md section 5 (VM gas in `gno test`, one call) plus room for
- * package load, storage and transaction size; Onyx charges the declared fee in full, so the limits stay tight.
- * They are re-measured on a live chain: see notes/WEB4.md.
- *   SealWithKey 2.6M, Commit 1M, Request/Settle/Deposit 1-2M, Spend 16M, Rotate 17M, SealWithXpub 527M, Escalate 792M.
+ * Gas requested per call: the largest real use measured on Onyx (v4 live test, gno/V4_LIVE_TEST.md, section S8)
+ * times 1.30, rounded up to 0.1M. Onyx charges the declared fee in full, so the limits stay tight, but a limit below
+ * the real use fails the call and still pays its fee.
+ *   light    Commit, Deposit, Tip, Request, Settle: measured 7.1M to 12.6M
+ *   key      SealWithKey: 10.2M (first seal) to 18.95M (fifth); it grows with each seal
+ *   spend    Spend: 31.1M to 32.8M
+ *   withdraw coaltips.Withdraw (Authorize inside it): 25.9M
+ *   rotate   Rotate: 36.5M
+ *   xpub     SealWithXpub replacing a key seal: 545.1M
+ *   escalate Escalate replacing a key seal: 811.7M
+ *   fund     canary Fund: not measured yet, kept at the old value
  */
-export const GAS = { light: 40_000_000, key: 40_000_000, proof: 60_000_000, xpub: 700_000_000, escalate: 1_000_000_000 } as const;
+export const GAS = {
+  light: 16_400_000,
+  key: 24_700_000,
+  spend: 42_700_000,
+  withdraw: 33_800_000,
+  rotate: 47_500_000,
+  xpub: 708_700_000,
+  escalate: 1_055_300_000,
+  fund: 40_000_000,
+} as const;
 
 /** 2 ugnot per 1000 gas (twice the chain minimum of 1), so the fee is never below the floor. */
 export function gasFeeFor(gasWanted: number): number {
@@ -75,6 +91,7 @@ export function sealWithKey(rootSha: string, rootKec: string, K: number, wait: s
       { k: 'Keccak-256 root', v: bytesArg(rootKec) },
       { k: 'Reveals', v: 'nothing about your wallet seed phrase', strong: true },
       { k: 'Final after', v: `${K.toLocaleString('en-US')} blocks (${wait})` },
+      { k: 'Storage deposit', v: 'about 1.6 GNOT, locked as a storage deposit for the seal state', strong: true },
     ],
     warning: 'This seals the account that signs it. For the first few hours it is provisional: if a thief with your key sealed it first, your seed phrase can still take it back. From the moment it lands, vaults that check coalseal refuse a normal-key withdrawal from this account.',
   };
@@ -230,7 +247,7 @@ export function rotate(addr: string, newRootSha: string, newRootKec: string, lea
     realm: 'seal',
     func: 'Rotate',
     args,
-    gasWanted: GAS.proof,
+    gasWanted: GAS.rotate,
     review: [
       { k: 'Realm', v: realmPath('seal') },
       { k: 'Function', v: 'Rotate(addr, newRootSha, newRootKec, leaf, proof)' },
@@ -250,7 +267,7 @@ export function spend(addr: string, to: string, _ugnot: bigint, gnotLabel: strin
     realm: 'vault',
     func: 'Spend',
     args,
-    gasWanted: GAS.proof,
+    gasWanted: GAS.spend,
     review: [
       { k: 'Realm', v: realmPath('vault') },
       { k: 'Function', v: 'Spend(addr, to, amount, leaf, proof)' },
@@ -290,7 +307,7 @@ export function fundCanary(ugnot: bigint, gnotLabel: string): CallSpec {
     func: 'Fund',
     args: [],
     sendUgnot: ugnot,
-    gasWanted: GAS.light,
+    gasWanted: GAS.fund,
     review: [
       { k: 'Realm', v: realmPath('canary') },
       { k: 'Function', v: 'Fund()' },

@@ -1,127 +1,421 @@
 {
-  "note": "RECORDED hashes. Every item without a version field is v3 (coalqrc, coalmine3, coaldrill3, coaltipjar on Onyx, gno/V3_LIVE_TEST.md). v4 items are added only after they are opened on the explorer.",
+  "note": "RECORDED hashes. v4 items (testnet, 2026-12-16) are the 39 transactions of gno/V4_LIVE_TEST.md, each checked on the Onyx RPC at its block with the gas recorded there (the reverted or refused ones are included on purpose). v3 items (coalqrc, coalmine3, coaldrill3, coaltipjar on Onyx, gno/V3_LIVE_TEST.md) follow.",
   "items": [
     {
+      "version": "v4",
+      "kind": "seal",
+      "net": "testnet",
+      "hash": "Mtz7Zb/B4U5x+nRb3N79nWhYx2SwKEcAwmMCw2f7wOg=",
+      "note": "Owner seals the account with SealWithKey: one transaction, nothing about the seed. Final 40 blocks later. Block 1892032, gas 10.15M."
+    },
+    {
+      "version": "v4",
+      "kind": "deposit",
+      "net": "testnet",
+      "hash": "/3G0Tmuz9WuWYGIKzJ2XPfOIZo9fdQw/gcVYSapkZwI=",
+      "note": "Owner deposits 2 GNOT into coalvault. Block 1892047, gas 7.93M."
+    },
+    {
+      "version": "v4",
+      "kind": "seal",
+      "net": "testnet",
+      "hash": "sDS1YYjGxIZjDSQh8MdObnddIVu4W5i5MOeT0iN2eTI=",
+      "note": "Thief seals the owner's account first with the thief's roots, signed with the owner's key. Block 1892055, gas 12.43M."
+    },
+    {
+      "version": "v4",
+      "kind": "seal",
+      "net": "testnet",
+      "hash": "/9bCt6+IUxYx0XjgtjEAoSy3LiEe4LVaeBnrMY2kP2U=",
+      "note": "Thief seals a second owner's account first with the thief's roots. Block 1892057, gas 14.65M."
+    },
+    {
+      "version": "v4",
+      "kind": "deposit",
+      "net": "testnet",
+      "hash": "psl3bT7Xn1NLDIK5kJPuhk1AzGpH62VY7vyNY0Yq/Fs=",
+      "note": "Owner deposits 1 GNOT into coalvault. Block 1892060, gas 7.87M."
+    },
+    {
+      "version": "v4",
+      "kind": "request",
+      "net": "testnet",
+      "hash": "zIYVzQ2yGdfMHPDqxkYSTZIFQKAa3yYGHs0wSSOLAnE=",
+      "note": "Curve-key Request of 0.5 GNOT on an unsealed account: pending, settleable at block 1892093. Block 1892063, gas 12.03M."
+    },
+    {
+      "version": "v4",
+      "kind": "seal",
+      "net": "testnet",
+      "hash": "EJI5/d36Fyeejo4t3IHBE5AyavawDBQ55FfKJq+KXTU=",
+      "note": "Owner seals the account with SealWithKey (provisional until block 1892120). Block 1892080, gas 16.33M."
+    },
+    {
+      "version": "v4",
+      "kind": "settle",
+      "net": "testnet",
+      "hash": "XLGwnGadcutsgN6jHzbSo2iYGIKVwmTY8kcZQ0hmyrw=",
+      "note": "Settle of the pending request: voided because the account is sealed. The funds are free again. Block 1892082, gas 12.60M."
+    },
+    {
+      "version": "v4",
+      "kind": "commit",
+      "net": "testnet",
+      "hash": "gs3PJr8vrP6bu/khMtCkCqIEAnkKPOOsLp9tGaHlD4E=",
+      "note": "Owner commits to a seed proof. The commit hides everything and only fixes the order. Block 1892088, gas 7.13M."
+    },
+    {
+      "version": "v4",
+      "kind": "seal",
+      "net": "testnet",
+      "hash": "zDwPYU07OPvTu8dIrsBlRrmVSIruEVPCkZgaDbEdYos=",
+      "note": "SealWithXpub: the seed proof replaces the thief's key seal, 5 blocks after the commit. Block 1892093, gas 545.09M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "cuxs8RoE6V9ZLMeMGR5/U/xVGTi9kAClvdtbb+vI4cg=",
+      "note": "Escalate sent one block too late: refused, because the thief's seal was already final. Block 1892099, gas 8.87M."
+    },
+    {
+      "version": "v4",
+      "kind": "seal",
+      "net": "testnet",
+      "hash": "jPBI0J8p1G5O4lAnxpBnyQdu7IemB4XOc0O6+qHSlEs=",
+      "note": "Thief seals a third owner's account first with the thief's roots. Block 1892119, gas 18.95M."
+    },
+    {
+      "version": "v4",
+      "kind": "commit",
+      "net": "testnet",
+      "hash": "RfEo97xMDChunF+DxVQH82cbZYdrgNBZxPoC1+Ypg5Q=",
+      "note": "Commit to an ancestor proof, for Escalate. Block 1892122, gas 7.93M."
+    },
+    {
+      "version": "v4",
+      "kind": "escalate",
+      "net": "testnet",
+      "hash": "IqBsNkgnaleT61aBt4xY6Uxv74MhvQ6DK5CsvwwvROM=",
+      "note": "Escalate with the ancestor proof, sent from another wallet: replaces the thief's key seal. Block 1892145, gas 811.72M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "MTgS3HBFxyzuGUyYCXFUGM4M7+fWSnn8rxoRQiFicfU=",
+      "note": "Request of 1.5 GNOT after the final seal: the call lands, nothing moves, one row in the Hall of Thieves. Block 1892150, gas 12.00M."
+    },
+    {
+      "version": "v4",
+      "kind": "spend",
+      "net": "testnet",
+      "hash": "L+suoV4bcMNs4dfDWJgzZLpFSmq2i1wQSuL9vAco3lg=",
+      "note": "Spend with a one-time key made from the recovery words: 1 GNOT to a fresh address. Block 1892155, gas 31.08M."
+    },
+    {
+      "version": "v4",
+      "kind": "deposit",
+      "net": "testnet",
+      "hash": "NUv/0BFdkfUWPzb49ipX7lnHxnfErxeStAgCVz4HWRU=",
+      "note": "Owner deposits 0.4 GNOT into coalvault. Block 1892166, gas 8.69M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "Ydfh9BHo9UlyoGkvXhgQKxGz1tRl4+yXJ/ff44PV6ws=",
+      "note": "Thief Request with the owner's key after the overturn: the call lands, nothing moves, logged in the Hall of Thieves. Block 1892168, gas 12.46M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "pdL0ZMiNiXT29WpX/fxskwSY4uJEp9tpdhLmYGJBCt0=",
+      "note": "Thief SealWithKey again on the same account: refused, the account already has a seal. Block 1892170, gas 6.86M."
+    },
+    {
+      "version": "v4",
+      "kind": "spend",
+      "net": "testnet",
+      "hash": "NLLn4KDBuslaujtH9J176VrpSt2pxzlbTZWKtzY47o8=",
+      "note": "Spend with a one-time key from the recovery words: 0.3 GNOT to a fresh address. Block 1892175, gas 31.93M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "ZT3WGA58equxpHNLGNX3kDTvolGx30w0HTlx4DfhxH8=",
+      "note": "Thief Spend with his own recovery words: refused, SHA-256 root mismatch. Block 1892177, gas 18.41M."
+    },
+    {
+      "version": "v4",
+      "kind": "deposit",
+      "net": "testnet",
+      "hash": "E/2cK1Ad0EekCyG8ZX+Xej/1/uzDds1lVCiA0yBy2K0=",
+      "note": "Owner deposits 0.4 GNOT into coalvault. Block 1892182, gas 9.32M."
+    },
+    {
+      "version": "v4",
+      "kind": "spend",
+      "net": "testnet",
+      "hash": "nDQ/9A31WtvKMVIuZiKZ3t4d3Qbb+mTSnzGOfVstCuM=",
+      "note": "Spend after Escalate: 0.3 GNOT to a fresh address. Block 1892184, gas 32.79M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "vJ4gV3W7kcan12w50Hp3dQbj8dBJg292z7JryVlh+TA=",
+      "note": "Thief Spend with his own recovery words: refused, SHA-256 root mismatch. Block 1892189, gas 18.56M."
+    },
+    {
+      "version": "v4",
+      "kind": "rotate",
+      "net": "testnet",
+      "hash": "+QMHo4Z0qLibz4kgHAUvZjGh9CnCwuzRUh5QTp4dFyI=",
+      "note": "Rotate: the old roots sign the new ones, epoch 0 to 1. Block 1892239, gas 36.47M."
+    },
+    {
+      "version": "v4",
+      "kind": "spend",
+      "net": "testnet",
+      "hash": "gawkqTzlGx5Gwfg7B9oePIiV/1oslGpNnFZztkLxoP8=",
+      "note": "Spend with the new keys (epoch 1): 0.06 GNOT. Block 1892244, gas 31.98M."
+    },
+    {
+      "version": "v4",
+      "kind": "deposit",
+      "net": "testnet",
+      "hash": "7dIR20jlZ44+Z+w+yOBjsmY7lkhB8ogVgwqiGZYI2mQ=",
+      "note": "Owner deposits 0.2 GNOT so the old signature reaches the signature check. Block 1892249, gas 8.07M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "M6FXibcHVAmtbRK9RkzA6q4qgJP6BxKDHt1skFZZ8pI=",
+      "note": "Spend with the pre-rotation signature: refused, SHA-256 root mismatch. Block 1892251, gas 18.40M."
+    },
+    {
+      "version": "v4",
+      "kind": "tip",
+      "net": "testnet",
+      "hash": "OOvqmWA9NLwO6p7WVVLV1KryqUOigez8OPmsrfeEwpU=",
+      "note": "Tip of 0.3 GNOT to a sealed account. Block 1892274, gas 8.24M."
+    },
+    {
+      "version": "v4",
+      "kind": "spend",
+      "net": "testnet",
+      "hash": "W2VcZgjL0HzF2ooYMn87DaN/dPq3EzJO3OJ9UKafJ8c=",
+      "note": "Withdraw of 0.1 GNOT through coalseal.Authorize, with a one-time key. Block 1892276, gas 25.94M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "2v9asGBk47vMrTsfpM4dH9uZwKze4vN2R9Dq8Wgh7MQ=",
+      "note": "Replay of the same Withdraw signature: refused, the key was already used. Block 1892278, gas 7.12M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "YLHkhdqbxRStwMd+1ng/Q9hBttsXvZQ2w2/iy8C0CYk=",
+      "note": "Tip to an unsealed address: refused. Block 1892280, gas 5.86M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "cpygE5smIjSxzXbo9qRUQLxVAWA/y3nz/QakQnPTZvI=",
+      "note": "coalseal.Commit with 1000 ugnot attached: refused, no coins moved. Block 1892286, gas 2.02M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "5GVmOjPXbPC544TGawNfcnrKEOP8NExUtFIdeRKLRKM=",
+      "note": "coalseal.SealWithKey with 1000 ugnot attached: refused, no coins moved. Block 1892287, gas 2.02M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "YW22ksP0ju7qFe7zoHPqUN+BWXZBPiinZyjBOTTOk8s=",
+      "note": "coalvault.Request with 1000 ugnot attached: refused, no coins moved. Block 1892288, gas 1.70M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "DIemKW/Ra0zKq5og2+7QijpawbHypaD44J9tT0r6Uj8=",
+      "note": "coalvault.Settle with 1000 ugnot attached: refused, no coins moved. Block 1892289, gas 1.69M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "Crp0tJ7X37KGcTCcg3POHfB61yhWzJHrbTaqoqIaB1Q=",
+      "note": "coalvault.Spend with 1000 ugnot attached: refused, no coins moved. Block 1892290, gas 1.70M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "dDEb+yAf1aSqLl/8He7JOIUhwgImtwM5SJEmg03iXk0=",
+      "note": "coaltips.Withdraw with 1000 ugnot attached: refused, no coins moved. Block 1892291, gas 1.42M."
+    },
+    {
+      "version": "v4",
+      "kind": "refused",
+      "net": "testnet",
+      "hash": "XZgHOye6uuhzZo3J1EpEpItCG+fMZCQf856qqw98quk=",
+      "note": "coalseal.Rotate with 1000 ugnot attached: refused, no coins moved. Block 1892292, gas 2.03M."
+    },
+    {
+      "version": "v3",
       "kind": "seal",
       "net": "testnet",
       "hash": "7WtY1w2pEoDwksEpU1UcuQ+uskTZ0d7aJlH74n27GnU=",
       "note": "Commit by the owner account (coalqrc), block 1870931"
     },
     {
+      "version": "v3",
       "kind": "seal",
       "net": "testnet",
       "hash": "O8bnv3j98tldHjRAsrSmzPW3HLGIcJkpmxh89Nq/wK0=",
       "note": "Seal by the owner account (xpub proof), block 1870942"
     },
     {
+      "version": "v3",
       "kind": "refused",
       "net": "testnet",
       "hash": "PfJgsk+6szPaSINnfJeKumV8/kIbJPRBQj9TtYzh1mE=",
       "note": "coalmine3 Request while the seal was provisional: returned 0, logged, block 1870945"
     },
     {
+      "version": "v3",
       "kind": "refused",
       "net": "testnet",
       "hash": "Oq8ss4Jmy+QBrHrCsMQftOkA1UbaDVnH41ZoujHohpo=",
       "note": "HEADLINE: coalmine3 Request of 1.5 GNOT after the seal went final: refused, Hall of Thieves 'account sealed', balance unchanged, block 1870965"
     },
     {
+      "version": "v3",
       "kind": "spend",
       "net": "testnet",
       "hash": "IklTxpFf048NNESr0YE+qKaQQxheJZqya+y6pMUqJ6Q=",
       "note": "coalmine3 SpendLamport 1 GNOT to a new address, block 1870969"
     },
     {
+      "version": "v3",
       "kind": "refused",
       "net": "testnet",
       "hash": "nOw3Crt9yPejf6pSxqSUrNLqVbLB1HWFpXXCQusjSgw=",
       "note": "Replay of the same Lamport signature refused"
     },
     {
+      "version": "v3",
       "kind": "refused",
       "net": "testnet",
       "hash": "+Q9P5xC2OX5bVGse4iHYEMZ9kOwoC1mdYq+R2eifA7c=",
       "note": "Thief Request on coaldrill3 with the published key: refused, vault tripped, block 1870998"
     },
     {
+      "version": "v3",
       "kind": "drain",
       "net": "testnet",
       "hash": "z9/nC9GkuNIvPY4dOcnXGmUedUFIg/XlAoz8/vkCSg8=",
       "note": "Thief Request on coalmine3: pending outflow #2 created, block 1870999"
     },
     {
+      "version": "v3",
       "kind": "rescue",
       "net": "testnet",
       "hash": "qfYhCYBAkKkdPi35U+Dok+nfMA+MAllHpC/x5uwnX+M=",
       "note": "Owner Commit for the leaked account"
     },
     {
+      "version": "v3",
       "kind": "rescue",
       "net": "testnet",
       "hash": "/XiKvaic+uuIeI5ij/DABJsFM5ifc9/IPLiU1+hxyzo=",
       "note": "Owner Seal of the leaked account, block 1871014"
     },
     {
+      "version": "v3",
       "kind": "rescue",
       "net": "testnet",
       "hash": "yCYUz4iAknh19x4DK1vjI0JONZR77+YjRteK2apCBQM=",
       "note": "HEADLINE: Settle(2) of the thief's request voided 'account sealed in coalqrc', 12 blocks before it would have paid, block 1871017"
     },
     {
+      "version": "v3",
       "kind": "rescue",
       "net": "testnet",
       "hash": "zZPQzjXTqbsO0MUnoTufH7bZ3tdLMKQFHEgqp+J+IYU=",
       "note": "Escalate of the drill account with the ancestor proof, sent from a different account (the deployer), block 1871019"
     },
     {
+      "version": "v3",
       "kind": "spend",
       "net": "testnet",
       "hash": "qv68mT9A2rKAgWbGaxYYgr6xES3IlbRTbPuB/W+TeR4=",
       "note": "coaldrill3 SpendLamport 2 GNOT to a new address, block 1871039"
     },
     {
+      "version": "v3",
       "kind": "spend",
       "net": "testnet",
       "hash": "FankdO+QGFg/JaBjl+u03IohuRcySZyJDN2Pr/42BI0=",
       "note": "coalmine3 SpendLamport 0.6 GNOT"
     },
     {
+      "version": "v3",
       "kind": "refused",
       "net": "testnet",
       "hash": "MM0MQnJ7ggfFOEHK5/mWQJvf1oo9R5sB2Xd5VBc8Sj8=",
       "note": "Published-key Request after the seal: refused and logged, block 1871047"
     },
     {
+      "version": "v3",
       "kind": "tip",
       "net": "testnet",
       "hash": "8CPVij4ap8BEPEHXJ5ajfOk0ti6UjUt6C1UjWeaiT8c=",
       "note": "coaltipjar Tip to a sealed account"
     },
     {
+      "version": "v3",
       "kind": "tip",
       "net": "testnet",
       "hash": "rezyvyNBC1d6J2w9MIgxq2TwPDDCT9w6AdEuR3aq8yE=",
       "note": "coaltipjar Withdraw 0.6 GNOT with a Lamport proof"
     },
     {
+      "version": "v3",
       "kind": "refused",
       "net": "testnet",
       "hash": "tEVF9ac/OsKaZRPoHsGXwZmIv9iSyvNWr8d6Wl6oZHU=",
       "note": "coaltipjar Withdraw replay refused"
     },
     {
+      "version": "v3",
       "kind": "refused",
       "net": "testnet",
       "hash": "1MylvELrTSGOVbFSfpKgTHPYCk7b6It+cRKJsf/c4fg=",
       "note": "coaltipjar Tip to an unsealed account refused"
     },
     {
+      "version": "v3",
       "kind": "refused",
       "net": "testnet",
       "hash": "Hf07J3NrbhNqiRSPTmDJpWNTjwKkuW7jF7j0qq3ICfg=",
       "note": "coaldrill3 Attempt with the published key: 'valid key, refused'"
     },
     {
+      "version": "v3",
       "kind": "refused",
       "net": "testnet",
       "hash": "kHa/LsoS3VXlWqvWh/cjlIYBi1iA7YGNxkIYcrD8KMg=",

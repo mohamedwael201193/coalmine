@@ -63,7 +63,7 @@ export function WithdrawPanel({ consumer, addr, seal, balanceUgnot }: { consumer
       const guard = signGuard(tabStore(), lam.fingerprint, addr, seal.epoch, consumer === 'coalvault' ? 'spend' : 'withdraw');
       const c = spendCall(lam, { chainId: NETWORKS[net].chainId, consumer, addr, to, amount: ug, leaf, epoch: seal.epoch, guard });
       const base = calls.spend(addr, to, ug, ugnotToGnot(ug), leaf, c.args);
-      setSigned({ leaf, spec: consumer === 'coalvault' ? base : { ...base, realm: 'tips', func: 'Withdraw', title: 'Withdraw from the tip jar', review: base.review.map((r) => (r.k === 'Realm' ? { ...r, v: r.v.replace('coalvault', 'coaltips') } : r)) } });
+      setSigned({ leaf, spec: consumer === 'coalvault' ? base : { ...base, realm: 'tips', func: 'Withdraw', title: 'Withdraw from the tip jar', gasWanted: calls.GAS.withdraw, review: base.review.map((r) => (r.k === 'Realm' ? { ...r, v: r.v.replace('coalvault', 'coaltips') } : r)) } });
     } catch (e) { setErr((e as Error).message); }
   };
 
