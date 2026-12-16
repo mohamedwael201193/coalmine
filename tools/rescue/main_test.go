@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -17,6 +18,46 @@ const testMnemonic = vecOwnerWords
 // public test recovery words (see vectors.go)
 const testRecA = vecRecA
 const testRecB = vecRecB
+
+// the address of account 0, index 0 of testMnemonic
+const testAddr = "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773"
+
+// TestMain keeps every test's ledger out of the directory the tool would use by default.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "rescue-test-")
+	if err != nil {
+		panic(err)
+	}
+	saltDir = func() string { return dir }
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// isolate gives one test its own ledger directory and a fake chain instead of the network. The fake
+// reports a final seal for addr at epoch, with the roots that rec (recovery words) derive there.
+// With rec == "" the roots are empty (for commands that do not read them).
+func isolate(t *testing.T, rec, addr string, epoch int) *fakeChain {
+	t.Helper()
+	dir := t.TempDir()
+	prevDir, prevChain := saltDir, openChain
+	saltDir = func() string { return dir }
+	f := &fakeChain{sealed: true, epoch: epoch, used: map[int]bool{}, ugnot: 5_000_000}
+	if rec != "" {
+		seed, err := recoverySeed(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		l, err := newLamport(seed, addr, epoch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.roots = [2]string{hx(l.RootSha), hx(l.RootKec)}
+	}
+	openChain = func(string) chainAPI { return f }
+	t.Cleanup(func() { saltDir, openChain = prevDir, prevChain })
+	return f
+}
 
 func lines(s ...string) string { return strings.Join(s, "\n") + "\n" }
 
@@ -45,7 +86,7 @@ func mustHex(s string) []byte { b, _ := hex.DecodeString(s); return b }
 
 func TestDeriveMatchesGnokeyVectors(t *testing.T) {
 	m := jsonOut(t, testMnemonic, "derive", "--account", "0", "--index", "0")
-	if m["address"] != "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773" {
+	if m["address"] != testAddr {
 		t.Fatalf("address %s", m["address"])
 	}
 	if m["pub33"] != "024f4e2ad99c34d60b9ba6283c9431a8418af8673212961f97a77b6377fcd05b62" {
@@ -87,29 +128,35 @@ func TestRecoveryNewIsValidAndDifferentEachTime(t *testing.T) {
 		if n := len(strings.Fields(m["recovery_words"])); n != 24 {
 			t.Fatalf("%d words", n)
 		}
+		if _, ok := m["root_sha"]; ok {
+			t.Fatal("recovery-new must not print roots: they depend on the account")
+		}
 		seed, err := recoverySeed(m["recovery_words"])
 		if err != nil {
 			t.Fatal(err)
 		}
-		l, _ := newLamport(seed)
-		if m["root_sha"] != hx(l.RootSha) || m["root_kec"] != hx(l.RootKec) || len(m["root_sha"]) != 64 {
-			t.Fatal("printed roots must match the words")
+		// the roots come from the words AND the account: roots --addr gives them
+		r := jsonOut(t, lines(m["recovery_words"]), "roots", "--addr", testAddr)
+		l, _ := newLamport(seed, testAddr, 0)
+		if r["root_sha"] != hx(l.RootSha) || r["root_kec"] != hx(l.RootKec) || len(r["root_sha"]) != 64 {
+			t.Fatal("printed roots must match the words and the account")
 		}
 	}
 }
 
 func TestSecretsNeverPrinted(t *testing.T) {
+	isolate(t, testRecA, testAddr, 0)
 	for _, tc := range []struct {
 		in   string
 		args []string
 	}{
 		{testMnemonic, []string{"derive", "--ancestor"}},
-		{lines(testRecA), []string{"roots"}},
-		{lines(testRecA), []string{"seal-key"}},
+		{lines(testRecA), []string{"roots", "--addr", testAddr}},
+		{lines(testRecA), []string{"seal-key", "--addr", testAddr}},
 		{lines(testMnemonic, testRecA), []string{"commit"}},
 		{lines(testMnemonic, testRecA), []string{"seal-xpub", "--salt", strings.Repeat("ab", 32)}},
-		{lines(testRecA, testRecB), []string{"rotate", "--addr", "g1x"}},
-		{lines(testRecA), []string{"authorize", "--addr", "g1x", "--payload", "p", "--leaf", "1"}},
+		{lines(testRecA, testRecB), []string{"rotate", "--addr", testAddr}},
+		{lines(testRecA), []string{"authorize", "--addr", testAddr, "--payload", "p", "--leaf", "1"}},
 	} {
 		o, e, err := runCmd(t, tc.in, tc.args...)
 		if err != nil {
@@ -128,19 +175,22 @@ func TestBadOrMissingInput(t *testing.T) {
 	if _, _, err := runCmd(t, "abandon abandon abandon", "derive"); err == nil {
 		t.Fatal("invalid wallet phrase must fail")
 	}
-	if _, _, err := runCmd(t, "", "roots"); err == nil {
+	if _, _, err := runCmd(t, "", "roots", "--addr", testAddr); err == nil {
 		t.Fatal("no recovery words must fail")
 	}
-	if _, _, err := runCmd(t, "abandon abandon abandon", "roots"); err == nil {
+	if _, _, err := runCmd(t, "abandon abandon abandon", "roots", "--addr", testAddr); err == nil {
 		t.Fatal("12-word / invalid recovery words must fail")
 	}
 	w12 := testMnemonic // a valid 12-word phrase is not valid recovery words
-	if _, _, err := runCmd(t, w12, "roots"); err == nil {
+	if _, _, err := runCmd(t, w12, "roots", "--addr", testAddr); err == nil {
 		t.Fatal("recovery words must be exactly 24 words")
 	}
 	bad24 := strings.Repeat("abandon ", 24)
-	if _, _, err := runCmd(t, bad24, "roots"); err == nil {
+	if _, _, err := runCmd(t, bad24, "roots", "--addr", testAddr); err == nil {
 		t.Fatal("a 24-word phrase with a bad checksum must fail")
+	}
+	if _, _, err := runCmd(t, lines(testRecA), "roots"); err == nil {
+		t.Fatal("roots needs --addr: the roots belong to one account")
 	}
 	// commit needs both lines, in order, and refuses the wallet phrase as recovery words
 	if _, _, err := runCmd(t, lines(testRecA), "commit"); err == nil {
@@ -154,7 +204,7 @@ func TestBadOrMissingInput(t *testing.T) {
 	if _, _, err := runCmd(t, lines(w24, w24), "commit"); err == nil {
 		t.Fatal("recovery words must differ from the wallet phrase")
 	}
-	if _, _, err := runCmd(t, lines(testRecA, testRecA), "rotate", "--addr", "g1x", "--leaf", "0"); err == nil {
+	if _, _, err := runCmd(t, lines(testRecA, testRecA), "rotate", "--addr", testAddr, "--leaf", "0"); err == nil {
 		t.Fatal("rotate to the same words must fail")
 	}
 	if _, _, err := runCmd(t, "", "nope"); err == nil {
@@ -164,11 +214,11 @@ func TestBadOrMissingInput(t *testing.T) {
 
 func TestLamportSignVerifyAndTamper(t *testing.T) {
 	seed, _ := recoverySeed(testRecA)
-	l, err := newLamport(seed)
+	l, err := newLamport(seed, testAddr, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	msg := []byte(authMessage("onyx-1", "gno.land/r/x/coalseal", "gno.land/r/x/coaltips", "g1abc", hx(l.RootSha), hx(l.RootKec), 0, 3, "withdraw:g1to:1000"))
+	msg := []byte(authMessage("onyx-1", "gno.land/r/x/coalseal", "gno.land/r/x/coaltips", testAddr, hx(l.RootSha), hx(l.RootKec), 0, 3, "withdraw:g1to:1000"))
 	p, err := l.Sign(3, msg)
 	if err != nil || len(p) != lProofLen {
 		t.Fatal("sign", err, len(p))
@@ -207,7 +257,7 @@ func TestKeyDerivationIsDomainSeparated(t *testing.T) {
 	for _, kec := range []bool{false, true} {
 		for _, leaf := range []int{0, 1, 63} {
 			for _, el := range []int{0, 1, 2, 511} {
-				s := hx(secret(seed, kec, leaf, el))
+				s := hx(secret(seed, testAddr, 0, kec, leaf, el))
 				if seen[s] || len(s) != 64 {
 					t.Fatal("secrets must be distinct 32-byte values")
 				}
@@ -216,21 +266,32 @@ func TestKeyDerivationIsDomainSeparated(t *testing.T) {
 		}
 	}
 	// "1/11" vs "11/1" cannot collide: the separators are in the HMAC input
-	if hx(secret(seed, false, 1, 11)) == hx(secret(seed, false, 11, 1)) {
+	if hx(secret(seed, testAddr, 0, false, 1, 11)) == hx(secret(seed, testAddr, 0, false, 11, 1)) {
 		t.Fatal("leaf/element ambiguity")
 	}
 	other, _ := recoverySeed(testRecB)
-	if hx(secret(seed, false, 0, 0)) == hx(secret(other, false, 0, 0)) {
+	if hx(secret(seed, testAddr, 0, false, 0, 0)) == hx(secret(other, testAddr, 0, false, 0, 0)) {
 		t.Fatal("different words, different keys")
+	}
+	// the same words on another account, or at another rotation epoch, give other keys
+	if hx(secret(seed, testAddr, 0, false, 0, 0)) == hx(secret(seed, otherAddr, 0, false, 0, 0)) {
+		t.Fatal("the same words on another account must give other keys")
+	}
+	if hx(secret(seed, testAddr, 0, false, 0, 0)) == hx(secret(seed, testAddr, 1, false, 0, 0)) {
+		t.Fatal("another rotation epoch must give other keys")
 	}
 }
 
 func TestRootsDeterministicAndPerWords(t *testing.T) {
-	a := jsonOut(t, lines(testRecA), "roots")
-	b := jsonOut(t, lines(testRecA), "roots")
-	c := jsonOut(t, lines(testRecB), "roots")
+	a := jsonOut(t, lines(testRecA), "roots", "--addr", testAddr)
+	b := jsonOut(t, lines(testRecA), "roots", "--addr", testAddr)
+	c := jsonOut(t, lines(testRecB), "roots", "--addr", testAddr)
+	d := jsonOut(t, lines(testRecA), "roots", "--addr", otherAddr)
 	if a["root_sha"] != b["root_sha"] || a["root_sha"] == c["root_sha"] || a["root_kec"] == c["root_kec"] {
 		t.Fatal("roots must be deterministic and per recovery words")
+	}
+	if a["root_sha"] == d["root_sha"] || a["root_kec"] == d["root_kec"] {
+		t.Fatal("the same words on another account must give other roots")
 	}
 	if len(mustHex(a["root_sha"])) != 32 || len(mustHex(a["root_kec"])) != 32 {
 		t.Fatal("roots are 32 bytes")
@@ -245,11 +306,11 @@ func TestSealKeyArgsAndTxFile(t *testing.T) {
 	if _, _, err := runCmd(t, lines(testRecA), "seal-key", "--out", out); err == nil {
 		t.Fatal("--out needs --addr")
 	}
-	m := jsonOut(t, lines(testRecA), "seal-key", "--addr", "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773", "--out", out)
+	m := jsonOut(t, lines(testRecA), "seal-key", "--addr", testAddr, "--out", out)
 	var args []string
 	_ = json.Unmarshal([]byte(m["args_json"]), &args)
 	seed, _ := recoverySeed(testRecA)
-	l, _ := newLamport(seed)
+	l, _ := newLamport(seed, testAddr, 0)
 	if len(args) != 2 || args[0] != hx(l.RootSha) || args[1] != hx(l.RootKec) {
 		t.Fatalf("SealWithKey args %v", args)
 	}
@@ -258,12 +319,13 @@ func TestSealKeyArgsAndTxFile(t *testing.T) {
 	}
 	b, _ := os.ReadFile(out)
 	var tx callTx
-	if err := json.Unmarshal(b, &tx); err != nil || tx.Msg[0].Func != "SealWithKey" || tx.Msg[0].Caller != "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773" {
+	if err := json.Unmarshal(b, &tx); err != nil || tx.Msg[0].Func != "SealWithKey" || tx.Msg[0].Caller != testAddr {
 		t.Fatal("tx file")
 	}
 }
 
 func TestCommitAndSealXpubConsistent(t *testing.T) {
+	isolate(t, testRecA, testAddr, 0) // escalate is simulated by the chain before it prints
 	salt := strings.Repeat("ab", 32)
 	in := lines(testMnemonic, testRecA)
 	c := jsonOut(t, in, "commit", "--salt", salt)
@@ -279,8 +341,8 @@ func TestCommitAndSealXpubConsistent(t *testing.T) {
 	_ = json.Unmarshal([]byte(s["args_json"]), &args)
 	k, _ := derive(testMnemonic, 0, 0)
 	seed, _ := recoverySeed(testRecA)
-	l, _ := newLamport(seed)
-	if len(args) != 7 || args[0] != "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773" || args[1] != hx(k.XPub) || args[2] != hx(k.XChain) || args[3] != "0" ||
+	l, _ := newLamport(seed, testAddr, 0)
+	if len(args) != 7 || args[0] != testAddr || args[1] != hx(k.XPub) || args[2] != hx(k.XChain) || args[3] != "0" ||
 		args[4] != hx(l.RootSha) || args[5] != hx(l.RootKec) || args[6] != salt {
 		t.Fatalf("SealWithXpub args %v", args)
 	}
@@ -288,9 +350,10 @@ func TestCommitAndSealXpubConsistent(t *testing.T) {
 	if c["h"] != hx(want) || c["h_xpub"] != hx(want) {
 		t.Fatal("h formula mismatch")
 	}
-	wantA := sha([]byte("coalseal:commit:v4:ancestor:"), []byte(k.Addr), l.RootSha, l.RootKec, mustHex(salt), k.Coin.k[:], k.Coin.c[:], []byte{0, 0, 0, 0}, []byte{0, 0, 0, 0})
+	// the ancestor commit binds the address, the roots, the salt, k and c; it does NOT bind account or index
+	wantA := sha([]byte("coalseal:commit:v4:ancestor:"), []byte(k.Addr), l.RootSha, l.RootKec, mustHex(salt), k.Coin.k[:], k.Coin.c[:])
 	if c["h_ancestor"] != hx(wantA) || c["h_ancestor"] == c["h_xpub"] {
-		t.Fatal("ancestor commit formula mismatch: it must bind k, c, account, index")
+		t.Fatal("ancestor commit formula mismatch: it must bind the address, roots, salt, k and c")
 	}
 	// each tier has its own Commit transaction
 	ca := jsonOut(t, in, "commit", "--salt", salt, "--kind", "ancestor")
@@ -320,7 +383,9 @@ func TestCommitAndSealXpubConsistent(t *testing.T) {
 func TestCommitHashVector(t *testing.T) {
 	k, _ := derive(testMnemonic, 0, 0)
 	seed, _ := recoverySeed(testRecA)
-	l, _ := newLamport(seed)
+	// the vector's roots are the roots of account 2 (the proof account); the commit binds account 0's address
+	k2, _ := derive(testMnemonic, 0, 2)
+	l, _ := newLamport(seed, k2.Addr, 0)
 	h := commitHashXpub(k.Addr, l.RootSha, l.RootKec, bytes.Repeat([]byte{0x42}, 32), k.XPub, k.XChain)
 	data, err := os.ReadFile(filepath.Join("..", "..", "gno", "p", "sealcore", "vectors_test.gno"))
 	if err != nil {
@@ -329,13 +394,14 @@ func TestCommitHashVector(t *testing.T) {
 	if m := regexp.MustCompile(`const tvCommitA = "([0-9a-f]+)"`).FindSubmatch(data); m == nil || string(m[1]) != hx(h) {
 		t.Fatal("commit hash differs from the committed Gno vector")
 	}
-	ha := commitHashAncestor(k.Addr, l.RootSha, l.RootKec, bytes.Repeat([]byte{0x42}, 32), k.Coin.k[:], k.Coin.c[:], 0, 0)
+	ha := commitHashAncestor(k.Addr, l.RootSha, l.RootKec, bytes.Repeat([]byte{0x42}, 32), k.Coin.k[:], k.Coin.c[:])
 	if m := regexp.MustCompile(`const tvCommitAncA = "([0-9a-f]+)"`).FindSubmatch(data); m == nil || string(m[1]) != hx(ha) {
 		t.Fatal("ancestor commit hash differs from the committed Gno vector")
 	}
 }
 
 func TestEscalateArgsAndWarning(t *testing.T) {
+	isolate(t, "", "", 0) // the account must exist and the simulation must pass; no roots are read
 	salt := strings.Repeat("01", 32)
 	o, e, err := runCmd(t, lines(testMnemonic, testRecA), "escalate", "--salt", salt, "--json", "--account", "0", "--index", "1")
 	if err != nil {
@@ -351,15 +417,28 @@ func TestEscalateArgsAndWarning(t *testing.T) {
 	if len(args) != 8 || args[3] != "0" || args[4] != "1" || len(args[1]) != 64 || len(args[2]) != 64 {
 		t.Fatalf("escalate args %v", args)
 	}
+	if m["gas_simulated"] == "" || m["gas_suggested"] == "" {
+		t.Fatal("escalate must report the simulated gas and the suggested gas")
+	}
 	k, _ := derive(testMnemonic, 0, 1)
 	if args[1] != hx(k.Coin.k[:]) || args[0] != k.Addr {
 		t.Fatal("escalate must carry the coin-level key and the index-1 address")
 	}
 }
 
+func TestEscalateRefusedPrintsNothing(t *testing.T) {
+	f := isolate(t, "", "", 0)
+	f.refuse = "account not found"
+	o, _, err := runCmd(t, lines(testMnemonic, testRecA), "escalate", "--salt", strings.Repeat("01", 32), "--json")
+	if err == nil || strings.Contains(o, "args_json") {
+		t.Fatal("a refused escalate must print nothing and fail")
+	}
+}
+
 func TestRotateArgsAndProof(t *testing.T) {
+	addr := testAddr
+	isolate(t, testRecA, addr, 2)
 	out := filepath.Join(t.TempDir(), "rot.json")
-	addr := "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773"
 	m := jsonOut(t, lines(testRecA, testRecB), "rotate", "--addr", addr, "--epoch", "2", "--out", out)
 	b, err := os.ReadFile(out)
 	if err != nil {
@@ -372,8 +451,8 @@ func TestRotateArgsAndProof(t *testing.T) {
 	a := tx.Msg[0].Args
 	sa, _ := recoverySeed(testRecA)
 	sb, _ := recoverySeed(testRecB)
-	la, _ := newLamport(sa)
-	lb, _ := newLamport(sb)
+	la, _ := newLamport(sa, addr, 2) // the old roots, at the sealed epoch
+	lb, _ := newLamport(sb, addr, 3) // the new roots, at the next epoch
 	if a[0] != addr || a[1] != hx(lb.RootSha) || a[2] != hx(lb.RootKec) || a[3] != "63" {
 		t.Fatalf("rotate args %v", a[:4])
 	}
@@ -397,12 +476,21 @@ func TestRotateArgsAndProof(t *testing.T) {
 	}
 }
 
+func TestRotateRefusesRootsBoundBefore(t *testing.T) {
+	f := isolate(t, testRecA, testAddr, 0)
+	f.rootUsed = true
+	if _, _, err := runCmd(t, lines(testRecA, testRecB), "rotate", "--addr", testAddr); err == nil {
+		t.Fatal("rotate to roots that were bound before must be refused")
+	}
+}
+
 func TestAuthorizeProofAndEpoch(t *testing.T) {
-	addr := "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773"
+	addr := testAddr
+	isolate(t, testRecA, addr, 3)
 	out := filepath.Join(t.TempDir(), "proof.b64")
 	m := jsonOut(t, lines(testRecA), "authorize", "--addr", addr, "--consumer", "coaltips", "--payload", "withdraw:g1to:5", "--leaf", "9", "--epoch", "3", "--chain-id", "gnoland-1", "--out", out)
 	seed, _ := recoverySeed(testRecA)
-	l, _ := newLamport(seed)
+	l, _ := newLamport(seed, addr, 3)
 	want := "coalseal:authorize:v4:gnoland-1:gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaltips:" +
 		addr + ":" + hx(l.RootSha) + ":" + hx(l.RootKec) + ":3:9:withdraw:g1to:5"
 	if m["message"] != want {
@@ -416,10 +504,10 @@ func TestAuthorizeProofAndEpoch(t *testing.T) {
 		t.Fatal("proof file")
 	}
 	for _, args := range [][]string{
-		{"authorize", "--addr", addr, "--leaf", "1"},                          // no payload
-		{"authorize", "--addr", addr, "--payload", "x", "--leaf", "64"},       // leaf out of range
-		{"authorize", "--addr", addr, "--payload", "x", "--leaf", "63"},       // reserved for rotate
-		{"authorize", "--payload", "x", "--leaf", "1"},                        // no addr
+		{"authorize", "--addr", addr, "--leaf", "1"},                    // no payload
+		{"authorize", "--addr", addr, "--payload", "x", "--leaf", "64"}, // leaf out of range
+		{"authorize", "--addr", addr, "--payload", "x", "--leaf", "63"}, // reserved for rotate
+		{"authorize", "--payload", "x", "--leaf", "1"},                  // no addr
 		{"authorize", "--addr", addr, "--payload", "x", "--leaf", "1", "--epoch", "-1"},
 		{"authorize", "--addr", addr, "--payload", strings.Repeat("x", 1025), "--leaf", "1"},
 	} {
@@ -429,17 +517,34 @@ func TestAuthorizeProofAndEpoch(t *testing.T) {
 	}
 }
 
+// A leaf is never signed twice for different messages; the same message gets the same bytes back.
+func TestLeafNeverSignedForTwoMessages(t *testing.T) {
+	isolate(t, testRecA, testAddr, 0)
+	first := jsonOut(t, lines(testRecA), "authorize", "--addr", testAddr, "--payload", "one", "--leaf", "5")
+	again := jsonOut(t, lines(testRecA), "authorize", "--addr", testAddr, "--payload", "one", "--leaf", "5")
+	if first["proof_base64"] != again["proof_base64"] {
+		t.Fatal("the same message on the same leaf must give the same bytes")
+	}
+	if _, _, err := runCmd(t, lines(testRecA), "authorize", "--addr", testAddr, "--payload", "two", "--leaf", "5"); err == nil {
+		t.Fatal("a second, different message on leaf 5 must be refused")
+	}
+}
+
 func TestSpendTxFiles(t *testing.T) {
-	addr := "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773"
+	addr := testAddr
 	to := "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5"
+	isolate(t, testRecA, addr, 1)
 	seed, _ := recoverySeed(testRecA)
-	l, _ := newLamport(seed)
-	for _, tc := range []struct{ consumer, fn, payload string }{
-		{"coalvault", "Spend", "spend:" + to + ":5000000"},
-		{"coaltips", "Withdraw", "withdraw:" + to + ":5000000"},
+	l, _ := newLamport(seed, addr, 1)
+	for _, tc := range []struct {
+		consumer, fn, payload string
+		leaf                  int
+	}{
+		{"coalvault", "Spend", "spend:" + to + ":5000000", 7},
+		{"coaltips", "Withdraw", "withdraw:" + to + ":5000000", 8},
 	} {
 		out := filepath.Join(t.TempDir(), tc.consumer+".json")
-		jsonOut(t, lines(testRecA), "spend", "--addr", addr, "--consumer", tc.consumer, "--to", to, "--amount", "5000000", "--leaf", "7", "--epoch", "1", "--out", out)
+		jsonOut(t, lines(testRecA), "spend", "--addr", addr, "--consumer", tc.consumer, "--to", to, "--amount", "5000000", "--leaf", strconv.Itoa(tc.leaf), "--epoch", "1", "--out", out)
 		b, err := os.ReadFile(out)
 		if err != nil {
 			t.Fatal(err)
@@ -449,15 +554,15 @@ func TestSpendTxFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		msg := tx.Msg[0]
-		if msg.Func != tc.fn || msg.PkgPath != realmPath(deployer, tc.consumer) || len(msg.Args) != 5 || msg.Caller != addr || msg.Args[3] != "7" || msg.Args[1] != to || msg.Args[2] != "5000000" {
+		if msg.Func != tc.fn || msg.PkgPath != realmPath(deployer, tc.consumer) || len(msg.Args) != 5 || msg.Caller != addr || msg.Args[3] != strconv.Itoa(tc.leaf) || msg.Args[1] != to || msg.Args[2] != "5000000" {
 			t.Fatalf("%s tx: %+v", tc.consumer, msg)
 		}
 		proof, err := base64.StdEncoding.DecodeString(msg.Args[4])
 		if err != nil || len(msg.Args[4]) != 44204 {
 			t.Fatal("proof argument must be 44204 base64 characters")
 		}
-		full := authMessage("onyx-1", realmPath(deployer, "coalseal"), msg.PkgPath, addr, hx(l.RootSha), hx(l.RootKec), 1, 7, tc.payload)
-		if !lamportVerify([]byte(full), 7, proof, l.RootSha, l.RootKec) {
+		full := authMessage("onyx-1", realmPath(deployer, "coalseal"), msg.PkgPath, addr, hx(l.RootSha), hx(l.RootKec), 1, tc.leaf, tc.payload)
+		if !lamportVerify([]byte(full), tc.leaf, proof, l.RootSha, l.RootKec) {
 			t.Fatal("proof does not verify over the documented message")
 		}
 		if msg.Send != "" && msg.Send != "0ugnot" && msg.Send != "null" {
@@ -516,12 +621,18 @@ func TestLamport2VectorFile(t *testing.T) {
 		}
 		return string(m[1])
 	}
+	em := regexp.MustCompile(`const lvEpoch = (\d+)`).FindSubmatch(data)
+	if em == nil {
+		t.Fatal("missing lvEpoch")
+	}
+	epoch, _ := strconv.Atoi(string(em[1]))
+	addr := get("lvAddr")
 	seed := mustHex(get("lvSeed"))
 	want, _ := recoverySeed(testRecA)
 	if !bytes.Equal(seed, want) {
 		t.Fatal("recovery seed differs")
 	}
-	l, _ := newLamport(seed)
+	l, _ := newLamport(seed, addr, epoch)
 	if hx(l.RootSha) != get("lvRootSha") || hx(l.RootKec) != get("lvRootKec") {
 		t.Fatal("roots differ from the Gno vector")
 	}
@@ -529,7 +640,7 @@ func TestLamport2VectorFile(t *testing.T) {
 	if !lamportVerify([]byte(get("lvMsg")), 37, proof, l.RootSha, l.RootKec) {
 		t.Fatal("the committed vector proof does not verify here")
 	}
-	if hx(secret(seed, false, 7, 301)) != get("lvSec_sha256_7_301") || hx(secret(seed, true, 63, 511)) != get("lvSec_keccak256_63_511") {
+	if hx(secret(seed, addr, epoch, false, 7, 301)) != get("lvSec_sha256_7_301") || hx(secret(seed, addr, epoch, true, 63, 511)) != get("lvSec_keccak256_63_511") {
 		t.Fatal("derivation sample")
 	}
 }

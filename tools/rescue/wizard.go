@@ -17,7 +17,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -288,11 +287,19 @@ func wizard() (err error) {
 		fmt.Fprintln(stdout, "anyone who has them can sign for your sealed account. Next, run this tool again and choose 2.")
 		return nil
 	case "2":
+		// the roots belong to one account: the wallet phrase tells which one
+		mn, keys, idx, err := pickAccount()
+		if err != nil {
+			return err
+		}
 		rec, err := readRecovery("recovery words")
 		if err != nil {
 			return err
 		}
-		_, text, err := runCaptured([]string{rec}, "roots", "--json")
+		if rec == mn {
+			return errors.New("the recovery words must be NEW words, not your wallet phrase")
+		}
+		_, text, err := runCaptured([]string{rec}, "roots", "--addr", keys[idx].Addr, "--json")
 		if err != nil {
 			return err
 		}
@@ -448,18 +455,8 @@ func wizardRotate() error {
 	if err != nil {
 		return err
 	}
-	lf := loadLeaves(addr)
-	leaf := -1
-	// Rotate always uses leaf 63, the one reserved for it. Record it before signing.
-	leaf = rotateLeaf
-	if slices.Contains(lf.Used, leaf) {
-		fmt.Fprintln(stdout, "Note: this tool already signed a rotation for this address once. If it did not land, it can be tried again with the same words only if the chain still shows leaf 63 unused.")
-	} else {
-		lf.Used = append(lf.Used, leaf)
-		if err := saveLeaves(lf); err != nil {
-			return err
-		}
-	}
+	// The rotate command checks the chain (final seal, epoch, roots, leaf 63 unused, new roots never bound)
+	// and records leaf 63 in the ledger. A second try for the same seal must use the same new words.
 	out := filepath.Join(saltDir(), "coalmine-rotate-"+addr+".json")
 	_, text, err := runCaptured([]string{old, nw}, "rotate", "--addr", addr, "--epoch", strconv.FormatInt(epoch, 10), "--out", out, "--json")
 	if err != nil {
@@ -468,7 +465,7 @@ func wizardRotate() error {
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, text)
 	fmt.Fprintln(stdout, "\nSaved the unsigned Rotate transaction. Sign and send it with gnokey as shown above, from any funded account.")
-	fmt.Fprintln(stdout, "One-time key #"+strconv.Itoa(leaf)+" of the old roots is spent. Keep the NEW words; destroy the old paper after it lands.")
+	fmt.Fprintln(stdout, "One-time key #63 of the old roots is spent. Keep the NEW words; destroy the old paper after it lands.")
 	return nil
 }
 

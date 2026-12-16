@@ -3,17 +3,21 @@ package main
 // Guided step: move coins out of a consumer realm with one one-time key, signed and sent from here.
 // A browser wallet cannot carry the ~44 KB proof, so this is the one step the tool sends itself.
 // The proof is the authority; the wallet key only pays the fee (any funded account could).
+//
+// Before anything is signed the chain is read (public data only): the seal must be final, the roots
+// must be the ones these words derive for the account at its current epoch, and the leaf must be
+// unused. The transaction is simulated by the node and its gas is set from the simulation with a
+// margin. Only then is it broadcast. A transaction that may not have landed is never re-signed: it
+// is resent as the exact bytes saved in the ledger.
 
 import (
-	"encoding/json"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"math/big"
-	"os"
-	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
+
 
 	"github.com/gnolang/gno/tm2/pkg/crypto"
 )
@@ -21,32 +25,15 @@ import (
 type chainAPI interface {
 	account(addr string) (account, error)
 	qeval(pkg, expr string) (string, error)
+	simulate(tx []byte) (simResult, error)
 	broadcast(tx []byte) (broadcastResult, error)
 }
 
 var openChain = func(remote string) chainAPI { return newRPC(remote) }
 
-type leafFile struct {
-	Address string `json:"address"`
-	Used    []int  `json:"signed_leaves"`
-	Note    string `json:"note"`
-}
-
-func leafPath(addr string) string { return filepath.Join(saltDir(), "coalmine-leaves-"+addr+".json") }
-
-func loadLeaves(addr string) leafFile {
-	lf := leafFile{Address: addr}
-	if b, err := os.ReadFile(leafPath(addr)); err == nil {
-		json.Unmarshal(b, &lf)
-	}
-	return lf
-}
-
-func saveLeaves(lf leafFile) error {
-	lf.Note = "One-time keys this tool has signed with. Never sign again with any of them, even if the send failed."
-	b, _ := json.MarshalIndent(lf, "", "  ")
-	return os.WriteFile(leafPath(lf.Address), b, 0o600)
-}
+// gasMargin turns the gas a simulation used into the gas wanted of the real transaction: 25% more,
+// plus a fixed 2,000,000 for the signature and the storage of the transaction itself.
+func gasMargin(used int64) int64 { return used + used/4 + 2_000_000 }
 
 // parseGNOT turns "1.5" into 1500000 ugnot.
 func parseGNOT(s string) (int64, error) {
@@ -96,11 +83,89 @@ func qstrings(s string) []string {
 	}
 }
 
-func moveCoins(wallet, recovery string, k *Keys, idx int) error {
-	c := common{account: 0, index: uint(idx), registry: "coalseal", owner: deployer, chainID: "onyx-1", remote: defaultRemote, addr: k.Addr}
-	l, err := lamportOf(recovery)
+// sealEpoch reads the epoch and the two roots of addr's seal from the chain, and checks that the
+// recovery words are the ones the seal was made with.
+func sealEpoch(ch chainAPI, reg, addr string) (int, error) {
+	ep, err := ch.qeval(reg, `Epoch("`+addr+`")`)
+	if err != nil {
+		return 0, err
+	}
+	e, err := qint(ep)
+	return int(e), err
+}
+
+// checkWords compares the roots these words derive for addr at epoch with the chain.
+func checkWords(ch chainAPI, reg string, l *Lamport) error {
+	rs, err := ch.qeval(reg, `Roots("`+l.addr+`")`)
 	if err != nil {
 		return err
+	}
+	if got := qstrings(rs); len(got) != 2 || got[0] != hx(l.RootSha) || got[1] != hx(l.RootKec) {
+		return errors.New("these recovery words are not the ones this account is sealed with at its current epoch (the roots differ)")
+	}
+	return nil
+}
+
+func moveCoins(wallet, recovery string, k *Keys, idx int) error {
+	c := common{account: 0, index: uint(idx), registry: "coalseal", owner: deployer, chainID: "onyx-1", remote: defaultRemote, addr: k.Addr}
+
+	fmt.Fprintln(stdout, "\nChecking the chain (only public data is read)...")
+	ch := openChain(c.remote)
+	reg := c.registryPkg()
+	sealed, err := ch.qeval(reg, `IsSealed("`+k.Addr+`")`)
+	if err != nil {
+		return err
+	}
+	if !isTrue(sealed) {
+		bound, err := ch.qeval(reg, `IsBound("`+k.Addr+`")`)
+		if err != nil {
+			return err
+		}
+		if isTrue(bound) {
+			return errors.New(k.Addr + " has a seal that is not final yet. Coins cannot leave by one-time key until it is final; wait for the window to end")
+		}
+		return errors.New(k.Addr + " is not sealed yet, so it has no one-time keys. Seal it first")
+	}
+	epoch, err := sealEpoch(ch, reg, k.Addr)
+	if err != nil {
+		return err
+	}
+	c.epoch = epoch
+	l, err := openKeys(recovery, k.Addr, epoch)
+	if err != nil {
+		return err
+	}
+	if err := checkWords(ch, reg, l); err != nil {
+		return err
+	}
+	led, err := loadLedger(l.seed)
+	if err != nil {
+		return err
+	}
+
+	// a transaction signed earlier that may not have landed is resent as it is, never signed again
+	for _, p := range led.pending(k.Addr, epoch) {
+		used, err := ch.qeval(reg, fmt.Sprintf(`LeafUsed("%s", %d)`, k.Addr, p.Leaf))
+		if err != nil {
+			return err
+		}
+		if isTrue(used) {
+			if err := led.clearTx(k.Addr, epoch, p.Leaf); err != nil {
+				return err
+			}
+			continue
+		}
+		fmt.Fprintf(stdout, "\nA transaction was already signed with one-time key #%d and has not been seen on chain: %s.\n", p.Leaf, p.What)
+		fmt.Fprintln(stdout, "It can be sent again as it is. A different send needs a different one-time key, and the tool never signs a key twice.")
+		a, err := ask("Type resend to send that same transaction again, or press Enter to stop: ")
+		if err != nil {
+			return err
+		}
+		if !strings.EqualFold(a, "resend") {
+			fmt.Fprintln(stdout, "Stopped. Nothing was signed or sent.")
+			return nil
+		}
+		return broadcastSaved(ch, led, k, epoch, p)
 	}
 
 	fmt.Fprintln(stdout, "\nWhere are the coins?")
@@ -146,43 +211,9 @@ func moveCoins(wallet, recovery string, k *Keys, idx int) error {
 		amount = v
 	}
 
-	fmt.Fprintln(stdout, "\nChecking the chain (only public data is read)...")
-	ch := openChain(c.remote)
-	reg := c.registryPkg()
-	sealed, err := ch.qeval(reg, `IsSealed("`+k.Addr+`")`)
-	if err != nil {
-		return err
-	}
-	if !isTrue(sealed) {
-		bound, err := ch.qeval(reg, `IsBound("`+k.Addr+`")`)
-		if err != nil {
-			return err
-		}
-		if isTrue(bound) {
-			return errors.New(k.Addr + " has a seal that is not final yet. Coins cannot leave by one-time key until it is final; wait for the window to end")
-		}
-		return errors.New(k.Addr + " is not sealed yet, so it has no one-time keys. Seal it first")
-	}
-	rs, err := ch.qeval(reg, `Roots("`+k.Addr+`")`)
-	if err != nil {
-		return err
-	}
-	if got := qstrings(rs); len(got) != 2 || got[0] != hx(l.RootSha) || got[1] != hx(l.RootKec) {
-		return errors.New("these recovery words are not the ones this account is sealed with (the roots differ)")
-	}
-	ep, err := ch.qeval(reg, `Epoch("`+k.Addr+`")`)
-	if err != nil {
-		return err
-	}
-	ep64, err := qint(ep)
-	if err != nil {
-		return err
-	}
-	c.epoch = int(ep64)
-	lf := loadLeaves(k.Addr)
 	leaf := -1
 	for i := 0; i < rotateLeaf && leaf < 0; i++ {
-		if slices.Contains(lf.Used, i) {
+		if _, ok := led.find(k.Addr, epoch, i); ok {
 			continue
 		}
 		used, err := ch.qeval(reg, fmt.Sprintf(`LeafUsed("%s", %d)`, k.Addr, i))
@@ -203,6 +234,7 @@ func moveCoins(wallet, recovery string, k *Keys, idx int) error {
 	}
 
 	fmt.Fprintln(stdout)
+	what := fmt.Sprintf("send %s GNOT from %s to %s", gnot(amount), c.consumer, to)
 	fmt.Fprintf(stdout, "Send %s GNOT from %s to %s.\n", gnot(amount), c.consumer, to)
 	fmt.Fprintf(stdout, "It uses one-time key #%d of 64, which can never be used again.\n", leaf)
 	fmt.Fprintf(stdout, "Fee: at most %s GNOT, paid by %s.\n", gnot(fee), k.Addr)
@@ -215,27 +247,65 @@ func moveCoins(wallet, recovery string, k *Keys, idx int) error {
 		return nil
 	}
 
-	// Record the leaf before signing: a leaf that signed once must never sign again, even if the send fails.
-	lf.Used = append(lf.Used, leaf)
-	if err := saveLeaves(lf); err != nil {
-		return fmt.Errorf("could not record the one-time key before signing (%v); nothing was signed", err)
-	}
-	fn, args, _, err := spendCall(&c, l, spec, to, amount, leaf)
+	// Sign and record the leaf (the ledger is written before the proof leaves this process).
+	fn, args, _, err := spendCall(&c, l, spec, to, amount, leaf, "move", what)
 	if err != nil {
 		return err
 	}
-	tx, err := buildSignedCall(k.Leaf.k, c.chainID, acc.accNum, acc.seq, c.pkg(), fn, args, gasProof)
+	// Simulate first: the gas of the real transaction is taken from the node, with a margin.
+	probe, err := buildSignedCall(k.Leaf.k, c.chainID, acc.accNum, acc.seq, c.pkg(), fn, args, gasProof)
 	if err != nil {
+		return err
+	}
+	sim, err := ch.simulate(probe)
+	if err != nil {
+		return fmt.Errorf("the node could not simulate the transaction (nothing was sent): %v. One-time key #%d is kept in the ledger and is not used again", err, leaf)
+	}
+	if sim.refused != "" {
+		return fmt.Errorf("the chain would refuse this send, so nothing was sent: %s. One-time key #%d is kept in the ledger and is not used again", sim.refused, leaf)
+	}
+	gas := gasMargin(sim.gasUsed)
+	tx, err := buildSignedCall(k.Leaf.k, c.chainID, acc.accNum, acc.seq, c.pkg(), fn, args, gas)
+	if err != nil {
+		return err
+	}
+	// signProof wrote the new entry to the file: reload before attaching the transaction, so no stale copy is saved
+	if led, err = loadLedger(l.seed); err != nil {
+		return err
+	}
+	if err := led.saveTx(k.Addr, epoch, leaf, base64.StdEncoding.EncodeToString(tx)); err != nil {
 		return err
 	}
 	fmt.Fprintln(stdout, "Sending. This takes a few seconds...")
 	res, err := ch.broadcast(tx)
 	if err != nil {
-		return fmt.Errorf("%v. One-time key #%d is spent anyway; the next try uses the next key", err, leaf)
+		return fmt.Errorf("%v. One-time key #%d is spent in the ledger; the same transaction is kept and can be resent with this tool (choose 6 again and type resend)", err, leaf)
+	}
+	if err := led.clearTx(k.Addr, epoch, leaf); err != nil {
+		return err
 	}
 	fmt.Fprintf(stdout, "\nDone. %s GNOT is on its way to %s.\n", gnot(amount), to)
 	fmt.Fprintf(stdout, "Block %d, transaction %s.\n", res.height, res.hash)
 	fmt.Fprintln(stdout, "You can see it on the site under Activity.")
 	_ = wallet
+	return nil
+}
+
+// broadcastSaved sends the exact transaction bytes saved in the ledger for an entry that may not have landed.
+func broadcastSaved(ch chainAPI, led *ledger, k *Keys, epoch int, p ledgerEntry) error {
+	tx, err := base64.StdEncoding.DecodeString(p.Tx)
+	if err != nil {
+		return errors.New("the saved transaction in the ledger is damaged; nothing was sent")
+	}
+	fmt.Fprintln(stdout, "Sending the saved transaction again. This takes a few seconds...")
+	res, err := ch.broadcast(tx)
+	if err != nil {
+		return fmt.Errorf("%v. The saved transaction is kept in the ledger", err)
+	}
+	if err := led.clearTx(k.Addr, epoch, p.Leaf); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "\nDone. %s.\n", p.What)
+	fmt.Fprintf(stdout, "Block %d, transaction %s.\n", res.height, res.hash)
 	return nil
 }

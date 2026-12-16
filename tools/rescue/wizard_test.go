@@ -44,11 +44,11 @@ func TestWizardMakesRecoveryWords(t *testing.T) {
 }
 
 func TestWizardRootsMatchCLI(t *testing.T) {
-	out, copied := runWizard(t, t.TempDir(), "2\n"+testRecA+"\n")
+	out, copied := runWizard(t, t.TempDir(), "2\n"+testMnemonic+"\n1\n"+testRecA+"\n")
 	if strings.Contains(out+copied, "abandon") {
 		t.Fatal("the wizard must never print or copy the recovery words")
 	}
-	cli, _, err := runCmd(t, lines(testRecA), "roots", "--json")
+	cli, _, err := runCmd(t, lines(testRecA), "roots", "--addr", testAddr, "--json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestWizardRootsMatchCLI(t *testing.T) {
 		t.Fatalf("wizard roots differ from the CLI:\n%s\n%s", copied, cli)
 	}
 	// a wrong word is caught by the checksum before anything is made
-	out, copied = runWizard(t, t.TempDir(), "2\n"+strings.Replace(testRecA, "art", "ability", 1)+"\nx\ny\n")
+	out, copied = runWizard(t, t.TempDir(), "2\n"+testMnemonic+"\n1\n"+strings.Replace(testRecA, "art", "ability", 1)+"\nx\ny\n")
 	if copied != "" || !strings.Contains(out, "not accepted three times") || !strings.Contains(out, "checksum") {
 		t.Fatalf("a mistyped word must stop with a clear message, got %q", out)
 	}
@@ -132,12 +132,20 @@ type fakeChain struct {
 	roots         [2]string
 	epoch         int
 	used          map[int]bool
+	rootUsed      bool
+	refuse        string
 	ugnot         int64
 	sent          [][]byte
 	sendFail      error
 }
 
 func (f *fakeChain) account(string) (account, error) { return account{accNum: 3, seq: 9, ugnot: f.ugnot}, nil }
+
+// simulate reports the gas a transaction would use, or the refusal the chain would give.
+func (f *fakeChain) simulate(tx []byte) (simResult, error) {
+	return simResult{gasUsed: 1_000_000, refused: f.refuse}, nil
+}
+
 func (f *fakeChain) qeval(pkg, expr string) (string, error) {
 	yes := func(b bool) (string, error) {
 		if b {
@@ -150,6 +158,8 @@ func (f *fakeChain) qeval(pkg, expr string) (string, error) {
 		return yes(f.sealed)
 	case strings.HasPrefix(expr, "IsBound("):
 		return yes(f.bound || f.sealed)
+	case strings.HasPrefix(expr, "RootUsed("):
+		return yes(f.rootUsed)
 	case strings.HasPrefix(expr, "Roots("):
 		return `("` + f.roots[0] + `" string)("` + f.roots[1] + `" string)`, nil
 	case strings.HasPrefix(expr, "Epoch("):
@@ -173,12 +183,9 @@ const otherAddr = "g1jrkmdcwgq94uaamx6zax2luewlhf7u4k0y6jhx"
 
 func TestWizardMoveCoins(t *testing.T) {
 	dir := t.TempDir()
-	seed, _ := recoverySeed(testRecA)
-	l, _ := newLamport(seed)
-	f := &fakeChain{sealed: true, roots: [2]string{hx(l.RootSha), hx(l.RootKec)}, epoch: 2, used: map[int]bool{0: true, 1: true}, ugnot: 5_000_000}
-	openChain = func(string) chainAPI { return f }
-	defer func() { openChain = func(r string) chainAPI { return newRPC(r) } }()
-	prot := "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773"
+	f := isolate(t, testRecA, testAddr, 2)
+	f.used = map[int]bool{0: true, 1: true} // leaves 0 and 1 were spent on chain before
+	prot := testAddr
 
 	// The protected address itself is refused as a destination; a bad amount is asked again.
 	out, _ := runWizard(t, dir, "6\n"+testMnemonic+"\n1\n"+testRecA+"\n1\n"+prot+"\n"+otherAddr+"\nlots\n1.25\nsend\n")
@@ -188,17 +195,20 @@ func TestWizardMoveCoins(t *testing.T) {
 	if len(f.sent) != 1 {
 		t.Fatal("one tx must be sent")
 	}
-	if lf := loadLeaves(prot); len(lf.Used) != 1 || lf.Used[0] != 2 {
-		t.Fatalf("leaf 2 must be recorded before signing: %v", lf.Used)
-	}
 
-	// A failed send still burns the leaf locally, so the next try moves on to leaf 3.
+	// A failed broadcast keeps the signed transaction and the leaf in the ledger; the leaf is not reused.
 	f.sendFail = errors.New("boom")
 	out, _ = runWizard(t, dir, "6\n"+testMnemonic+"\n1\n"+testRecA+"\n1\n"+otherAddr+"\n1\nsend\n")
-	if !strings.Contains(out, "one-time key #3 of 64") || !strings.Contains(out, "#3 is spent anyway") {
+	if !strings.Contains(out, "one-time key #3 of 64") || !strings.Contains(out, "One-time key #3 is spent in the ledger") {
 		t.Fatal(out)
 	}
 	f.sendFail = nil
+
+	// The next run finds the unseen transaction and sends the SAME saved bytes, without signing again.
+	out, _ = runWizard(t, dir, "6\n"+testMnemonic+"\n1\n"+testRecA+"\nresend\n")
+	if !strings.Contains(out, "Done.") || len(f.sent) != 2 {
+		t.Fatalf("the saved transaction must be resent: %s", out)
+	}
 
 	// Anything but "send" signs nothing.
 	n := len(f.sent)
@@ -226,7 +236,7 @@ func TestWizardMoveCoins(t *testing.T) {
 	if out, _ = runWizard(t, dir, "6\n"+testMnemonic+"\n1\n"+testRecA+"\n1\n"+otherAddr+"\n1\n"); !strings.Contains(out, "to pay the fee") {
 		t.Fatal(out)
 	}
-	// all 64 leaves used
+	// all 63 leaves used on chain
 	f.ugnot = 5_000_000
 	for i := 0; i < 64; i++ {
 		f.used[i] = true
@@ -238,17 +248,12 @@ func TestWizardMoveCoins(t *testing.T) {
 
 func TestWizardRotateWritesTx(t *testing.T) {
 	dir := t.TempDir()
-	seed, _ := recoverySeed(testRecA)
-	l, _ := newLamport(seed)
-	f := &fakeChain{sealed: true, roots: [2]string{hx(l.RootSha), hx(l.RootKec)}, epoch: 1, used: map[int]bool{0: true}, ugnot: 5_000_000}
-	openChain = func(string) chainAPI { return f }
-	defer func() { openChain = func(r string) chainAPI { return newRPC(r) } }()
-	prot := "g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773"
-	out, _ := runWizard(t, dir, "7\n"+prot+"\n"+testRecA+"\n"+testRecB+"\n")
+	isolate(t, testRecA, testAddr, 1)
+	out, _ := runWizard(t, dir, "7\n"+testAddr+"\n"+testRecA+"\n"+testRecB+"\n")
 	if strings.Contains(out, "went wrong") {
 		t.Fatal(out)
 	}
-	b, err := os.ReadFile(filepath.Join(dir, "coalmine-rotate-"+prot+".json"))
+	b, err := os.ReadFile(filepath.Join(dir, "coalmine-rotate-"+testAddr+".json"))
 	if err != nil {
 		t.Fatal("rotate tx file:", err)
 	}
@@ -256,12 +261,18 @@ func TestWizardRotateWritesTx(t *testing.T) {
 	if err := json.Unmarshal(b, &tx); err != nil || tx.Msg[0].Func != "Rotate" || tx.Msg[0].Args[3] != "63" {
 		t.Fatal("rotate must use the reserved leaf 63")
 	}
-	if lf := loadLeaves(prot); len(lf.Used) != 1 || lf.Used[0] != 63 {
-		t.Fatal("the leaf must be recorded")
+	seed, _ := recoverySeed(testRecA)
+	led, err := loadLedger(seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := led.find(testAddr, 1, 63); !ok {
+		t.Fatal("leaf 63 must be recorded in the ledger before the rotation is signed")
 	}
 }
 
 func TestWizardEscalateNeedsTheWord(t *testing.T) {
+	isolate(t, "", "", 0)
 	dir := t.TempDir()
 	salt := strings.Repeat("cd", 32)
 	out, copied := runWizard(t, dir, "5\n"+testMnemonic+"\n1\n"+testRecA+"\n"+salt+"\nyes\n")

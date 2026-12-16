@@ -182,7 +182,7 @@ func TestVectorDerivationMatchesGo(t *testing.T) {
 		t.Fatal("seed length")
 	}
 	check := func(tree string, kec bool, leaf, el int, wantSec, wantEl string) {
-		m := bip32proof.HmacSHA512(seed, []byte("coalmine/v4/"+tree+"/"+itoa(leaf)+"/"+itoa(el)))
+		m := bip32proof.HmacSHA512(seed, []byte("coalmine/v4/"+lvAddr+"/"+itoa(lvEpoch)+"/"+tree+"/"+itoa(leaf)+"/"+itoa(el)))
 		sec := m[:32]
 		if hex.EncodeToString(sec) != wantSec {
 			t.Fatal("secret " + tree + "/" + itoa(leaf) + "/" + itoa(el))

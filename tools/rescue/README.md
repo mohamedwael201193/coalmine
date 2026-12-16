@@ -65,10 +65,12 @@ Every step also exists as a plain command. Secrets come from stdin only, never f
 environment. Where two phrases are needed they are two lines: the wallet phrase first, the recovery words
 second (for `rotate`: the OLD recovery words first, the NEW ones second). Run `rescue help`.
 
+Second-review safety (see `gno/BUILD_V4.md`, "Changes after second review", E): the signing commands read the chain first and refuse a sealed-but-wrong epoch or a leaf already used on chain; every leaf is recorded in `saltDir()/coalmine-ledger-<fp>.json` with the exact message it signed, and a second, different message for the same leaf is refused; a retry resends the saved signed bytes (answer `resend`); `escalate` is simulated before anything is printed; the same words on a second account print a warning.
+
 | Command | stdin | Result |
 |---|---|---|
 | `recovery-new` | none | 24 new words and their roots |
-| `roots` | recovery | `root_sha`, `root_kec` |
+| `roots --addr G` | recovery | `root_sha`, `root_kec` of that account (the roots are per account, second review) |
 | `seal-key --addr G --out F` | recovery | args and unsigned tx for `coalseal.SealWithKey(rootSha, rootKec)` |
 | `commit --index I [--salt] [--kind xpub|ancestor]` | wallet, recovery | `h_xpub` and `h_ancestor` (one commit per tier), args for `Commit` of the chosen kind |
 | `seal-xpub --index I --salt S` | wallet, recovery | args for `SealWithXpub` (must be sent by the account) |

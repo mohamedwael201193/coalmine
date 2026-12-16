@@ -69,9 +69,9 @@ func commitHex(addr address, shaHex, kecHex, saltHex, pubHex, chainHex string) s
 	return hx(CommitHashXpub(addr, unhex(shaHex), unhex(kecHex), unhex(saltHex), XpubDigest(unhex(pubHex), unhex(chainHex))))
 }
 
-// ancCommitHex is the commit of an ancestor (Escalate) reveal: it binds k, c, account and index.
-func ancCommitHex(addr address, shaHex, kecHex, saltHex, kHex, cHex string, account, index uint32) string {
-	return hx(CommitHashAncestor(addr, unhex(shaHex), unhex(kecHex), unhex(saltHex), unhex(kHex), unhex(cHex), account, index))
+// ancCommitHex is the commit of an ancestor (Escalate) reveal: it binds the address, roots, salt, k and c.
+func ancCommitHex(addr address, shaHex, kecHex, saltHex, kHex, cHex string) string {
+	return hx(CommitHashAncestor(addr, unhex(shaHex), unhex(kecHex), unhex(saltHex), unhex(kHex), unhex(cHex)))
 }
 
 // ownerCommit commits the owner's roots (xpub account 0) at height h.
@@ -81,9 +81,16 @@ func (r *Registry) ownerCommit(t *testing.T, who address, sha, kec, salt string,
 	r.ancCommit(t, who, sha, kec, salt, h)
 }
 
+// xpubOnlyCommit commits only the xpub reveal of roots at height h. This is what an attacker can
+// honestly pre-date: the ancestor secret does not exist for them before the owner's reveal.
+func (r *Registry) xpubOnlyCommit(t *testing.T, who address, sha, kec, salt string, h int64) {
+	_, _, err := r.Commit(who, commitHex(tvAddr00, sha, kec, salt, tvAcct0Pub, tvAcct0Chain), h)
+	mustOK(t, err, "commit xpub only")
+}
+
 // ancCommit commits the ancestor (Escalate) reveal of the owner's account 0, index 0.
 func (r *Registry) ancCommit(t *testing.T, who address, sha, kec, salt string, h int64) {
-	_, _, err := r.Commit(who, ancCommitHex(tvAddr00, sha, kec, salt, tvKCoin, tvCCoin, 0, 0), h)
+	_, _, err := r.Commit(who, ancCommitHex(tvAddr00, sha, kec, salt, tvKCoin, tvCCoin), h)
 	mustOK(t, err, "commit ancestor")
 }
 

@@ -7,8 +7,8 @@ package main
 //
 // Keys come from the 64-byte BIP-39 seed of the 24 RECOVERY WORDS (not the wallet seed phrase):
 //
-//	secret(tree, leaf, el) = HMAC-SHA512(seed, "coalmine/v4/<sha256|keccak256>/<leaf>/<el>")[:32]
-//	element(tree, leaf, el) = H(secret)           el = 2*bit + value, 0..511
+//	secret(addr, epoch, tree, leaf, el) = HMAC-SHA512(seed, "coalmine/v4/<addr>/<epoch>/<sha256|keccak256>/<leaf>/<el>")[:32]
+//	element(...)                        = H(secret)     el = 2*bit + value, 0..511
 //	pk(leaf)               = 0x00 || element(0) || ... || element(511)
 //	leaf node              = H(pk)
 //	inner node             = H(0x01 || left || right)
@@ -92,10 +92,17 @@ func newRecoveryWords() (string, error) {
 	return bip39.NewMnemonic(e)
 }
 
-// secret derives one 32-byte secret.
-func secret(seed []byte, kec bool, leaf, el int) []byte {
+// domain is the derivation domain string of one secret (see gno/BUILD_V4.md, "Changes after second
+// review"). The account address and the rotation epoch are part of it, so one set of words gives
+// different keys on every account and on every rotation.
+func domain(addr string, epoch int, kec bool, leaf, el int) string {
+	return "coalmine/v4/" + addr + "/" + strconv.Itoa(epoch) + "/" + treeName(kec) + "/" + strconv.Itoa(leaf) + "/" + strconv.Itoa(el)
+}
+
+// secret derives one 32-byte secret of the keys of addr at epoch.
+func secret(seed []byte, addr string, epoch int, kec bool, leaf, el int) []byte {
 	m := hmac.New(sha512.New, seed)
-	m.Write([]byte("coalmine/v4/" + treeName(kec) + "/" + strconv.Itoa(leaf) + "/" + strconv.Itoa(el)))
+	m.Write([]byte(domain(addr, epoch, kec, leaf, el)))
 	return m.Sum(nil)[:32]
 }
 
@@ -107,22 +114,22 @@ type ltree struct {
 
 func (t *ltree) root() []byte { return t.levels[len(t.levels)-1][0] }
 
-func leafPK(seed []byte, kec bool, leaf int) []byte {
+func leafPK(seed []byte, addr string, epoch int, kec bool, leaf int) []byte {
 	h := hashOf(kec)
 	pk := make([]byte, 0, 1+512*lHash)
 	pk = append(pk, 0)
 	for el := 0; el < 512; el++ {
-		pk = append(pk, h(secret(seed, kec, leaf, el))...)
+		pk = append(pk, h(secret(seed, addr, epoch, kec, leaf, el))...)
 	}
 	return pk
 }
 
-func buildTree(seed []byte, kec bool) *ltree {
+func buildTree(seed []byte, addr string, epoch int, kec bool) *ltree {
 	h := hashOf(kec)
 	t := &ltree{kec: kec}
 	level := make([][]byte, lLeaves)
 	for i := range level {
-		level[i] = h(leafPK(seed, kec, i))
+		level[i] = h(leafPK(seed, addr, epoch, kec, i))
 	}
 	t.levels = append(t.levels, level)
 	for len(level) > 1 {
@@ -136,21 +143,31 @@ func buildTree(seed []byte, kec bool) *ltree {
 	return t
 }
 
-// Lamport holds both trees of one recovery seed.
+// Lamport holds both trees of one recovery seed for one account (addr) at one rotation epoch.
 type Lamport struct {
 	seed    []byte
+	addr    string
+	epoch   int
 	sha     *ltree
 	kec     *ltree
 	RootSha []byte
 	RootKec []byte
 }
 
-func newLamport(seed []byte) (*Lamport, error) {
+// newLamport builds the two trees of the keys of addr at epoch. The same words give other keys for
+// another address or another epoch.
+func newLamport(seed []byte, addr string, epoch int) (*Lamport, error) {
 	if len(seed) != 64 {
 		return nil, errors.New("the recovery seed must be 64 bytes")
 	}
-	l := &Lamport{seed: append([]byte(nil), seed...)}
-	l.sha, l.kec = buildTree(seed, false), buildTree(seed, true)
+	if addr == "" {
+		return nil, errors.New("the keys need the account address")
+	}
+	if epoch < 0 {
+		return nil, errors.New("the epoch must be >= 0")
+	}
+	l := &Lamport{seed: append([]byte(nil), seed...), addr: addr, epoch: epoch}
+	l.sha, l.kec = buildTree(seed, addr, epoch, false), buildTree(seed, addr, epoch, true)
 	l.RootSha, l.RootKec = l.sha.root(), l.kec.root()
 	return l, nil
 }
@@ -167,8 +184,8 @@ func (l *Lamport) signTree(kec bool, leaf int, msg []byte) []byte {
 	var sig, other, path []byte
 	for i := 0; i < lBits; i++ {
 		b := digestBit(d, i)
-		sig = append(sig, secret(l.seed, kec, leaf, 2*i+b)...)
-		other = append(other, h(secret(l.seed, kec, leaf, 2*i+1-b))...)
+		sig = append(sig, secret(l.seed, l.addr, l.epoch, kec, leaf, 2*i+b)...)
+		other = append(other, h(secret(l.seed, l.addr, l.epoch, kec, leaf, 2*i+1-b))...)
 	}
 	pos := leaf
 	for lv := 0; lv < lDepth; lv++ {
@@ -235,10 +252,10 @@ func commitHashXpub(addr string, rootSha, rootKec, salt, xpub, xchain []byte) []
 	return sha([]byte("coalseal:commit:v4:xpub:"), []byte(addr), rootSha, rootKec, salt, digest)
 }
 
-// commitHashAncestor = sha256("coalseal:commit:v4:ancestor:" || addr_ascii || rootSha32 || rootKec32 || salt32 || k32 || c32 || be32(account) || be32(index)).
-// It binds the ancestor secret itself.
-func commitHashAncestor(addr string, rootSha, rootKec, salt, k, c []byte, account, index uint32) []byte {
-	return sha([]byte("coalseal:commit:v4:ancestor:"), []byte(addr), rootSha, rootKec, salt, k, c, be32(account), be32(index))
+// commitHashAncestor = sha256("coalseal:commit:v4:ancestor:" || addr_ascii || rootSha32 || rootKec32 || salt32 || k32 || c32).
+// It binds the ancestor secret (k, c) and not the account or index (R9).
+func commitHashAncestor(addr string, rootSha, rootKec, salt, k, c []byte) []byte {
+	return sha([]byte("coalseal:commit:v4:ancestor:"), []byte(addr), rootSha, rootKec, salt, k, c)
 }
 
 // rotateLeaf is the one-time leaf reserved for Rotate; authorize and spend refuse it.

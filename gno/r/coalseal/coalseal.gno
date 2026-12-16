@@ -66,8 +66,10 @@ func check(err error) {
 }
 
 // noCoins aborts a call that takes no coins when coins are attached: they would stay here for good.
-func noCoins() {
-	if len(unsafe.OriginSend()) != 0 {
+// It applies only when the call comes straight from a user (rule C): a realm that calls in, such as a
+// fee-charging front end, may forward coins and must still work.
+func noCoins(cur realm) {
+	if cur.Previous().IsUserCall() && len(unsafe.OriginSend()) != 0 {
 		panic("this call takes no coins: send none")
 	}
 }
@@ -90,7 +92,7 @@ func i(n int64) string { return strconv.FormatInt(n, 10) }
 // The seal is final after K blocks (about 24 h on mainnet); until then anyone
 // who proves the seed (SealWithXpub or Escalate) overturns it. Master key only.
 func SealWithKey(cur realm, rootSha, rootKec string) {
-	noCoins()
+	noCoins(cur)
 	b, err := reg.SealWithKey(sealcore.KeyInput{
 		Caller: cur.Previous().Address(), IsSession: isSession(), RootShaHex: rootSha, RootKecHex: rootKec,
 	}, height())
@@ -101,14 +103,14 @@ func SealWithKey(cur realm, rootSha, rootKec string) {
 // Commit records a 64-hex-char hash. Each tier has its own commit:
 //
 //	xpub:     sha256("coalseal:commit:v4:xpub:" || addr_ascii || rootSha32 || rootKec32 || salt32 || sha256(pub33 || chain32))
-//	ancestor: sha256("coalseal:commit:v4:ancestor:" || addr_ascii || rootSha32 || rootKec32 || salt32 || k32 || c32 || be32(account) || be32(index))
+//	ancestor: sha256("coalseal:commit:v4:ancestor:" || addr_ascii || rootSha32 || rootKec32 || salt32 || k32 || c32)  (no account, no index: R9)
 //
 // (pub33 and chain32 are the ACCOUNT-level xpub m/44'/118'/a'). The ancestor commit
 // binds the ancestor secret itself, so nobody can pre-commit for tier 2 without
 // already knowing it. Anyone may commit. It returns the height at which h was
 // first seen; a reveal is allowed 5 blocks later.
 func Commit(cur realm, hHex string) int64 {
-	noCoins()
+	noCoins(cur)
 	c, created, err := reg.Commit(cur.Previous().Address(), hHex, height())
 	check(err)
 	if created {
@@ -121,9 +123,9 @@ func Commit(cur realm, hHex string) int64 {
 // bytes hex), chain (32 bytes hex), the address index, the two roots and the
 // salt used in the commit. Must be sent by addr itself, master key only. It
 // replaces a key seal that is not final; it never replaces another xpub seal
-// (the first one stands). Final after D2 blocks.
+// (the first one stands). A tier 2 seal is replaced only by an earlier ancestor commit (see Escalate). Final after D2 blocks.
 func SealWithXpub(cur realm, addr address, pub, chainCode string, index int64, rootSha, rootKec, salt string) {
-	noCoins()
+	noCoins(cur)
 	b, err := reg.SealWithXpub(sealcore.XpubInput{
 		Caller: cur.Previous().Address(), IsSession: isSession(), Addr: addr, PubHex: pub, ChainHex: chainCode,
 		Index: u31(index, "index"), RootShaHex: rootSha, RootKecHex: rootKec, SaltHex: salt,
@@ -133,14 +135,14 @@ func SealWithXpub(cur realm, addr address, pub, chainCode string, index int64, r
 }
 
 // Escalate (tier 2) binds addr with the COIN-level hardened key m/44'/118' (k,
-// c hex), BIP-32 account and index. It beats any key or xpub seal that is not
+// c hex), BIP-32 account and index (the commit binds neither: R9). It beats any key or xpub seal that is not
 // final, and nothing replaces it. It needs the ancestor commit. WARNING: it
 // publishes the hardened coin-type-118 key: afterwards every other account of
 // this seed, gno.land addresses included, and every Cosmos-family account
 // (Cosmos Hub, Osmosis, ...), can be sealed by strangers and drained. Move the
 // coins out of all of them FIRST. Any caller may send it: the proof is the deed.
 func Escalate(cur realm, addr address, k, c string, account, index int64, rootSha, rootKec, salt string) {
-	noCoins()
+	noCoins(cur)
 	b, err := reg.Escalate(sealcore.EscalateInput{
 		Caller: cur.Previous().Address(), Addr: addr, KHex: k, CHex: c, Account: u31(account, "account"),
 		Index: u31(index, "index"), RootShaHex: rootSha, RootKecHex: rootKec, SaltHex: salt,
@@ -157,7 +159,7 @@ func Escalate(cur realm, addr address, k, c string, account, index int64, rootSh
 // the tier and the original heights stay. Anyone may relay it, session keys
 // included: the signature is the authority.
 func Rotate(cur realm, addr address, newRootSha, newRootKec string, leaf int64, proof []byte) {
-	noCoins()
+	noCoins(cur)
 	if leaf < 0 || leaf >= sealcore.Leaves {
 		panic("leaf must be in 0..63")
 	}
@@ -220,6 +222,10 @@ func Roots(addr address) (string, string) {
 
 // Epoch counts the rotations of addr's seal; it is part of every signed message.
 func Epoch(addr address) int64 { return int64(reg.Binding(addr, height()).Epoch) }
+
+// RootUsed reports whether a root (64 hex characters, SHA-256 or Keccak-256) was EVER bound by a seal or
+// a rotation, to any address. A root set belongs to one address, so a root that is used is never reused.
+func RootUsed(root string) bool { return reg.RootUsed(root) }
 
 // LeafMask is the bit mask of used one-time leaves (bit i set = leaf i used).
 func LeafMask(addr address) uint64 { return reg.Binding(addr, height()).LeafMask }
@@ -367,9 +373,9 @@ func renderHome() string {
 	b.WriteString("| Windows | key seal " + i(params.K) + " blocks, xpub and ancestor seal " + i(params.D2) + " blocks, commit age " + strconv.Itoa(commitAge) + " blocks |\n\n")
 	b.WriteString("## The rules in short\n\n")
 	b.WriteString("1. A key seal works only on an account with no seal and never replaces anything.\n")
-	b.WriteString("2. Only a stronger kind replaces a seal that is not final yet: key, then xpub, then ancestor. The first seal of a kind stands, so a seal is replaced at most twice.\n")
+	b.WriteString("2. Only a stronger kind replaces a seal that is not final yet: key, then xpub, then ancestor. Inside the ancestor kind only a strictly earlier ancestor commit replaces; a tie or a later commit does not.\n")
 	b.WriteString("3. Each replacement starts a fresh window, so the owner always has time to answer. The ancestor proof needs its own commit, which cannot be made without the ancestor secret.\n")
-	b.WriteString("4. Rotation only accepts roots this account has never used.\n")
+	b.WriteString("4. Rotation only accepts roots this account has never used, and roots no other account has ever used: one root set belongs to one address, ever.\n")
 	b.WriteString("5. Once final, nothing replaces a seal, not even the seed. A seed that leaks later changes nothing.\n\n")
 	b.WriteString("## Pages\n\n- [Use a seal from your realm](" + link("import") + ")\n- [Sealed accounts](" + link("sealed") + ")\n- [Seal events](" + link("events") + ")\n")
 	b.WriteString("- Account: `" + link("account/<your g1 address>") + "` · Commit: `" + link("commit/<hex>") + "`\n- Machine-readable: [ai](" + link("ai") + ")\n- All functions with forms: [$help](" + link("") + "$help)\n\n")
@@ -477,7 +483,7 @@ func renderAI() string {
 		",\"leaves\":" + strconv.Itoa(sealcore.Leaves) + ",\"proof_bytes\":" + strconv.Itoa(lamport2.ProofLen) + "}" +
 		",\"totals\":{\"sealed\":" + strconv.Itoa(t.Sealed) + ",\"commits\":" + strconv.Itoa(t.Commits) + ",\"events\":" + strconv.Itoa(t.Events) +
 		",\"rotations\":" + strconv.Itoa(t.Rotations) + ",\"leaves_used\":" + strconv.Itoa(t.LeavesUsed) + "}" +
-		",\"formats\":{\"commit_xpub\":\"sha256('coalseal:commit:v4:xpub:' || addr_ascii || rootSha32 || rootKec32 || salt32 || sha256(pub33 || chain32))\",\"commit_ancestor\":\"sha256('coalseal:commit:v4:ancestor:' || addr_ascii || rootSha32 || rootKec32 || salt32 || k32 || c32 || be32(account) || be32(index))\"" +
+		",\"formats\":{\"commit_xpub\":\"sha256('coalseal:commit:v4:xpub:' || addr_ascii || rootSha32 || rootKec32 || salt32 || sha256(pub33 || chain32))\",\"commit_ancestor\":\"sha256('coalseal:commit:v4:ancestor:' || addr_ascii || rootSha32 || rootKec32 || salt32 || k32 || c32)\"" +
 		",\"authorize\":\"coalseal:authorize:v4:<chain_id>:" + realmPath + ":<consumer realm path>:<addr>:<rootSha hex>:<rootKec hex>:<epoch>:<leaf>:<payload>\"" +
 		",\"rotate_payload\":\"rotate:<newRootSha hex>:<newRootKec hex>, consumer = " + realmPath + "\"}" +
 		",\"escalate_warning\":\"" + sealcore.EscalateWarning + "\"}"
