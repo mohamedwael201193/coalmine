@@ -18,7 +18,7 @@ jobs:
       - name: Test every v4 package, and the packages they reuse
         working-directory: gno
         run: |
-          for p in p/lamport2 p/sealcore p/vaultcore4 p/bip32proof r/coalcanary3 r/coalseal r/coalvault r/coaltips r/coalkeys; do
+          for p in p/lamport2 p/sealcore p/vaultcore4 p/bip32proof r/coalcanary3 r/coalseal r/coalvault r/coaltips r/coalkeys ../examples/consumer; do
             echo "== $p"
             gno test ./$p
           done

@@ -62,9 +62,9 @@ The 2 skips on Onyx are the mainnet transaction table and the mainnet thief addr
 
 | Suite | Command | Result |
 |---|---|---|
-| Gno, 9 packages | from `gno/`, each package: `gno test -v .`, count `--- PASS` lines | 179 (lamport2 10, bip32proof 33, sealcore 40, vaultcore4 11, coalseal 29, coalvault 21, coaltips 11, coalkeys 22, coalcanary3 2) |
+| Gno, 9 packages | from `gno/`, each package: `gno test -v .`, count `--- PASS` lines | 217 (lamport2 12, bip32proof 33, sealcore 49, vaultcore4 22, coalseal 36, coalvault 25, coaltips 11, coalkeys 27, coalcanary3 2) |
 | Go, `tools/rescue` | `go test ./... -v`, count `--- PASS` lines | 54 passed, 0 failed |
-| Web | `cd web && npx vitest run` | 101 tests in 12 files passed |
+| Web | `cd web && npx vitest run` | 104 tests in 12 files passed |
 
 ## Honest limits
 
