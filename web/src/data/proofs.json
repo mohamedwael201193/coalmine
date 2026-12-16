@@ -1,6 +1,55 @@
 {
-  "note": "Mainnet items are the run in gno/MAINNET.md (2026-12-16, two test accounts of the team). RECORDED hashes. v4 items (testnet, 2026-12-16) are the 39 transactions of gno/V4_LIVE_TEST.md, each checked on the Onyx RPC at its block with the gas recorded there (the reverted or refused ones are included on purpose). v3 items (coalqrc, coalmine3, coaldrill3, coaltipjar on Onyx, gno/V3_LIVE_TEST.md) follow.",
+  "note": "Mainnet items are the run in gno/MAINNET.md (2026-12-16, three test accounts of the team). RECORDED hashes. v4 items (testnet, 2026-12-16) are the 39 transactions of gno/V4_LIVE_TEST.md, each checked on the Onyx RPC at its block with the gas recorded there (the reverted or refused ones are included on purpose). v3 items (coalqrc, coalmine3, coaldrill3, coaltipjar on Onyx, gno/V3_LIVE_TEST.md) follow.",
   "items": [
+    {
+      "version": "v4",
+      "kind": "deposit",
+      "net": "mainnet",
+      "hash": "tl3eohxvzZ4v/vByL4KF1OKW6o+kyaf3laLwNYW2seI=",
+      "note": "Account 3: the owner deposits 1.5 GNOT, no seal yet. Block 2321941."
+    },
+    {
+      "version": "v4",
+      "kind": "request",
+      "net": "mainnet",
+      "hash": "j2cktEtgIdT1oBVNauzFfE1Ax6+0Nbr9DTYtsSyN6Os=",
+      "note": "The thief, with the real key, asks for all of it. It has to wait. Block 2321942."
+    },
+    {
+      "version": "v4",
+      "kind": "seal",
+      "net": "mainnet",
+      "hash": "pUnsS/8wzetSgW7pN8GpCcsOwXAObgKwLg8P2na/MdU=",
+      "note": "The thief seals account 3 too. Block 2321943."
+    },
+    {
+      "version": "v4",
+      "kind": "commit",
+      "net": "mainnet",
+      "hash": "4xdIEvqOWf0D1U/z9PO04BLL1023gPrWs6P86HS/7f8=",
+      "note": "The owner commits to a seed proof. Block 2321944."
+    },
+    {
+      "version": "v4",
+      "kind": "rescue",
+      "net": "mainnet",
+      "hash": "OeX7KXsG1e1OZ0ObXHVFYoFyhST3uVR2OvmkQNgXxbs=",
+      "note": "The seed proof replaces the thief's seal. Block 2321952, gas 554M."
+    },
+    {
+      "version": "v4",
+      "kind": "settle",
+      "net": "mainnet",
+      "hash": "B2xe8mBp7lKsA+JU9MFMFvFFM4JPxzYxCjPlceIZduc=",
+      "note": "The thief's request is closed as void: 0 paid. Block 2321953."
+    },
+    {
+      "version": "v4",
+      "kind": "spend",
+      "net": "mainnet",
+      "hash": "5B1iQx990IUhcGi0eHIWUeNTPCmGxCXPbkst9YnSfjs=",
+      "note": "Account 2: the owner moves 0.6 GNOT to a fresh address with a one-time key. Block 2322311, gas 31.2M."
+    },
     {
       "version": "v4",
       "kind": "seal",

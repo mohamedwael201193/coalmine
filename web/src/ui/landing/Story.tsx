@@ -49,11 +49,12 @@ export function Scenarios() {
 
 /* The recorded mainnet run (gno/MAINNET.md): the thief seals first, with the real key, and still loses. */
 const RUN: [string, string, string][] = [
-  ['2,321,097', 'The thief holds the real private key and seals the account first. The chain accepts it.', 'aFhQEK7maR+2TP/u59hhN+C0bPi3L6c08OnrhrezdTk='],
-  ['2,321,108', "The owner proves the seed phrase. The realm checks the proof and throws the thief's seal out.", 'xxZ63+eaSEGw+QWZfi5bK6ITxoxBEQjr5lJl2hjOlEQ='],
-  ['2,321,418', 'The thief signs with the same real key and asks the vault for everything. Nothing is paid, and the attempt is on the public list.', '2HT+rX1jtwPW2fjav2SXmtWhjUq602gJF4TwwNMtwvY='],
+  ['2,321,942', 'The thief holds the real private key and asks the vault for all 1.5 GNOT. The vault makes the request wait.', 'j2cktEtgIdT1oBVNauzFfE1Ax6+0Nbr9DTYtsSyN6Os='],
+  ['2,321,943', 'The thief seals the account too. The signature is valid, so the chain accepts it.', 'pUnsS/8wzetSgW7pN8GpCcsOwXAObgKwLg8P2na/MdU='],
+  ['2,321,952', "The owner proves the seed phrase. The realm checks the proof and throws the thief's seal out.", 'OeX7KXsG1e1OZ0ObXHVFYoFyhST3uVR2OvmkQNgXxbs='],
+  ['2,321,953', "The thief's request is closed as void. The thief got nothing.", 'B2xe8mBp7lKsA+JU9MFMFvFFM4JPxzYxCjPlceIZduc='],
 ];
-const RUN_ACCOUNT = 'g10slpt6ytpsmcauvyvcp8hg8krce89uqenj94wr';
+const RUN_ACCOUNT = 'g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf';
 
 export function MainnetRun() {
   return (
@@ -61,7 +62,7 @@ export function MainnetRun() {
       <div className="cm-wrap">
         <div className="cm-sec__head">
           <Rise as="h2" id="run-h" className="cm-display cm-h2" text="The thief went first. The owner won." />
-          <p className="cm-lead">This ran on gno.land mainnet with real GNOT on 16 December 2026. Both roles were ours; the account, the key and the transactions are real.</p>
+          <p className="cm-lead">This ran on gno.land mainnet on 16 December 2026 with 1.5 real GNOT at stake, all inside one minute. Both roles were ours; the account, the key and the transactions are real.</p>
         </div>
         <Reveal className="cm-card cm-card__pad">
           <ol className="cm-stops">
@@ -73,7 +74,7 @@ export function MainnetRun() {
               </li>
             ))}
           </ol>
-          <p style={{ margin: '22px 0 0' }}><Ext href={`https://gno.land/r/${NAMESPACE}/coalseal:account/${RUN_ACCOUNT}`}>Read this account on gno.land</Ext></p>
+          <p style={{ margin: '22px 0 0' }}><Ext href={`https://gno.land/r/${NAMESPACE}/coalvault:account/${RUN_ACCOUNT}`}>Read this account on gno.land</Ext></p>
         </Reveal>
       </div>
     </section>

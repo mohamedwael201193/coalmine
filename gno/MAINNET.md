@@ -13,13 +13,15 @@ Deployer and namespace `A`: `g1ae4tram78uupm0zteed05hdq88f49sg52t5a26`. RPC `htt
 | [`gno.land/r/A/coalvault`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault) | `oeC4vvDEKw3f6/H1O2md0ujIlpUQ5JZdV5yWHcMJriQ=` | 2026-12-16 07:46 |
 | [`gno.land/r/A/coaltips`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coaltips) | `gfrGSheNnQK4f8Y7nzhG/oRo5T9DVQtHPW+tWIt3B/Y=` | 2026-12-16 07:46 |
 
+| [`gno.land/r/A/coalkeys`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalkeys) | `4eLkc0fT7QR+pEWxy207+/UcKDsM6k/UMzHZtr8GOIM=` | in review since 2026-12-16 08:42 |
+
 It reuses `p/A/bip32proof` and `r/A/coalcanary3` from v3. Windows: key seal final after 21,600 blocks (23.4 hours at the measured 3.9 s per block), seed proof final after 1,200 blocks (78 minutes), vault delay 1,200 blocks.
 
 ## Mainnet run, 2026-12-16
 
-Real coins, two test accounts of ours. "Thief" means: our own second role, holding the account's real private key and its own recovery words. It is not a third party.
+Real coins, three test accounts of ours. "Thief" means: our own second role, holding the account's real private key and its own recovery words. It is not a third party.
 
-Account 1, [`g1xme3scj3q5kgwj7f2tz7lkkpec4j7r300g637h`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:account/g1xme3scj3q5kgwj7f2tz7lkkpec4j7r300g637h): the owner seals first. Account 2, [`g10slpt6ytpsmcauvyvcp8hg8krce89uqenj94wr`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:account/g10slpt6ytpsmcauvyvcp8hg8krce89uqenj94wr): the thief seals first.
+Account 1, [`g1xme3scj3q5kgwj7f2tz7lkkpec4j7r300g637h`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:account/g1xme3scj3q5kgwj7f2tz7lkkpec4j7r300g637h): the owner seals first. Account 2, where the thief seals first but the vault was still empty, [`g10slpt6ytpsmcauvyvcp8hg8krce89uqenj94wr`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal:account/g10slpt6ytpsmcauvyvcp8hg8krce89uqenj94wr). Account 3, [`g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:account/g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf): the thief goes first with 1.5 GNOT at stake.
 
 | Block | Account | What | Gas used | Tx |
 |---|---|---|---|---|
@@ -31,6 +33,13 @@ Account 1, [`g1xme3scj3q5kgwj7f2tz7lkkpec4j7r300g637h`](https://gno.land/r/g1ae4
 | 2321417 | 2 | Owner: `Deposit` 1 GNOT into `coalvault` | 7,870,751 | `tBGMPIDA9QPrV8IZwBrxttgwy+DOSykPkluqVu7DfXw=` |
 | 2321418 | 2 | **Thief: `Request` everything. Refused, recorded, 0 paid** | 11,943,033 | `2HT+rX1jtwPW2fjav2SXmtWhjUq602gJF4TwwNMtwvY=` |
 | 2321419 | 1 | **Thief: `Request` everything. Refused, recorded, 0 paid** | 12,190,954 | `j/rkSkL6LvIsjY09dBtLQQRLSw/t0igYMUOpWsSNyk0=` |
+| 2321941 | 3 | Owner: `Deposit` 1.5 GNOT, no seal yet | 8,552,208 | `tl3eohxvzZ4v/vByL4KF1OKW6o+kyaf3laLwNYW2seI=` |
+| 2321942 | 3 | **Thief: `Request` all of it.** Accepted, payable from block 2323142 | 12,389,250 | `j2cktEtgIdT1oBVNauzFfE1Ax6+0Nbr9DTYtsSyN6Os=` |
+| 2321943 | 3 | **Thief: `SealWithKey` with the leaked key** | 16,797,634 | `pUnsS/8wzetSgW7pN8GpCcsOwXAObgKwLg8P2na/MdU=` |
+| 2321944 | 3 | Owner: `Commit` | 7,376,607 | `4xdIEvqOWf0D1U/z9PO04BLL1023gPrWs6P86HS/7f8=` |
+| 2321952 | 3 | **Owner: `SealWithXpub`. The thief's seal is replaced** | 553,876,505 | `OeX7KXsG1e1OZ0ObXHVFYoFyhST3uVR2OvmkQNgXxbs=` |
+| 2321953 | 3 | **`Settle(1)`: the thief's request is void, 0 paid** | 12,961,185 | `B2xe8mBp7lKsA+JU9MFMFvFFM4JPxzYxCjPlceIZduc=` |
+| 2322311 | 2 | **Owner: `Spend` 0.6 GNOT with one-time key 0 to a fresh address** | 31,181,507 | `5B1iQx990IUhcGi0eHIWUeNTPCmGxCXPbkst9YnSfjs=` |
 
 The thief's destination `g1exu0fp83jnuaxen8rznry32zqawd8dcxq7j0as` has received nothing. Read the refusals: https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:thieves
 
