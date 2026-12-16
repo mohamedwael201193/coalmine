@@ -1,14 +1,14 @@
-/** Commit, SealWithXpub, Escalate, Rotate and Spend arguments: port of tools/rescue (commitHash, signProof, spendCall). */
+/** Commit, SealWithXpub, Escalate, Rotate and Spend arguments: port of tools/rescue (commitHashXpub, commitHashAncestor, signProof, spendCall). */
 import { sha256 } from '@noble/hashes/sha256';
-import { commitHash } from '../lib/commit';
+import { commitHashAncestor, commitHashXpub } from '../lib/commit';
 import { bytesToHex } from '../lib/hex';
 import type { Keys } from './keys';
 import { Lamport, lamportVerify } from './lamport';
 import {
-  CONSUMER_SPEC, DEFAULT_NAMESPACE, MAX_PAYLOAD, REGISTRY_REALM, authMessage, realmPath, rotateArgs, rotatePayload, spendArgs, spendPayload,
+  CONSUMER_SPEC, DEFAULT_NAMESPACE, MAX_PAYLOAD, REGISTRY_REALM, ROTATE_LEAF, SPEND_LEAVES, authMessage, realmPath, rotateArgs, rotatePayload, spendArgs, spendPayload,
   type Consumer, type SealFields,
 } from './adapter';
-
+import type { EscalateBundle } from './protocol';
 
 /**
  * Deterministic 32-byte commit salt. The realm only needs a 32-byte blinder that is fixed between Commit and the reveal
@@ -25,14 +25,32 @@ export function saltOf(k: Keys, rootShaHex: string, rootKecHex: string): Uint8Ar
 
 export type SealBundle = SealFields;
 
-/** Everything one run of the offline page hands to the site for a seed proof. Pass `salt` only to reproduce a Go vector. */
+/**
+ * Everything one run of the offline page hands to the site for a seed proof (SealWithXpub, tier xpub). `h` is the
+ * xpub commit: the site sends Commit(h) first and the reveal only works with that same commit. Pass `salt` only to
+ * reproduce a Go vector.
+ */
 export function sealBundle(k: Keys, rootShaHex: string, rootKecHex: string, salt: Uint8Array = saltOf(k, rootShaHex, rootKecHex)): SealBundle {
   const s = bytesToHex(salt);
   return {
     address: k.address, index: k.index, account: k.account,
     pub33: bytesToHex(k.xpub33), chain32: bytesToHex(k.xchain32),
     rootSha: rootShaHex, rootKec: rootKecHex, salt32: s,
-    h: commitHash(k.address, rootShaHex, rootKecHex, s, bytesToHex(k.xpub33), bytesToHex(k.xchain32)),
+    h: commitHashXpub(k.address, rootShaHex, rootKecHex, s, bytesToHex(k.xpub33), bytesToHex(k.xchain32)),
+  };
+}
+
+/**
+ * Everything the offline page hands to the site for Escalate (tier ancestor, reveals m/44'/118'). `h` is the ANCESTOR
+ * commit, which binds k and c, so the site must send Commit(h) for this tier before Escalate is possible.
+ */
+export function escalateBundle(k: Keys, rootShaHex: string, rootKecHex: string, salt: Uint8Array = saltOf(k, rootShaHex, rootKecHex)): EscalateBundle {
+  const s = bytesToHex(salt);
+  const kHex = bytesToHex(k.coinK32), cHex = bytesToHex(k.coinC32);
+  return {
+    address: k.address, kHex, cHex, account: k.account, index: k.index,
+    rootSha: rootShaHex, rootKec: rootKecHex, salt32: s,
+    h: commitHashAncestor(k.address, rootShaHex, rootKecHex, s, kHex, cHex, k.account, k.index),
   };
 }
 
@@ -53,11 +71,15 @@ export interface Signed {
   proof: Uint8Array;
 }
 
-function signPayload(lam: Lamport, ctx: SignContext, consumerPath: string, payload: string): Signed {
+function signPayload(lam: Lamport, ctx: SignContext, consumerPath: string, payload: string, rotate: boolean): Signed {
   if (payload.length > MAX_PAYLOAD) throw new Error('payload too long');
   if (!Number.isInteger(ctx.epoch) || ctx.epoch < 0) throw new Error('epoch must be 0 or more');
+  // leaf 63 is reserved for Rotate: Spend and Withdraw refuse it, Rotate must use it (the contract checks the same)
+  if (!Number.isInteger(ctx.leaf) || ctx.leaf < 0 || ctx.leaf > ROTATE_LEAF) throw new Error('leaf must be 0..63');
+  if (rotate && ctx.leaf !== ROTATE_LEAF) throw new Error('Rotate must be signed with leaf 63');
+  if (!rotate && ctx.leaf === ROTATE_LEAF) throw new Error('leaf 63 is reserved for Rotate');
   const ns = ctx.namespace ?? DEFAULT_NAMESPACE;
-  const message = authMessage(ctx.chainId, realmPath(REGISTRY_REALM, ns), consumerPath, ctx.addr, lam.rootShaHex, ctx.epoch, ctx.leaf, payload);
+  const message = authMessage(ctx.chainId, realmPath(REGISTRY_REALM, ns), consumerPath, ctx.addr, lam.rootShaHex, lam.rootKecHex, ctx.epoch, ctx.leaf, payload);
   const m = new TextEncoder().encode(message);
   const proof = lam.sign(ctx.leaf, m);
   if (!lamportVerify(m, ctx.leaf, proof, lam.rootSha, lam.rootKec)) throw new Error('internal error: self-check of the one-time signature failed');
@@ -81,8 +103,9 @@ export function spendCall(lam: Lamport, r: SpendRequest): SpendCall {
   const spec = CONSUMER_SPEC[r.consumer];
   if (!spec) throw new Error('unknown consumer ' + r.consumer);
   if (r.amount <= 0n) throw new Error('amount must be greater than zero');
+  if (r.leaf < 0 || r.leaf >= SPEND_LEAVES) throw new Error(`leaf must be 0..${SPEND_LEAVES - 1} (63 is reserved for Rotate)`);
   const ns = r.namespace ?? DEFAULT_NAMESPACE;
-  const s = signPayload(lam, r, realmPath(r.consumer, ns), spendPayload(r.consumer, r.to, r.amount));
+  const s = signPayload(lam, r, realmPath(r.consumer, ns), spendPayload(r.consumer, r.to, r.amount), false);
   return { ...s, fn: spec.fn, args: spendArgs(r.addr, r.to, r.amount, r.leaf, s.proof) };
 }
 
@@ -91,14 +114,18 @@ export interface RotateRequest extends SignContext {
   newRootKec: string;
 }
 
-/** coalseal.Rotate arguments: the OLD roots sign the new ones. */
+/**
+ * coalseal.Rotate arguments: the OLD roots sign the new ones with leaf 63. Both new roots must differ from the current
+ * ones here; the contract also refuses any root this account was ever bound to, so the caller must check its history.
+ */
 export function rotateCall(oldLam: Lamport, r: RotateRequest): SpendCall {
+  if (r.leaf !== ROTATE_LEAF) throw new Error('Rotate must be signed with leaf 63');
   if (r.newRootSha.toLowerCase() === oldLam.rootShaHex || r.newRootKec.toLowerCase() === oldLam.rootKecHex) {
     throw new Error('the new roots must both differ from the current ones');
   }
   const ns = r.namespace ?? DEFAULT_NAMESPACE;
-  const s = signPayload(oldLam, r, realmPath(REGISTRY_REALM, ns), rotatePayload(r.newRootSha, r.newRootKec));
-  return { ...s, fn: 'Rotate', args: rotateArgs(r.addr, r.newRootSha, r.newRootKec, r.leaf, s.proof) };
+  const s = signPayload(oldLam, r, realmPath(REGISTRY_REALM, ns), rotatePayload(r.newRootSha, r.newRootKec), true);
+  return { ...s, fn: 'Rotate', args: rotateArgs(r.addr, r.newRootSha, r.newRootKec, ROTATE_LEAF, s.proof) };
 }
 
 /** Short fingerprint of a signed payload, used by the site to tell "same request again" from "a different payload". */

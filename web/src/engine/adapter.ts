@@ -28,19 +28,23 @@ export function realmPath(name: string, ns: string = DEFAULT_NAMESPACE): string 
 
 // ---- constants of the format
 export const LEAVES = 64;
-/** After review: key 63 is reserved for Rotate, so a set has 63 spends. Update here if the final contract text differs. */
+/** After review: key 63 is reserved for Rotate (the contract refuses it in Authorize, Spend and Withdraw). */
 export const ROTATE_LEAF = 63;
+/** Leaves 0..62 are the spendable keys of one root pair (63 in all). */
 export const SPEND_LEAVES = 63;
 /** Two trees, each 256 secrets + 256 elements + 6 siblings of 32 bytes. */
 export const PROOF_BYTES = 33_152;
 export const MAX_PAYLOAD = 1024;
 
 // ---- 3. message format
-/** sealcore.AuthMessage: the text whose per-tree digest a leaf signs. `rootShaHex` is the account's CURRENT SHA-256 root. */
+/**
+ * sealcore.AuthMessage: the text whose per-tree digest a leaf signs. `rootShaHex` and `rootKecHex` are the account's
+ * CURRENT roots (both trees, after the review the message holds both).
+ */
 export function authMessage(
-  chainId: string, registry: string, consumer: string, addr: string, rootShaHex: string, epoch: number, leaf: number, payload: string,
+  chainId: string, registry: string, consumer: string, addr: string, rootShaHex: string, rootKecHex: string, epoch: number, leaf: number, payload: string,
 ): string {
-  return `coalseal:authorize:v4:${chainId}:${registry}:${consumer}:${addr}:${rootShaHex.toLowerCase()}:${epoch}:${leaf}:${payload}`;
+  return `coalseal:authorize:v4:${chainId}:${registry}:${consumer}:${addr}:${rootShaHex.toLowerCase()}:${rootKecHex.toLowerCase()}:${epoch}:${leaf}:${payload}`;
 }
 
 /** vaultcore4.SpendPayload / coaltips.WithdrawPayload. */

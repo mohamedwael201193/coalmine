@@ -8,7 +8,7 @@
  * Every text is a prefix and base64url of UTF-8 JSON. None of them ever holds a seed phrase, recovery words or a
  * private key; the Escalate text holds the one key that the Escalate call publishes on purpose.
  */
-import { commitHash } from '../lib/commit';
+import { commitHashAncestor, commitHashXpub } from '../lib/commit';
 import { isHex } from '../lib/hex';
 import type { SealBundle } from './seal';
 
@@ -110,7 +110,7 @@ export function decodeSeal(text: string): SealBundle {
     salt32: hex(o, 'salt32', 32), h: hex(o, 'h', 32),
   };
   if (!isAddress(b.address)) throw new Error('The text holds no valid g1 address.');
-  if (commitHash(b.address, b.rootSha, b.rootKec, b.salt32, b.pub33, b.chain32) !== b.h) throw new Error('The commit hash in this text does not match its other values. Copy it again from the offline page.');
+  if (commitHashXpub(b.address, b.rootSha, b.rootKec, b.salt32, b.pub33, b.chain32) !== b.h) throw new Error('The commit hash in this text does not match its other values. Copy it again from the offline page.');
   return b;
 }
 
@@ -129,6 +129,9 @@ export function decodeEscalate(text: string): EscalateBundle {
     rootSha: hex(o, 'rootSha', 32), rootKec: hex(o, 'rootKec', 32), salt32: hex(o, 'salt32', 32), h: hex(o, 'h', 32),
   };
   if (!isAddress(e.address)) throw new Error('The text holds no valid g1 address.');
+  if (commitHashAncestor(e.address, e.rootSha, e.rootKec, e.salt32, e.kHex, e.cHex, e.account, e.index) !== e.h) {
+    throw new Error('The commit hash in this text does not match its other values. Copy it again from the offline page.');
+  }
   return e;
 }
 

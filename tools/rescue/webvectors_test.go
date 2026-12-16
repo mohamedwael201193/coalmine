@@ -56,7 +56,8 @@ func buildWebVectors(t *testing.T) []byte {
 	owner, _ := derive(vecOwnerWords, 0, 0)
 	k2, _ := derive(vecOwnerWords, 0, 2)
 	salt := bytes.Repeat([]byte{0x42}, 32)
-	h := commitHash(owner.Addr, recA.RootSha, recA.RootKec, salt, owner.XPub, owner.XChain)
+	h := commitHashXpub(owner.Addr, recA.RootSha, recA.RootKec, salt, owner.XPub, owner.XChain)
+	hAnc := commitHashAncestor(owner.Addr, recA.RootSha, recA.RootKec, salt, owner.Coin.k[:], owner.Coin.c[:], 0, 0)
 
 	const chain = "onyx-1"
 	registry := realmPath(deployer, "coalseal")
@@ -65,7 +66,7 @@ func buildWebVectors(t *testing.T) []byte {
 	fresh := "g1veex2umgta047h6lta047h6lta047h6lthkk3k"
 
 	sign := func(l *Lamport, consumer, addr string, epoch, leaf int, payload string) (string, []byte) {
-		msg := authMessage(chain, registry, consumer, addr, hx(l.RootSha), epoch, leaf, payload)
+		msg := authMessage(chain, registry, consumer, addr, hx(l.RootSha), hx(l.RootKec), epoch, leaf, payload)
 		p, err := l.Sign(leaf, []byte(msg))
 		if err != nil {
 			t.Fatal(err)
@@ -92,7 +93,7 @@ func buildWebVectors(t *testing.T) []byte {
 
 	spendMsg, spendProof := sign(recA, vault, k2.Addr, 0, 3, spendPayload(fresh, 2_500_000))
 	tipsMsg, tipsProof := sign(recA, tips, k2.Addr, 0, 5, withdrawPayload(fresh, 7))
-	rotMsg, rotProof := sign(recA, registry, k2.Addr, 0, 4, rotatePayload(hx(recB.RootSha), hx(recB.RootKec)))
+	rotMsg, rotProof := sign(recA, registry, k2.Addr, 0, rotateLeaf, rotatePayload(hx(recB.RootSha), hx(recB.RootKec)))
 	afterMsg, afterProof := sign(recB, vault, k2.Addr, 1, 0, spendPayload(fresh, 9))
 
 	// a small signed transaction, byte for byte what gno's own encoder makes (see send_test.go)
@@ -127,7 +128,7 @@ func buildWebVectors(t *testing.T) []byte {
 			// 24 words from the list whose BIP-39 checksum is wrong (the last word is a real word)
 			"badChecksum": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon",
 		},
-		"commit": map[string]any{"address": owner.Addr, "salt": hx(salt), "h": hx(h)},
+		"commit": map[string]any{"address": owner.Addr, "salt": hx(salt), "h": hx(h), "hAncestor": hx(hAnc)},
 		"calls": map[string]call{
 			"sealKey":   {"SealWithKey", []string{hx(recA.RootSha), hx(recA.RootKec)}},
 			"commit":    {"Commit", []string{hx(h)}},
@@ -135,13 +136,13 @@ func buildWebVectors(t *testing.T) []byte {
 			"escalate":  {"Escalate", []string{owner.Addr, hx(owner.Coin.k[:]), hx(owner.Coin.c[:]), "0", "0", hx(recA.RootSha), hx(recA.RootKec), hx(salt)}},
 			"spendArgs": {"Spend", []string{k2.Addr, fresh, "2500000", "3", b64(spendProof)}},
 			"tipsArgs":  {"Withdraw", []string{k2.Addr, fresh, "7", "5", b64(tipsProof)}},
-			"rotate":    {"Rotate", []string{k2.Addr, hx(recB.RootSha), hx(recB.RootKec), "4", b64(rotProof)}},
+			"rotate":    {"Rotate", []string{k2.Addr, hx(recB.RootSha), hx(recB.RootKec), strconv.Itoa(rotateLeaf), b64(rotProof)}},
 		},
 		"authorize": map[string]any{
 			"chainId": chain, "registry": registry, "vault": vault, "tips": tips, "addr": k2.Addr, "fresh": fresh,
 			"spend":  map[string]any{"leaf": 3, "epoch": 0, "payload": spendPayload(fresh, 2_500_000), "message": spendMsg, "proofSha256": hx(shaH(spendProof))},
 			"tips_":  map[string]any{"leaf": 5, "epoch": 0, "payload": withdrawPayload(fresh, 7), "message": tipsMsg, "proofSha256": hx(shaH(tipsProof))},
-			"rotate": map[string]any{"leaf": 4, "epoch": 0, "payload": rotatePayload(hx(recB.RootSha), hx(recB.RootKec)), "message": rotMsg, "proofSha256": hx(shaH(rotProof))},
+			"rotate": map[string]any{"leaf": rotateLeaf, "epoch": 0, "payload": rotatePayload(hx(recB.RootSha), hx(recB.RootKec)), "message": rotMsg, "proofSha256": hx(shaH(rotProof))},
 			// signed by the NEW roots after the rotation: epoch 1
 			"afterRotate": map[string]any{"leaf": 0, "epoch": 1, "payload": spendPayload(fresh, 9), "message": afterMsg, "proofSha256": hx(shaH(afterProof))},
 		},

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { bytesToHex } from '../lib/hex';
 import V from './vectors.json';
 import {
-  Lamport, PROOF_BYTES, authMessage, checkRecoveryWords, commitArgs, decodeEscalate, decodeRoots, decodeSeal, decodeTx, derive, encodeEscalate, encodeRoots, encodeSeal,
+  Lamport, PROOF_BYTES, authMessage, checkRecoveryWords, commitArgs, escalateBundle, decodeEscalate, decodeRoots, decodeSeal, decodeTx, derive, encodeEscalate, encodeRoots, encodeSeal,
   escalateArgs,  findIndex, isValidMnemonic, lamportVerify, listAddresses, newMnemonic, newRecoveryWords, normalizeMnemonic, payloadFingerprint, proofB64,
   realmPath, recoverySeed, rotateCall, sealBundle, sealKeyArgs, sealXpubArgs, signBytes, signTx, spendCall, txHash, feeUgnot, decodeSimulate, pickQuizPositions,
 } from './index';
@@ -99,7 +99,7 @@ describe('both Lamport trees', () => {
   });
   it('signs byte for byte like the Go tool, and the signature verifies only for its own message', () => {
     const a = V.authorize;
-    const m = authMessage(a.chainId, a.registry, a.vault, a.addr, lam.rootShaHex, a.spend.epoch, a.spend.leaf, a.spend.payload);
+    const m = authMessage(a.chainId, a.registry, a.vault, a.addr, lam.rootShaHex, lam.rootKecHex, a.spend.epoch, a.spend.leaf, a.spend.payload);
     expect(m).toBe(a.spend.message);
     const p = lam.sign(a.spend.leaf, enc(m));
     expect(p.length).toBe(PROOF_BYTES);
@@ -140,6 +140,16 @@ describe('calls equal what the Go tool prints', () => {
     expect(sealXpubArgs(b)).toEqual(V.calls.sealXpub.args);
     expect(escalateArgs(k, b)).toEqual(V.calls.escalate.args);
   });
+  it('the ancestor commit (Escalate tier) binds k, c, account and index, and matches the Go tool', () => {
+    const e = escalateBundle(k, lam.rootShaHex, lam.rootKecHex, Uint8Array.from({ length: 32 }, () => 0x42));
+    expect(e.h).toBe(V.commit.hAncestor);
+    expect(e.h).not.toBe(V.commit.h);
+    expect(e.kHex).toBe(bytesToHex(k.coinK32));
+    expect(e.cHex).toBe(bytesToHex(k.coinC32));
+    // a different ancestor secret or index gives a different commit
+    const other = escalateBundle(derive(V.wallet.mnemonic, 0, 1), lam.rootShaHex, lam.rootKecHex, Uint8Array.from({ length: 32 }, () => 0x42));
+    expect(other.h).not.toBe(e.h);
+  });
   it('the derived salt is stable, secret-derived, differs per address and per roots', () => {
     const k1 = derive(V.wallet.mnemonic, 0, 1);
     const a = sealBundle(k, lam.rootShaHex, lam.rootKecHex), b = sealBundle(derive(V.wallet.mnemonic, 0, 0), lam.rootShaHex, lam.rootKecHex);
@@ -167,10 +177,12 @@ describe('calls equal what the Go tool prints', () => {
   });
   it('Rotate: the old roots sign the new ones, and the epoch keeps old signatures from working again', () => {
     const a = V.authorize;
-    const c = rotateCall(lam, { chainId: a.chainId, addr: a.addr, epoch: 0, leaf: 4, newRootSha: V.recovery.otherRootSha, newRootKec: V.recovery.otherRootKec });
+    const c = rotateCall(lam, { chainId: a.chainId, addr: a.addr, epoch: 0, leaf: 63, newRootSha: V.recovery.otherRootSha, newRootKec: V.recovery.otherRootKec });
     expect(c.message).toBe(a.rotate.message);
     expect(c.args).toEqual(V.calls.rotate.args);
-    expect(() => rotateCall(lam, { chainId: a.chainId, addr: a.addr, epoch: 0, leaf: 4, newRootSha: lam.rootShaHex, newRootKec: V.recovery.otherRootKec })).toThrow(/differ/);
+    expect(() => rotateCall(lam, { chainId: a.chainId, addr: a.addr, epoch: 0, leaf: 4, newRootSha: V.recovery.otherRootSha, newRootKec: V.recovery.otherRootKec })).toThrow(/leaf 63/);
+    expect(() => rotateCall(lam, { chainId: a.chainId, addr: a.addr, epoch: 0, leaf: 63, newRootSha: lam.rootShaHex, newRootKec: V.recovery.otherRootKec })).toThrow(/differ/);
+    expect(() => spendCall(lam, { chainId: a.chainId, consumer: 'coalvault', addr: a.addr, to: a.fresh, amount: 1n, leaf: 63, epoch: 0 })).toThrow(/63/);
     const other = Lamport.createSync(recoverySeed(V.recovery.otherWords));
     const after = spendCall(other, { chainId: a.chainId, consumer: 'coalvault', addr: a.addr, to: a.fresh, amount: 9n, leaf: 0, epoch: 1 });
     expect(after.message).toBe(a.afterRotate.message);
@@ -279,7 +291,7 @@ describe('texts between site and offline page', () => {
     expect(() => decodeSeal(encodeSeal({ ...b, rootSha: 'ab'.repeat(32) }))).toThrow(/commit hash/);
   });
   it('escalate text round trips', () => {
-    const e = { address: k.address, kHex: bytesToHex(k.coinK32), cHex: bytesToHex(k.coinC32), account: 0, index: 0, rootSha: b.rootSha, rootKec: b.rootKec, salt32: b.salt32, h: b.h };
+    const e = escalateBundle(k, b.rootSha, b.rootKec, Uint8Array.from({ length: 32 }, () => 0x42));
     expect(decodeEscalate(encodeEscalate(e))).toEqual(e);
   });
 });
