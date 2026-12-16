@@ -238,7 +238,7 @@ export function rotate(addr: string, newRootSha: string, newRootKec: string, lea
   };
 }
 
-export function spend(addr: string, to: string, ugnot: bigint, gnotLabel: string, leaf: number, args: string[]): CallSpec {
+export function spend(addr: string, to: string, _ugnot: bigint, gnotLabel: string, leaf: number, args: string[]): CallSpec {
   return {
     title: 'Withdraw with your recovery words',
     realm: 'vault',

@@ -6,7 +6,7 @@ import { GateLine, useSendGate } from '../sealkit';
 import * as calls from '../../chain/calls';
 import { gnotToUgnot } from '../../lib/format';
 import { useNet } from '../../ui/NetContext';
-import { useCanary } from '../../chain/queries';
+import { useCanary } from "../../chain/queries";
 import { realmSourceUrl } from '../../chain/networks';
 import { shorten, ugnotToGnot } from '../../lib/format';
 

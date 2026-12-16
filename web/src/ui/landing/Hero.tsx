@@ -1,6 +1,5 @@
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useArtefact } from '../../chain/queries';
 import { NETWORKS } from '../../chain/networks';
 import { Count, Rise, Tag } from '../bits';
 import { useNet } from '../NetContext';
@@ -11,12 +10,11 @@ import type { useLive } from './useLive';
 
 export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
   const { net } = useNet();
-  const art = useArtefact();
-  const d = live.prod.data;
+  const d = live.vault.data;
   const refused = d?.state === 'ok' && d.data.thieves !== undefined
     ? <Tag kind="LIVE"><Count to={d.data.thieves} /> in the Hall of Thieves</Tag>
     : d?.state === 'not-deployed'
-      ? <Tag kind="PENDING">coalmine3 not on {net === 'testnet' ? 'Testnet' : 'Mainnet'} yet</Tag>
+      ? <Tag kind="PENDING">coalvault not on {net === 'testnet' ? 'Testnet' : 'Mainnet'} yet</Tag>
       : <Tag kind="ILLUSTRATION">How each attempt ends</Tag>;
   return (
     <section className="cm-hero" data-dark aria-labelledby="hero-h">
@@ -28,21 +26,18 @@ export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
       <div className="cm-hero__scrim" aria-hidden />
       <div className="cm-wrap cm-hero__grid">
         <div className="cm-hero__copy">
-          <Rise as="h1" id="hero-h" immediate className="cm-display" text={'The quantum recovery fork,\nwithout the fork.'} />
-          <p className="cm-hero__sub">Seal your gno.land account to its seed today. After the seal, a valid signature from the account's own key moves nothing: the vault refuses it and writes the caller into the Hall of Thieves.</p>
+          <Rise as="h1" id="hero-h" immediate className="cm-display" text={'If your key leaks,\nyour coins stay.'} />
+          <p className="cm-hero__sub">Coalmine locks a vault with a second key that quantum computers cannot break. One click in your wallet. If a thief gets there first, your seed phrase wins it back.</p>
           <div className="cm-hero__doors">
-            <Link className="cm-btn cm-btn--primary" to="/practice"><span>Try it now, no wallet</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
-            <a className="cm-btn" href="#first">See a real thief refused</a>
-            <Link className="cm-btn" to="/app/seal/commit">Seal an account</Link>
+            <Link className="cm-btn cm-btn--primary" to="/practice"><span>Watch a theft get refused, no wallet</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
+            <Link className="cm-btn" to="/app/seal">Seal an account</Link>
           </div>
           <div className="cm-hero__status">
             <Tag kind={live.heightSource} title={live.heightSource === 'RECORDED' ? `Snapshot ${live.snapshotAt}` : 'Read from the RPC just now'} />
             <span><b>{NETWORKS[net].label}</b>, block {live.height ? <b className="cm-num">{live.height.toLocaleString('en-US')}</b> : '…'}</span>
           </div>
         </div>
-        <div className="cm-hero__visual">
-          <KeyPlate art={art} refused={refused} />
-        </div>
+        <div className="cm-hero__visual"><KeyPlate refused={refused} /></div>
       </div>
     </section>
   );

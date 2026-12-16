@@ -35,7 +35,7 @@ describe('coalmine-offline.html', () => {
     expect(html).toMatch(/Save this file/);
     expect(html).toMatch(/Turn off the internet/);
     expect(html).toMatch(/Open the saved file/);
-    expect(html).toMatch(/Sealing publishes a value shared by every account made from this seed phrase/);
+    expect(html).toMatch(/publishes the account public key of your wallet/);
   });
   it('contains no seed phrase', () => {
     expect(html).not.toContain('abandon abandon abandon');

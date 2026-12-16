@@ -1,5 +1,5 @@
 {
-  "note": "RECORDED v3 hashes copied from gno/V3_LIVE_TEST.md (Onyx testnet, realms coalqrc, coalmine3, coaldrill3, coaltipjar). Add entries only after opening them on the explorer.",
+  "note": "RECORDED hashes. Every item without a version field is v3 (coalqrc, coalmine3, coaldrill3, coaltipjar on Onyx, gno/V3_LIVE_TEST.md). v4 items are added only after they are opened on the explorer.",
   "items": [
     {
       "kind": "seal",

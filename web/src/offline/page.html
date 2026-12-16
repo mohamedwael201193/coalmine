@@ -12,124 +12,99 @@
 <header>
   <div class="wrap">
     <h1>Coalmine offline page</h1>
-    <p class="lead">This one file seals your account and moves your coins out. It has no way to use the internet: your browser blocks every request from it, so your seed words cannot leave this page.</p>
+    <p class="lead">This one file makes recovery words and proves your seed, with no way to use the internet: your browser blocks every request from it, so your words cannot leave this page.</p>
     <ol class="steps">
       <li><b>Save this file</b> to your computer (right click, Save as).</li>
       <li><b>Turn off the internet</b> (airplane mode, or unplug the cable).</li>
       <li><b>Open the saved file</b>, do the job, copy the text it gives you, close the tab, then go back online and paste the text into the Coalmine site.</li>
     </ol>
-    <span id="net" class="net off">Checking your connection…</span>
+    <span id="net" class="net off">Checking your connection</span>
   </div>
 </header>
 
 <main class="wrap">
   <nav role="tablist" aria-label="What do you want to do">
-    <button type="button" role="tab" id="t-new" aria-selected="true">Make a new account for sealing</button>
-    <button type="button" role="tab" id="t-old" aria-selected="false">Seal an account I already have</button>
-    <button type="button" role="tab" id="t-move" aria-selected="false">Move coins out</button>
+    <button type="button" role="tab" id="t-new" aria-selected="true">Make recovery words</button>
+    <button type="button" role="tab" id="t-take" aria-selected="false">Take my account back</button>
     <button type="button" role="tab" id="t-esc" aria-selected="false">Last resort: Escalate</button>
   </nav>
 
-  <!-- A -->
   <section class="panel" id="p-new">
-    <h2>Make a new account for sealing</h2>
-    <p>This is the safest way. The page makes fresh seed words for you, offline. You write them down, import them into your Adena wallet and move your coins there. Because this seed has no other accounts, sealing it exposes nothing else.</p>
-    <div class="box"><b>Do not add more accounts under this seed in Adena.</b> Sealing publishes a value that every account made from one seed phrase shares. If you add a second account later and its key leaks, the sealed one is open too. One seed, one account.</div>
-    <p><button type="button" class="go" id="new-gen">Make my new seed words</button></p>
+    <h2>Make recovery words</h2>
+    <p>This page makes 24 new words for a seal. <b>They are not your wallet's seed phrase.</b> They make the 64 one-time keys that move your sealed coins. You write them down, and the page gives you only two public numbers (the roots) to paste into the Coalmine Seal page. The site never sees the words.</p>
+    <div class="box red"><b>If you lose these words after your seal is final, you lose the sealed coins.</b> Anyone who has them can move those coins. Keep them on paper, offline, apart from your wallet seed phrase.</div>
+    <p><button type="button" class="go" id="new-gen">Make my 24 words</button></p>
     <div id="new-show" hidden>
-      <div class="box red"><b>Write these 12 words on paper, in this order.</b> They are shown once and this page never saves them. Anyone who sees them owns the account. Do not photograph them and do not type them anywhere online.</div>
+      <div class="box red"><b>Write these 24 words on paper, in this order.</b> They are shown once and this page never saves them. Do not photograph them.</div>
       <ol class="words" id="new-words"></ol>
       <h3>Check your paper</h3>
-      <p>Type the words you wrote for these numbers. This proves your paper is right.</p>
+      <p>Type the words you wrote for these numbers.</p>
       <div id="new-quiz"></div>
-      <div class="row"><button type="button" class="go" id="new-check">I wrote them down. Check, then prepare the seal</button><button type="button" class="quiet" id="new-again">Show the words again</button></div>
+      <div class="row"><button type="button" class="go" id="new-check">I wrote them down. Check, then prepare the roots</button><button type="button" class="quiet" id="new-again">Show the words again</button></div>
     </div>
     <p id="new-msg" class="msg" hidden></p>
     <div id="new-out-wrap" hidden>
-      <dl><dt>Your new address</dt><dd id="new-addr" class="mono"></dd></dl>
-      <label for="new-out">Copy this text to the Coalmine site (Seal page, step 2)</label>
+      <label for="new-out">Copy this text to the Coalmine site (Seal page, "Make them offline")</label>
       <textarea id="new-out" class="out" readonly></textarea>
       <div class="row"><button type="button" class="quiet" data-copy="new-out">Copy</button></div>
-      <h3>What to do now</h3>
-      <ol>
-        <li>Open Adena, choose to import an account with a seed phrase, and type your 12 words.</li>
-        <li>Check that the address Adena shows is the one above.</li>
-        <li>Send your coins to that address, then seal it on the Coalmine site.</li>
-      </ol>
-      <p>The text above holds only public values. It has no seed words and no private key.</p>
+      <p>The text holds only two public numbers. It has no words and no private key.</p>
     </div>
   </section>
 
-  <!-- B -->
-  <section class="panel" id="p-old" hidden>
-    <h2>Seal an account I already have</h2>
-    <div class="box red"><b>Sealing publishes a value shared by every account made from this seed phrase. After that, if the key of any one of them leaks, all of them are open. Move coins out of the other accounts first, or use a new account.</b></div>
-    <label class="check"><input type="checkbox" id="old-ack"> <span>I understand. The other accounts of this seed phrase are empty, or I have moved their coins elsewhere, or I accept the risk for them.</span></label>
-    <label for="old-seed">Your seed words</label>
-    <textarea id="old-seed" class="seed" autocomplete="off" autocapitalize="none" spellcheck="false" disabled></textarea>
-    <p class="small">The words are hidden while you type. They are cleared from this form as soon as they are read.</p>
-    <div class="row"><button type="button" class="go" id="old-list" disabled>Show my first five addresses</button></div>
-    <div id="old-pick" hidden>
-      <h3>The first five accounts of this seed phrase</h3>
-      <p>All of these share the published value. Look at them in Adena: any that holds coins is exposed together with the one you seal.</p>
-      <ol class="addr" id="old-addrs"></ol>
-      <label for="old-addr">Address to seal (paste the one Adena shows)</label>
-      <input type="text" id="old-addr" autocomplete="off" spellcheck="false" placeholder="g1…">
-      <div class="row"><button type="button" class="go" id="old-go">Prepare the seal</button></div>
+  <section class="panel" id="p-take" hidden>
+    <h2>Take my account back</h2>
+    <p>Use this when a thief with your key sealed your account first. You prove that you hold the wallet's seed phrase, and tie your own new recovery words to the account. This prepares the <b>XPUB seed proof</b> (the usual one). It publishes the account public key of your wallet: a thief who holds one key of this wallet can then work out its other addresses, so move their coins first.</p>
+    <label for="tk-rec">Your 24 recovery words (new words, not the wallet phrase)</label>
+    <textarea id="tk-rec" class="seed" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>
+    <div class="row"><button type="button" class="quiet" id="tk-mk">Make 24 new words for me</button></div>
+    <div id="tk-newwrap" hidden>
+      <div class="box red"><b>Write these 24 words on paper now.</b> Shown once; this page never saves them.</div>
+      <ol class="words" id="tk-newwords"></ol>
     </div>
-    <p id="old-msg" class="msg" hidden></p>
-    <div id="old-out-wrap" hidden>
-      <p id="old-found"></p>
-      <label for="old-out">Copy this text to the Coalmine site (Seal page, step 2)</label>
-      <textarea id="old-out" class="out" readonly></textarea>
-      <div class="row"><button type="button" class="quiet" data-copy="old-out">Copy</button></div>
+    <label for="tk-seed">Your wallet seed words</label>
+    <textarea id="tk-seed" class="seed" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>
+    <p class="small">The words are cleared from this form as soon as they are read.</p>
+    <div class="row"><button type="button" class="go" id="tk-list">Show my first five addresses</button></div>
+    <div id="tk-pick" hidden>
+      <h3>The first five accounts of this wallet</h3>
+      <ol class="addr" id="tk-addrs"></ol>
+      <label for="tk-addr">Address a thief sealed (paste the one Adena shows)</label>
+      <input type="text" id="tk-addr" autocomplete="off" spellcheck="false" placeholder="g1">
+      <div class="row"><button type="button" class="go" id="tk-go">Prepare the seed proof</button></div>
+    </div>
+    <p id="tk-msg" class="msg" hidden></p>
+    <div id="tk-out-wrap" hidden>
+      <label for="tk-out">Copy this text to the Coalmine site ("Someone sealed my account" page)</label>
+      <textarea id="tk-out" class="out" readonly></textarea>
+      <div class="row"><button type="button" class="quiet" data-copy="tk-out">Copy</button></div>
       <p>The text holds only public values. It has no seed words and no private key.</p>
     </div>
   </section>
 
-  <!-- C -->
-  <section class="panel" id="p-move" hidden>
-    <h2>Move coins out</h2>
-    <p>The site gives you a <b>request code</b>. Paste it here. The page shows what it asks in plain words, signs it with a one-time key from your seed, and gives you one text to paste back. The site then sends it.</p>
-    <label for="mv-req">Request code from the site</label>
-    <textarea id="mv-req" autocomplete="off" spellcheck="false" placeholder="COALMINE-REQUEST-1:…"></textarea>
-    <div class="row"><button type="button" class="go" id="mv-read">Read the request</button></div>
-    <dl id="mv-sum"></dl>
-    <div id="mv-sign-wrap" hidden>
-      <div class="box">Check every line above. If the recipient or the amount is not what you meant, stop and close this page. A one-time key signs once, for exactly this request.</div>
-      <label for="mv-seed">Your seed words</label>
-      <textarea id="mv-seed" class="seed" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>
-      <div class="row"><button type="button" class="go" id="mv-sign">Sign it</button></div>
-    </div>
-    <p id="mv-msg" class="msg" hidden></p>
-    <div id="mv-out-wrap" hidden>
-      <label for="mv-out">Copy this text to the Coalmine site (it sends it for you)</label>
-      <textarea id="mv-out" class="out" readonly></textarea>
-      <div class="row"><button type="button" class="quiet" data-copy="mv-out">Copy</button></div>
-    </div>
-  </section>
-
-  <!-- D -->
   <section class="panel" id="p-esc" hidden>
     <h2>Last resort: Escalate</h2>
-    <div class="box red"><b>Escalate publishes your seed's coin-type 118 key, m/44'/118', for ever.</b> That key is shared with Cosmos: every account of this seed, on gno.land and on Cosmos Hub, Osmosis and the other Cosmos chains, becomes spendable by anyone who reads the transaction. Use it only if a thief sealed your account first or a bot empties your gas, and only after you have moved everything else this seed holds to another seed. Treat this seed as burned afterwards. If the seed phrase itself leaked, nothing here can help.</div>
+    <div class="box red"><b>Escalate publishes your seed's coin-type 118 key, m/44'/118', for ever.</b> That key is shared with Cosmos. After it, strangers can seal every other account of this seed, gno.land addresses included, and spend every Cosmos-family account of it. Move those coins out FIRST. Use it only if the account itself cannot send, or an xpub seal beat you. Treat this seed as burned afterwards. Escalate has its own commit: this tab prepares the ESCALATE one, not the XPUB one.</div>
     <label for="esc-word">Type ESCALATE to unlock this</label>
     <input type="text" id="esc-word" autocomplete="off" spellcheck="false">
-    <label for="esc-seed">Your seed words</label>
-    <textarea id="esc-seed" class="seed" autocomplete="off" autocapitalize="none" spellcheck="false" disabled></textarea>
-    <label for="esc-addr">Address of the leaked account (as Adena shows it)</label>
-    <input type="text" id="esc-addr" autocomplete="off" spellcheck="false" placeholder="g1…">
-    <div class="row"><button type="button" class="go" id="esc-go" disabled>Prepare the escalate text</button></div>
-    <p id="esc-msg" class="msg" hidden></p>
-    <div id="esc-out-wrap" hidden>
-      <label for="esc-out">Copy this text to the Coalmine site (Rescue page)</label>
-      <textarea id="esc-out" class="out" readonly></textarea>
-      <div class="row"><button type="button" class="quiet" data-copy="esc-out">Copy</button></div>
+    <label for="es-rec">Your 24 recovery words</label>
+    <textarea id="es-rec" class="seed" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>
+    <div class="row"><button type="button" class="quiet" id="es-mk">Make 24 new words for me</button></div>
+    <div id="es-newwrap" hidden><div class="box red"><b>Write these 24 words on paper now.</b></div><ol class="words" id="es-newwords"></ol></div>
+    <label for="es-seed">Your wallet seed words</label>
+    <textarea id="es-seed" class="seed" autocomplete="off" autocapitalize="none" spellcheck="false" disabled></textarea>
+    <label for="es-addr">Address of the leaked account (as Adena shows it)</label>
+    <input type="text" id="es-addr" autocomplete="off" spellcheck="false" placeholder="g1">
+    <div class="row"><button type="button" class="go" id="es-go" disabled>Prepare the escalate text</button></div>
+    <p id="es-msg" class="msg" hidden></p>
+    <div id="es-out-wrap" hidden>
+      <label for="es-out">Copy this text to the Coalmine site ("Someone sealed my account" page, Escalate)</label>
+      <textarea id="es-out" class="out" readonly></textarea>
+      <div class="row"><button type="button" class="quiet" data-copy="es-out">Copy</button></div>
     </div>
   </section>
 </main>
 <footer>
-  <p>When you finish, close this tab. Your browser may keep a copy of what you typed in memory until the tab is closed, so do not leave it open. This page never stores anything: no cookies, no local storage, no files.</p>
+  <p>When you finish, close this tab. This page never stores anything: no cookies, no local storage, no files.</p>
   <p>Built from the same code as the Coalmine site (web/src/engine). The Content-Security-Policy at the top of this file is what stops every network request; you can read it in the page source.</p>
 </footer>
 <script>__JS__</script>

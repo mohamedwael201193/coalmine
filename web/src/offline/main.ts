@@ -2,12 +2,16 @@
  * coalmine-offline.html: the page a person opens with the internet switched off. It imports only the pure parts of
  * the engine (no fetch, no storage) and is bundled into one HTML file by scripts/build-offline.mjs, whose
  * Content-Security-Policy (default-src 'none', connect-src 'none') makes the browser itself block every request.
+ *   1. make recovery words  -> a text with the two roots (COALMINE-ROOTS-1)
+ *   2. take my account back -> wallet phrase + recovery words -> seed proof text (COALMINE-SEAL-2)
+ *   3. Escalate             -> the same, with the ancestor key (COALMINE-ESCALATE-2)
  */
-import { derive, findIndex, isValidMnemonic, listAddresses, newMnemonic, normalizeMnemonic, type Keys } from '../engine/keys';
+import { derive, findIndex, isValidMnemonic, listAddresses, normalizeMnemonic } from '../engine/keys';
 import { Lamport } from '../engine/lamport';
-import { escalateArgs, realmPath, sealBundle, spendCall } from '../engine/seal';
-import { feeUgnot, signTx } from '../engine/gnotx';
-import { decodeRequest, encodeEscalate, encodeSeal, encodeTx, gnot, type MoveRequest } from '../engine/protocol';
+import { checkRecoveryWords, newRecoveryWords, pickQuizPositions, recoverySeed } from '../engine/recovery';
+import { sealBundle } from '../engine/seal';
+import { escalateArgs } from '../engine/adapter';
+import { encodeEscalate, encodeRoots, encodeSeal } from '../engine/protocol';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const e = document.getElementById(id);
@@ -32,15 +36,19 @@ function busy(btn: HTMLButtonElement, text: string, f: () => Promise<void>) {
   return later().then(f).finally(() => { btn.disabled = false; btn.textContent = old; });
 }
 
-/** The seed lives in a form field only while it is needed, and is emptied afterwards. */
-function takeSeed(id: string): string {
-  const t = $<HTMLTextAreaElement>(id);
-  const mn = normalizeMnemonic(t.value);
-  if (!mn) throw new Error('Type your seed words first.');
+function takeWallet(id: string): string {
+  const mn = normalizeMnemonic($<HTMLTextAreaElement>(id).value);
+  if (!mn) throw new Error('Type your wallet seed words first.');
   if (!isValidMnemonic(mn)) throw new Error('These words are not a valid seed phrase. Check each word and the order. (Nothing was sent anywhere.)');
   return mn;
 }
-const clearSeed = (id: string) => { $<HTMLTextAreaElement>(id).value = ''; };
+const clear = (id: string) => { $<HTMLTextAreaElement>(id).value = ''; };
+
+function takeRecovery(id: string): string {
+  const c = checkRecoveryWords($<HTMLTextAreaElement>(id).value);
+  if (!c.ok) throw new Error(c.error);
+  return c.words;
+}
 
 function showOut(areaId: string, wrapId: string, text: string) {
   $<HTMLTextAreaElement>(areaId).value = text;
@@ -48,17 +56,7 @@ function showOut(areaId: string, wrapId: string, text: string) {
   $(areaId).scrollIntoView({ block: 'nearest' });
 }
 
-function bundleFor(mn: string, index: number, fresh: boolean) {
-  const keys = derive(mn, 0, index);
-  const lam = new Lamport(keys.lamportSeed);
-  const b = sealBundle(keys, lam);
-  const siblings = listAddresses(mn, 5);
-  return { keys, text: encodeSeal(b, { siblings, fresh }), b, siblings };
-}
-
-// ---------------------------------------------------------------- tabs
-
-const TABS = ['new', 'old', 'move', 'esc'] as const;
+const TABS = ['new', 'take', 'esc'] as const;
 function showTab(name: (typeof TABS)[number]) {
   for (const t of TABS) {
     $('p-' + t).hidden = t !== name;
@@ -77,8 +75,6 @@ addEventListener('online', netState);
 addEventListener('offline', netState);
 netState();
 
-// ---------------------------------------------------------------- copy
-
 document.querySelectorAll<HTMLButtonElement>('button[data-copy]').forEach((b) => {
   b.addEventListener('click', async () => {
     const ta = $<HTMLTextAreaElement>(b.dataset.copy!);
@@ -90,21 +86,18 @@ document.querySelectorAll<HTMLButtonElement>('button[data-copy]').forEach((b) =>
   });
 });
 
-// ---------------------------------------------------------------- A. new account
+function renderWords(listId: string, mn: string) {
+  $(listId).replaceChildren(...mn.split(' ').map((w) => { const li = document.createElement('li'); li.textContent = w; return li; }));
+}
+
+// ---------------------------------------------------------------- 1. make recovery words
 
 let fresh: { mn: string; asked: number[] } | null = null;
 
 $('new-gen').addEventListener('click', () => {
-  const mn = newMnemonic();
-  const words = mn.split(' ');
-  // three different positions to check, in order
-  const pos = new Set<number>();
-  const rnd = crypto.getRandomValues(new Uint32Array(12));
-  for (const r of rnd) { pos.add(r % 12); if (pos.size === 3) break; }
-  for (let i = 0; pos.size < 3; i++) pos.add(i);
-  fresh = { mn, asked: [...pos].sort((a, b) => a - b) };
-  const ol = $('new-words');
-  ol.replaceChildren(...words.map((w) => { const li = document.createElement('li'); li.textContent = w; return li; }));
+  const mn = newRecoveryWords();
+  fresh = { mn, asked: pickQuizPositions() };
+  renderWords('new-words', mn);
   $('new-show').hidden = false;
   $('new-gen').hidden = true;
   $('new-out-wrap').hidden = true;
@@ -124,156 +117,98 @@ $('new-check').addEventListener('click', () => {
   const mn = fresh.mn;
   const words = mn.split(' ');
   const inputs = [...$('new-quiz').querySelectorAll<HTMLInputElement>('input')];
-  const right = inputs.every((i) => i.value.trim().toLowerCase() === words[Number(i.dataset.pos)]);
-  if (!right) { say('new-msg', 'Those words do not match. Look at your paper, check the numbers and try again. Use "Show the words again" if you need to.', true); return; }
-  const btn = $<HTMLButtonElement>('new-check');
-  void busy(btn, 'Working, about two seconds…', async () => {
-    const r = bundleFor(mn, 0, true);
+  if (!inputs.every((i) => i.value.trim().toLowerCase() === words[Number(i.dataset.pos)])) {
+    say('new-msg', 'Those words do not match. Look at your paper, check the numbers and try again. Use "Show the words again" if you need to.', true);
+    return;
+  }
+  void busy($<HTMLButtonElement>('new-check'), 'Working, about a second', async () => {
+    const lam = Lamport.createSync(recoverySeed(mn));
     $('new-words').replaceChildren(); // the words leave the page once confirmed
     $('new-show').hidden = true;
     fresh = null;
-    $('new-addr').textContent = r.keys.address;
-    showOut('new-out', 'new-out-wrap', r.text);
+    showOut('new-out', 'new-out-wrap', encodeRoots({ rootSha: lam.rootShaHex, rootKec: lam.rootKecHex }));
     say('new-msg', 'Done. The words are gone from this page. Your paper is now the only copy, so keep it safe.');
   });
 });
 
-$('new-again').addEventListener('click', () => {
-  if (!fresh) return;
-  $('new-words').replaceChildren(...fresh.mn.split(' ').map((w) => { const li = document.createElement('li'); li.textContent = w; return li; }));
-});
+$('new-again').addEventListener('click', () => { if (fresh) renderWords('new-words', fresh.mn); });
 
-// ---------------------------------------------------------------- B. an account I already have
+// ---------------------------------------------------------------- 2 and 3: wallet phrase + recovery words
 
-const ACK_OLD = $<HTMLInputElement>('old-ack');
-ACK_OLD.addEventListener('change', () => {
-  $<HTMLTextAreaElement>('old-seed').disabled = !ACK_OLD.checked;
-  $<HTMLButtonElement>('old-list').disabled = !ACK_OLD.checked;
-});
+function makeRecoveryFor(prefix: 'tk' | 'es') {
+  $(`${prefix}-mk`).addEventListener('click', () => {
+    const mn = newRecoveryWords();
+    $<HTMLTextAreaElement>(`${prefix}-rec`).value = mn;
+    renderWords(`${prefix}-newwords`, mn);
+    $(`${prefix}-newwrap`).hidden = false;
+  });
+}
+makeRecoveryFor('tk');
+makeRecoveryFor('es');
 
-let oldMn: string | null = null;
+let tkMn: string | null = null;
 
-$('old-list').addEventListener('click', () => {
-  const btn = $<HTMLButtonElement>('old-list');
-  void busy(btn, 'Working…', async () => {
+$('tk-list').addEventListener('click', () => {
+  void busy($<HTMLButtonElement>('tk-list'), 'Working', async () => {
     try {
-      oldMn = takeSeed('old-seed');
-      clearSeed('old-seed');
-      const addrs = listAddresses(oldMn, 5);
-      $('old-addrs').replaceChildren(...addrs.map((a, i) => { const li = document.createElement('li'); li.textContent = `${a}${i === 0 ? '  (your first account)' : ''}`; return li; }));
-      $('old-pick').hidden = false;
-      say('old-msg', '');
-    } catch (e) { say('old-msg', (e as Error).message, true); }
+      tkMn = takeWallet('tk-seed');
+      clear('tk-seed');
+      const addrs = listAddresses(tkMn, 5);
+      $('tk-addrs').replaceChildren(...addrs.map((a, i) => { const li = document.createElement('li'); li.textContent = `${a}${i === 0 ? '  (your first account)' : ''}`; return li; }));
+      $('tk-pick').hidden = false;
+      say('tk-msg', '');
+    } catch (e) { say('tk-msg', (e as Error).message, true); }
   });
 });
 
-$('old-go').addEventListener('click', () => {
-  const btn = $<HTMLButtonElement>('old-go');
-  void busy(btn, 'Working, about two seconds…', async () => {
+$('tk-go').addEventListener('click', () => {
+  void busy($<HTMLButtonElement>('tk-go'), 'Working, about two seconds', async () => {
     try {
-      if (!oldMn) throw new Error('Type your seed words and press the first button again.');
-      const addr = $<HTMLInputElement>('old-addr').value.trim();
+      if (!tkMn) throw new Error('Type your wallet seed words and press the first button again.');
+      const addr = $<HTMLInputElement>('tk-addr').value.trim();
       if (!/^g1[0-9a-z]{38}$/.test(addr)) throw new Error('Paste the address that Adena shows for the account. It starts with g1.');
-      const idx = findIndex(oldMn, addr, 100);
-      if (idx < 0) throw new Error('That address does not come from this seed phrase (I checked its first 100 accounts). If you added the account with "Import private key", it has no seed phrase and cannot be sealed. Pick an account that came from a seed.');
-      const r = bundleFor(oldMn, idx, false);
-      oldMn = null;
-      $('old-pick').hidden = true;
-      $('old-found').textContent = idx === 0 ? `${addr} is your first account.` : `${addr} is the account you added as number ${idx + 1}.`;
-      showOut('old-out', 'old-out-wrap', r.text);
-      say('old-msg', 'Done. The seed words are cleared from this page.');
-    } catch (e) { say('old-msg', (e as Error).message, true); }
+      const idx = findIndex(tkMn, addr, 100);
+      if (idx < 0) throw new Error('That address does not come from this seed phrase (I checked its first 100 accounts). An account added with "Import private key" has no seed phrase.');
+      const rec = takeRecovery('tk-rec');
+      const lam = Lamport.createSync(recoverySeed(rec));
+      const keys = derive(tkMn, 0, idx);
+      const b = sealBundle(keys, lam.rootShaHex, lam.rootKecHex);
+      const sib = listAddresses(tkMn, 5);
+      tkMn = null;
+      $('tk-pick').hidden = true;
+      clear('tk-rec');
+      $('tk-newwrap').hidden = true;
+      showOut('tk-out', 'tk-out-wrap', encodeSeal(b, { siblings: sib }));
+      say('tk-msg', 'Done. The seed words are cleared from this page. This text is for the XPUB seed proof.');
+    } catch (e) { say('tk-msg', (e as Error).message, true); }
   });
 });
-
-// ---------------------------------------------------------------- C. move coins out
-
-let request: MoveRequest | null = null;
-/** leaf -> payload signed in THIS page session: a leaf never signs a second, different payload. */
-const signedLeaves = new Map<string, string>();
-
-$('mv-read').addEventListener('click', () => {
-  try {
-    request = decodeRequest($<HTMLTextAreaElement>('mv-req').value);
-    const r = request;
-    const rows: [string, string][] = [
-      ['Network', r.chainId],
-      ['Account that owns the coins', r.address],
-      ['Account number, sequence', `${r.accountNumber}, ${r.sequence} (read from the chain by the site)`],
-      ['Vault', `${r.consumer} (${realmPath(r.consumer, r.namespace)})`],
-      ['Send the coins to', r.to],
-      ['Amount', `${gnot(r.amount)} GNOT`],
-      ['One-time key', `number ${r.leaf} of 64 (it can sign only this once)`],
-      ['Fee, paid by the account', `${gnot(feeUgnot(r.gasWanted))} GNOT at most`],
-    ];
-    $('mv-sum').replaceChildren(...rows.flatMap(([k, v]) => {
-      const dt = document.createElement('dt'); dt.textContent = k;
-      const dd = document.createElement('dd'); dd.textContent = v;
-      return [dt, dd];
-    }));
-    $('mv-sign-wrap').hidden = false;
-    say('mv-msg', r.chainId === 'gnoland-1' ? 'This request is for MAINNET: real GNOT. Read every line above before you sign.' : '', r.chainId === 'gnoland-1');
-  } catch (e) {
-    request = null;
-    $('mv-sign-wrap').hidden = true;
-    say('mv-msg', (e as Error).message, true);
-  }
-});
-
-$('mv-sign').addEventListener('click', () => {
-  const btn = $<HTMLButtonElement>('mv-sign');
-  void busy(btn, 'Signing, about three seconds…', async () => {
-    try {
-      const r = request;
-      if (!r) throw new Error('Read the request code first.');
-      const payload = `${r.consumer}:${r.to}:${r.amount}`;
-      const key = `${r.chainId}:${r.address}:${r.leaf}`;
-      const prev = signedLeaves.get(key);
-      if (prev !== undefined && prev !== payload) throw new Error(`One-time key ${r.leaf} already signed a different request in this page. Ask the site for a new request code. Never reuse a key for something else.`);
-      const mn = takeSeed('mv-seed');
-      const idx = findIndex(mn, r.address, 100);
-      if (idx < 0) { throw new Error('These seed words do not make the account named in the request (I checked the first 100 accounts). Check the words and the request.'); }
-      const keys: Keys = derive(mn, 0, idx);
-      if (keys.address !== r.address) throw new Error('Internal check failed: the address does not match.');
-      const lam = new Lamport(keys.lamportSeed);
-      const call = spendCall(keys, lam, { chainId: r.chainId, namespace: r.namespace, consumer: r.consumer, to: r.to, amount: BigInt(r.amount), leaf: r.leaf });
-      signedLeaves.set(key, payload);
-      const tx = signTx({
-        chainId: r.chainId, accountNumber: r.accountNumber, sequence: r.sequence, gasWanted: r.gasWanted,
-        msgs: [{ kind: 'call', caller: keys.address, pkgPath: realmPath(r.consumer, r.namespace), func: call.fn, args: call.args }],
-      }, keys.priv);
-      clearSeed('mv-seed');
-      showOut('mv-out', 'mv-out-wrap', encodeTx(tx));
-      say('mv-msg', `Signed. One-time key ${r.leaf} is now used up. The seed words are cleared from this page. Copy the text below to the site.`);
-    } catch (e) { say('mv-msg', (e as Error).message, true); }
-  });
-});
-
-// ---------------------------------------------------------------- D. escalate
 
 const ESC_WORD = $<HTMLInputElement>('esc-word');
 ESC_WORD.addEventListener('input', () => {
   const ok = ESC_WORD.value.trim() === 'ESCALATE';
-  $<HTMLTextAreaElement>('esc-seed').disabled = !ok;
-  $<HTMLButtonElement>('esc-go').disabled = !ok;
+  $<HTMLTextAreaElement>('es-seed').disabled = !ok;
+  $<HTMLButtonElement>('es-go').disabled = !ok;
 });
 
-$('esc-go').addEventListener('click', () => {
-  const btn = $<HTMLButtonElement>('esc-go');
-  void busy(btn, 'Working, about two seconds…', async () => {
+$('es-go').addEventListener('click', () => {
+  void busy($<HTMLButtonElement>('es-go'), 'Working, about two seconds', async () => {
     try {
-      const mn = takeSeed('esc-seed');
-      const addr = $<HTMLInputElement>('esc-addr').value.trim();
+      const mn = takeWallet('es-seed');
+      const addr = $<HTMLInputElement>('es-addr').value.trim();
       if (!/^g1[0-9a-z]{38}$/.test(addr)) throw new Error('Paste the address that Adena shows for the leaked account.');
       const idx = findIndex(mn, addr, 100);
       if (idx < 0) throw new Error('That address does not come from this seed phrase (first 100 accounts checked).');
+      const rec = takeRecovery('es-rec');
+      const lam = Lamport.createSync(recoverySeed(rec));
       const keys = derive(mn, 0, idx);
-      const b = sealBundle(keys, new Lamport(keys.lamportSeed));
+      const b = sealBundle(keys, lam.rootShaHex, lam.rootKecHex);
       const a = escalateArgs(keys, b);
-      clearSeed('esc-seed');
-      showOut('esc-out', 'esc-out-wrap', encodeEscalate({ address: b.address, kHex: a[1], cHex: a[2], account: 0, index: idx, rootSha: b.rootSha, rootKec: b.rootKec, salt32: b.salt32, h: b.h }));
-      say('esc-msg', 'Done. This text holds the key m/44\'/118\'. Sending it publishes that key for ever. The seed words are cleared from this page.');
-    } catch (e) { say('esc-msg', (e as Error).message, true); }
+      clear('es-seed'); clear('es-rec');
+      $('es-newwrap').hidden = true;
+      showOut('es-out', 'es-out-wrap', encodeEscalate({ address: b.address, kHex: a[1], cHex: a[2], account: 0, index: idx, rootSha: b.rootSha, rootKec: b.rootKec, salt32: b.salt32, h: b.h }));
+      say('es-msg', 'Done. This text is for ESCALATE and holds the key m/44\'/118\'. Sending it publishes that key for ever. The seed words are cleared from this page.');
+    } catch (e) { say('es-msg', (e as Error).message, true); }
   });
 });
 
