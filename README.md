@@ -13,6 +13,8 @@ Live on **gno.land mainnet** (`gnoland-1`) and on the Onyx testnet.
 | App | https://coalmine-drab.vercel.app |
 | Try it with no wallet, about 5 minutes | https://coalmine-drab.vercel.app/practice |
 | Page for judges | https://coalmine-drab.vercel.app/judges |
+| Check every claim | [JUDGES.md](JUDGES.md), and `node tools/verify/verify.mjs` (Node 18+, no install, read-only; `--net onyx` for testnet) |
+| Threat model and limits | [SECURITY.md](SECURITY.md) |
 | Registry on mainnet | https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalseal |
 | Vault on mainnet | https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault |
 
@@ -66,11 +68,17 @@ What the vault does while this is going on:
 
 ## Closest projects
 
-| | What it registers | Signed by | If a thief with the key registers first |
+| | What it does | Signed by / how you recover | If a thief with the key acts first |
 |---|---|---|---|
-| [RootLatch](https://github.com/HuydZzz/RootLatch) | two roots over 64 Lamport keys | the account's current key | its README describes no way back |
-| [Sequoia](https://github.com/UranusLin/sequoia) | SLH-DSA identities | the account's current key (it also has identities with no account) | its README describes no way back |
-| **Coalmine** | two roots over 64 Lamport keys | the account's current key, and the seed phrase as the appeal | the thief's seal is provisional, and the seed phrase replaces it |
+| [RootLatch](https://github.com/HuydZzz/RootLatch) | registers two roots over 64 Lamport keys | the account's current key | its README describes no way back |
+| [Sequoia](https://github.com/UranusLin/sequoia) | registers SLH-DSA identities | the account's current key (it also has identities with no account) | its README describes no way back |
+| [Lockr](https://github.com/Fanreza/lockr) | passkey smart accounts | recovery by trusted guardians after a 24 h timelock | not examined here |
+| [Cachet](https://github.com/mrnetwork0001/cachet) | sends GNOT to an email address | email-triggered recovery vault with a 1 to 30 day delay | not examined here |
+| **Coalmine** | registers two roots over 64 Lamport keys on an account you already have | the account's current key, and the seed phrase as the appeal | the thief's seal is provisional, and the seed phrase replaces it |
+
+Lockr and Cachet start from different accounts (a passkey account, an email address) and recover through people or an inbox; Coalmine seals the ordinary account and recovers from the seed phrase alone. We did not run their code.
+
+**Why Lamport and not SLH-DSA?** Lamport signatures are hash-only, so a realm can verify one in pure Gno with `sha256` and `keccak` today, the registry can count each one-time key as used, and the signed message can name the chain, realm, account and key number. SLH-DSA is a fine scheme and is not what this project verifies on chain; `coalkeys` registers public keys of any scheme under a seal so the two can sit side by side.
 
 Their keys could live next to ours: `coalkeys` registers a public key of any scheme under a seal.
 
