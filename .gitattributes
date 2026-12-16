@@ -1,0 +1,35 @@
+* text=auto eol=lf
+
+*.exe binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.woff2 binary
+tools/rescue/bin/rescue-linux-x64 binary
+tools/rescue/bin/rescue-macos-apple binary
+tools/rescue/bin/rescue-macos-intel binary
+
+# Files committed with CRLF line endings stay byte for byte as they are (several are deployed or
+# verified sources, so their bytes must not change). New files use LF.
+gno/V3_LIVE_TEST.md -text
+gno/V4_LIVE_TEST.md -text
+gno/p/bip32proof/README.md -text
+gno/p/bip32proof/bip32proof_test.gno -text
+gno/p/bip32proof/secp.gno -text
+gno/p/coalcore3/coalcore3.gno -text
+gno/p/coalcore3/coalcore3_test.gno -text
+gno/p/coalcore3/types.gno -text
+gno/r/coaldrill3/coaldrill3.gno -text
+gno/r/coalqrc/coalqrc.gno -text
+gno/r/coalqrc/coalqrc_test.gno -text
+gno/r/coaltipjar/coaltipjar.gno -text
+relayer/src/ratelimit.ts -text
+tools/gen/main.go -text
+tools/rescue/net_test.go -text
+tools/rescue/send_test.go -text
+tools/rescue/tx.go -text
+tools/vaultgen/main.go -text
+web/.gitignore -text
+web/package.json -text
+web/src/chain/adena.ts -text
+web/src/engine/gnotx.ts -text

@@ -18,14 +18,14 @@ jobs:
       - name: Test every v4 package, and the packages they reuse
         working-directory: gno
         run: |
-          for p in p/lamport2 p/sealcore p/vaultcore4 p/bip32proof r/coalcanary3 r/coalseal r/coalvault r/coaltips; do
+          for p in p/lamport2 p/sealcore p/vaultcore4 p/bip32proof r/coalcanary3 r/coalseal r/coalvault r/coaltips r/coalkeys; do
             echo "== $p"
             gno test ./$p
           done
       - name: Lint
         working-directory: gno
         run: |
-          for p in p/lamport2 p/sealcore p/vaultcore4 r/coalseal r/coalvault r/coaltips; do gno lint ./$p; done
+          for p in p/lamport2 p/sealcore p/vaultcore4 r/coalseal r/coalvault r/coaltips r/coalkeys; do gno lint ./$p; done
 
   go:
     runs-on: ubuntu-latest
