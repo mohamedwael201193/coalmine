@@ -52,6 +52,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/try" element={<Navigate to="/practice" replace />} />
+          {['seal', 'vault', 'rescue', 'keys', 'renew', 'tipjar', 'canary', 'activity'].map((p) => <Route key={p} path={`/${p}`} element={<Navigate to={`/app/${p}`} replace />} />)}
           <Route path="/app/*" element={<AppPage />} />
           <Route path="/judges" element={<Judges />} />
           <Route path="/practice" element={<Practice />} />

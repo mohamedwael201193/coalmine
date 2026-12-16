@@ -127,6 +127,13 @@ There is no admin key, no upgrade switch and no pause.
 
 At 1 ugnot per 1,000 gas a seal costs about 0.02 GNOT in fees. The deposit is the chain's price for the bytes it stores. A seal stores about 15,700 bytes and nothing removes a seal, so treat the deposit as spent (the `coalseal` page on chain calls it "refundable-style" and "a few hundred bytes"; that text is wrong and, on mainnet, permanent).
 
+## If your key leaks: what to do
+
+1. **Your account is sealed and final:** nothing to do for the sealed coins. Move what is left in the wallet.
+2. **Not sealed yet, and the account still has gas:** seal now (`SealWithKey`), then answer any thief's seal with `SealWithXpub` from the account itself. Send both right away; a sweeper bot may empty the account.
+3. **The thief keeps the account empty:** from any other wallet, send `Commit`, then `Escalate` a few blocks later. The account itself sends nothing. This publishes the parent key of every Cosmos-type account of that seed, so move all of them afterwards. Tested on mainnet, account 4 in [gno/MAINNET.md](gno/MAINNET.md).
+4. **Either way, act within about 24 hours** of the thief's seal. [tools/watch](tools/watch) can push the alert to your phone.
+
 ## Limits you should know
 
 - **Watch your account until your seal is final.** A thief's seal that you leave alone for 24 hours becomes final too. Get a push on your phone when anything changes: [tools/watch](tools/watch) (ntfy, a scheduled GitHub workflow, no account with us), or the watch panel on the site.

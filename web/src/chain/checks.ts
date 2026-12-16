@@ -95,6 +95,6 @@ export function readCommands(net: NetId) {
     gnokey: `gnokey query vm/qrender -data "${thieves}" -remote ${rpc}`,
     curl: `curl -s -X POST ${rpc} -H "content-type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"abci_query","params":{"path":"vm/qrender","data":"${utf8ToB64(thieves)}"}}'`,
     seal: `gnokey query vm/qrender -data "${realmPath('seal')}:events" -remote ${rpc}`,
-    test: 'for d in gno/p/lamport2 gno/p/sealcore gno/p/vaultcore4 gno/r/coalseal gno/r/coalvault gno/r/coaltips; do (cd $d && gno test -v .); done; (cd tools/rescue && go test ./...)',
+    test: 'for d in gno/p/lamport2 gno/p/bip32proof gno/p/sealcore gno/p/vaultcore4 gno/r/coalseal gno/r/coalvault gno/r/coaltips gno/r/coalkeys gno/r/coalcanary3; do (cd $d && gno test -v .); done; (cd tools/rescue && go test ./...)',
   };
 }

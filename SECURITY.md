@@ -26,6 +26,10 @@ From whom:
 - **Not audited by a third party.** Three adversarial reviews during the build found real holes; each one is fixed and kept as a test with the attack reversed ([gno/BUILD_V4.md](gno/BUILD_V4.md)). That is our own process, not an audit.
 - **No admin key, no pause, no upgrade.** That removes an operator as an attack surface and also means we cannot fix a bug in deployed code. A fix would be a new realm that users move to.
 
+## If your key leaks
+
+The step-by-step answer is in the README, section "If your key leaks: what to do". The short version: when a sweeper keeps the account empty, `SealWithXpub` (sent by the account) is out of reach and the path is `Escalate` from another wallet, which reveals more. A relayed xpub proof would avoid that trade and would need a new realm.
+
 ## Check it yourself
 
 `node tools/verify/verify.mjs` compares every source file on chain with the repo, replays the mainnet transaction table and checks the thief's destination holds nothing. See [JUDGES.md](JUDGES.md).
