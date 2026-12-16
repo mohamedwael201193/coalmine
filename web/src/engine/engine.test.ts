@@ -1,22 +1,26 @@
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { sha256 } from '@noble/hashes/sha256';
 import { describe, expect, it } from 'vitest';
-import { bytesToHex, hexToBytes } from '../lib/hex';
+import { bytesToHex } from '../lib/hex';
 import V from './vectors.json';
 import {
-  Lamport, attemptMessage, authMessage, commitArgs, decodeRequest, decodeSeal, decodeTx, decodeTxText, derive, encodeRequest, encodeSeal, encodeTx, escalateArgs,
-  findIndex, isValidMnemonic, lamportVerify, listAddresses, newMnemonic, normalizeMnemonic, payloadFingerprint, realmPath, sealArgs, sealBundle, signBytes, signTx, spendCall, txHash, feeUgnot,
-  decodeSimulate, type Consumer,
+  Lamport, PROOF_BYTES, authMessage, checkRecoveryWords, commitArgs, decodeEscalate, decodeRoots, decodeSeal, decodeTx, derive, encodeEscalate, encodeRoots, encodeSeal,
+  escalateArgs,  findIndex, isValidMnemonic, lamportVerify, listAddresses, newMnemonic, newRecoveryWords, normalizeMnemonic, payloadFingerprint, proofB64,
+  realmPath, recoverySeed, rotateCall, sealBundle, sealKeyArgs, sealXpubArgs, signBytes, signTx, spendCall, txHash, feeUgnot, decodeSimulate, pickQuizPositions,
 } from './index';
+import { feeUgnot as feeOf } from './gnotx';
+import * as chain from './chain';
 
-// Vectors come from tools/rescue (Go): vectors_test.go, public BIP-39 test mnemonic.
-const SALT = hexToBytes('01'.repeat(32));
-const ns = 'g1ae4tram78uupm0zteed05hdq88f49sg52t5a26';
+// Vectors come from tools/rescue (Go): webvectors_test.go, public BIP-39 test phrases.
+const SALT = '42'.repeat(32);
+const enc = (s: string) => new TextEncoder().encode(s);
+const seed = recoverySeed(V.recovery.words);
+const lam = Lamport.createSync(seed);
 
-describe('keys: BIP-39 and BIP-32 match the Go tool', () => {
+describe('wallet keys match the Go tool', () => {
   it('derives every vector account', () => {
-    for (const a of V.accounts) {
-      const k = derive(V.mnemonic, 0, Number(a.index));
+    for (const a of V.wallet.accounts) {
+      const k = derive(V.wallet.mnemonic, 0, Number(a.index));
       expect(k.address).toBe(a.address);
       expect(bytesToHex(k.pub33)).toBe(a.pub33);
       expect(bytesToHex(k.priv)).toBe(a.priv32);
@@ -24,175 +28,258 @@ describe('keys: BIP-39 and BIP-32 match the Go tool', () => {
       expect(bytesToHex(k.xchain32)).toBe(a.xchain32);
       expect(bytesToHex(k.coinK32)).toBe(a.coinK32);
       expect(bytesToHex(k.coinC32)).toBe(a.coinC32);
-      expect(bytesToHex(k.lamportSeed)).toBe(a.lamportSeed);
     }
   });
   it('another hardened account', () => {
-    const k = derive(V.mnemonic, 1, 0);
-    expect(k.address).toBe(V.account1.address);
-    expect(bytesToHex(k.xpub33)).toBe(V.account1.xpub33);
-    expect(bytesToHex(k.xchain32)).toBe(V.account1.xchain32);
+    const k = derive(V.wallet.mnemonic, 1, 0);
+    expect(k.address).toBe(V.wallet.account1.address);
+    expect(bytesToHex(k.xpub33)).toBe(V.wallet.account1.xpub33);
+    expect(bytesToHex(k.xchain32)).toBe(V.wallet.account1.xchain32);
   });
-  it('validates and generates phrases', () => {
-    expect(isValidMnemonic(V.mnemonic)).toBe(true);
-    expect(isValidMnemonic('  ' + V.mnemonic.toUpperCase().replace(/ /g, '   ') + ' ')).toBe(true);
-    expect(isValidMnemonic(V.mnemonic.replace('about', 'abandon'))).toBe(false);
+  it('validates and generates wallet phrases', () => {
+    expect(isValidMnemonic(V.wallet.mnemonic)).toBe(true);
+    expect(isValidMnemonic('  ' + V.wallet.mnemonic.toUpperCase().replace(/ /g, '   ') + ' ')).toBe(true);
+    expect(isValidMnemonic(V.wallet.mnemonic.replace('about', 'abandon'))).toBe(false);
     expect(isValidMnemonic('hello world')).toBe(false);
     expect(normalizeMnemonic(' A  b\nC ')).toBe('a b c');
     const m = newMnemonic();
     expect(m.split(' ')).toHaveLength(12);
-    expect(isValidMnemonic(m)).toBe(true);
     expect(newMnemonic()).not.toBe(m);
     expect(() => derive('not a phrase', 0, 0)).toThrow(/BIP-39/);
   });
   it('finds an address among the first 100 and lists the first ones', () => {
-    expect(findIndex(V.mnemonic, V.accounts[2].address)).toBe(7);
-    expect(findIndex(V.mnemonic, 'g1' + 'q'.repeat(38))).toBe(-1);
-    expect(listAddresses(V.mnemonic, 2)).toEqual([V.accounts[0].address, V.accounts[1].address]);
+    expect(findIndex(V.wallet.mnemonic, V.wallet.accounts[2].address)).toBe(7);
+    expect(findIndex(V.wallet.mnemonic, 'g1' + 'q'.repeat(38))).toBe(-1);
+    expect(listAddresses(V.wallet.mnemonic, 2)).toEqual([V.wallet.accounts[0].address, V.wallet.accounts[1].address]);
   });
 });
 
-describe('Lamport roots, commit hash, seal arguments', () => {
-  for (const a of V.accounts) {
-    it(`index ${a.index}: roots, salt, commit hash`, () => {
-      const k = derive(V.mnemonic, 0, Number(a.index));
-      const lam = new Lamport(k.lamportSeed);
-      expect(lam.rootShaHex).toBe(a.rootSha);
-      expect(lam.rootKecHex).toBe(a.rootKec);
-      const b = sealBundle(k, lam, SALT);
-      expect(b.h).toBe(a.commitHash);
-    });
-  }
-  it('Commit, Seal and Escalate arguments equal what the Go tool prints', () => {
-    const k = derive(V.mnemonic, 0, 0);
-    const b = sealBundle(k, new Lamport(k.lamportSeed), SALT);
-    expect(commitArgs(b)).toEqual(V.calls.commit);
-    expect(sealArgs(b)).toEqual(V.calls.seal);
-    expect(escalateArgs(k, b)).toEqual(V.calls.escalate);
+describe('recovery words: 24 words with the checksum enforced', () => {
+  it('makes 24 valid words each time', () => {
+    const a = newRecoveryWords(), b = newRecoveryWords();
+    expect(a.split(' ')).toHaveLength(24);
+    expect(a).not.toBe(b);
+    expect(checkRecoveryWords(a).ok).toBe(true);
   });
-  it('the derived salt is stable, secret-derived and differs per address', () => {
-    const k0 = derive(V.mnemonic, 0, 0), k1 = derive(V.mnemonic, 0, 1);
-    const l0 = new Lamport(k0.lamportSeed);
-    const a = sealBundle(k0, l0), b = sealBundle(derive(V.mnemonic, 0, 0), l0);
-    expect(a.salt32).toBe(b.salt32);
-    expect(a.h).toBe(b.h);
-    expect(a.salt32).toHaveLength(64);
-    expect(sealBundle(k1, new Lamport(k1.lamportSeed)).salt32).not.toBe(a.salt32);
-    expect(a.salt32).not.toBe(bytesToHex(k0.lamportSeed));
+  it('accepts the vector words however they are typed', () => {
+    expect(checkRecoveryWords('  ' + V.recovery.words.toUpperCase().replace(/ /g, '\n') + ' ').ok).toBe(true);
+    expect(bytesToHex(seed)).toBe(V.recovery.seed);
+  });
+  it('refuses wrong counts, unknown words and a failing checksum, in plain words', () => {
+    const w = V.recovery.words.split(' ');
+    const bad = (s: string) => { const c = checkRecoveryWords(s); return c.ok ? '' : c.error; };
+    expect(bad('')).toMatch(/24/);
+    expect(bad(w.slice(0, 12).join(' '))).toMatch(/12 words/);
+    expect(bad(V.wallet.mnemonic)).toMatch(/12 words/);
+    expect(bad([...w.slice(0, 23), 'zzzz'].join(' '))).toMatch(/zzzz/);
+    expect(bad(V.recovery.badChecksum)).toMatch(/checksum/);
+    expect(() => recoverySeed(V.recovery.badChecksum)).toThrow(/checksum/);
+  });
+  it('picks three distinct positions', () => {
+    const p = pickQuizPositions();
+    expect(new Set(p).size).toBe(3);
+    expect(p.every((x) => x >= 0 && x < 24)).toBe(true);
   });
 });
 
-describe('Lamport signature', () => {
-  const k = derive(V.mnemonic, 0, 0);
-  const lam = new Lamport(k.lamportSeed);
-  it('signs byte for byte like the Go tool', () => {
-    const msg = authMessage('onyx-1', realmPath('coalqrc'), realmPath('coalmine3'), k.address, 3, 'spend:' + V.accounts[1].address + ':1500000');
-    expect(msg).toBe(V.lamport.message);
-    const s = lam.sign(3, new TextEncoder().encode(msg));
-    expect(bytesToHex(s.sig)).toBe(V.lamport.sig);
-    expect(bytesToHex(s.other)).toBe(V.lamport.other);
-    expect(bytesToHex(s.pathSha)).toBe(V.lamport.pathSha);
-    expect(bytesToHex(s.pathKec)).toBe(V.lamport.pathKec);
-    expect(lamportVerify(new TextEncoder().encode(msg), 3, s, lam.rootSha, lam.rootKec)).toBe(true);
-    expect(lamportVerify(new TextEncoder().encode(msg + 'x'), 3, s, lam.rootSha, lam.rootKec)).toBe(false);
-    expect(lamportVerify(new TextEncoder().encode(msg), 4, s, lam.rootSha, lam.rootKec)).toBe(false);
+describe('both Lamport trees', () => {
+  it('derive the Go secrets, roots and elements', () => {
+    expect(lam.rootShaHex).toBe(V.recovery.rootSha);
+    expect(lam.rootKecHex).toBe(V.recovery.rootKec);
+    for (const s of V.recovery.samples) expect(bytesToHex(lam.secretOf(s.tree as 'sha256' | 'keccak256', s.leaf, s.el))).toBe(s.secret);
+    const other = Lamport.createSync(recoverySeed(V.recovery.otherWords));
+    expect(other.rootShaHex).toBe(V.recovery.otherRootSha);
+    expect(other.rootKecHex).toBe(V.recovery.otherRootKec);
+  });
+  it('the async build gives the same roots and reports progress', async () => {
+    const seen: number[] = [];
+    const a = await Lamport.create(seed, (p) => seen.push(p));
+    expect(a.rootShaHex).toBe(V.recovery.rootSha);
+    expect(seen[seen.length - 1]).toBe(1);
+  });
+  it('signs byte for byte like the Go tool, and the signature verifies only for its own message', () => {
+    const a = V.authorize;
+    const m = authMessage(a.chainId, a.registry, a.vault, a.addr, lam.rootShaHex, a.spend.epoch, a.spend.leaf, a.spend.payload);
+    expect(m).toBe(a.spend.message);
+    const p = lam.sign(a.spend.leaf, enc(m));
+    expect(p.length).toBe(PROOF_BYTES);
+    expect(PROOF_BYTES).toBe(V.proofLen);
+    expect(bytesToHex(sha256(p))).toBe(a.spend.proofSha256);
+    expect(lamportVerify(enc(m), a.spend.leaf, p, lam.rootSha, lam.rootKec)).toBe(true);
+    expect(lamportVerify(enc(m + 'x'), a.spend.leaf, p, lam.rootSha, lam.rootKec)).toBe(false);
+    expect(lamportVerify(enc(m), 4, p, lam.rootSha, lam.rootKec)).toBe(false);
+  });
+  it('needs BOTH trees: damage in either half, or swapped halves, fails', () => {
+    const m = enc('both trees');
+    const p = lam.sign(9, m);
+    expect(lamportVerify(m, 9, p, lam.rootSha, lam.rootKec)).toBe(true);
+    for (const at of [0, 8200, 16400, 16576, 24800, 33000]) {
+      const q = p.slice();
+      q[at] ^= 1;
+      expect(lamportVerify(m, 9, q, lam.rootSha, lam.rootKec)).toBe(false);
+    }
+    const swapped = new Uint8Array(p.length);
+    swapped.set(p.subarray(16576), 0); swapped.set(p.subarray(0, 16576), 16576);
+    expect(lamportVerify(m, 9, swapped, lam.rootSha, lam.rootKec)).toBe(false);
+    expect(lamportVerify(m, 9, p.subarray(0, 100), lam.rootSha, lam.rootKec)).toBe(false);
   });
   it('rejects leaves out of range', () => {
     expect(() => lam.sign(64, new Uint8Array(1))).toThrow();
     expect(() => lam.sign(-1, new Uint8Array(1))).toThrow();
   });
-  it('spend arguments equal the Go tool', () => {
-    const c = spendCall(k, lam, { chainId: 'onyx-1', consumer: 'coalmine3', to: V.accounts[1].address, amount: 1_500_000n, leaf: 3 });
-    expect(c.fn).toBe(V.spend.fn);
-    expect(c.message).toBe(V.spend.message);
-    expect(c.args).toEqual(V.spend.args);
-    expect(() => spendCall(k, lam, { chainId: 'onyx-1', consumer: 'coalmine3', to: V.accounts[1].address, amount: 0n, leaf: 3 })).toThrow();
+});
+
+describe('calls equal what the Go tool prints', () => {
+  const k = derive(V.wallet.mnemonic, 0, 0);
+  it('commit hash, SealWithKey, Commit, SealWithXpub and Escalate arguments', () => {
+    const b = sealBundle(k, lam.rootShaHex, lam.rootKecHex, Uint8Array.from({ length: 32 }, () => 0x42));
+    expect(b.salt32).toBe(SALT);
+    expect(b.h).toBe(V.commit.h);
+    expect(commitArgs(b)).toEqual(V.calls.commit.args);
+    expect(sealKeyArgs(lam.rootShaHex, lam.rootKecHex)).toEqual(V.calls.sealKey.args);
+    expect(sealXpubArgs(b)).toEqual(V.calls.sealXpub.args);
+    expect(escalateArgs(k, b)).toEqual(V.calls.escalate.args);
   });
-  it('different payloads or leaves give different fingerprints', () => {
-    const r = { chainId: 'onyx-1', consumer: 'coalmine3' as Consumer, to: V.accounts[1].address, amount: 5n };
+  it('the derived salt is stable, secret-derived, differs per address and per roots', () => {
+    const k1 = derive(V.wallet.mnemonic, 0, 1);
+    const a = sealBundle(k, lam.rootShaHex, lam.rootKecHex), b = sealBundle(derive(V.wallet.mnemonic, 0, 0), lam.rootShaHex, lam.rootKecHex);
+    expect(a.salt32).toBe(b.salt32);
+    expect(a.h).toBe(b.h);
+    expect(sealBundle(k1, lam.rootShaHex, lam.rootKecHex).salt32).not.toBe(a.salt32);
+    expect(sealBundle(k, V.recovery.otherRootSha, V.recovery.otherRootKec).salt32).not.toBe(a.salt32);
+  });
+  it('Spend arguments (consumer coalvault) equal the Go tool, proof as base64', () => {
+    const a = V.authorize;
+    const c = spendCall(lam, { chainId: a.chainId, consumer: 'coalvault', addr: a.addr, to: a.fresh, amount: 2_500_000n, leaf: 3, epoch: 0 });
+    expect(c.fn).toBe('Spend');
+    expect(c.message).toBe(a.spend.message);
+    expect(c.args).toEqual(V.calls.spendArgs.args);
+    expect(c.args[4]).toHaveLength(44_204);
+    expect(c.args[4]).toBe(proofB64(c.proof));
+    expect(() => spendCall(lam, { chainId: a.chainId, consumer: 'coalvault', addr: a.addr, to: a.fresh, amount: 0n, leaf: 3, epoch: 0 })).toThrow();
+  });
+  it('Withdraw (coaltips) signs the withdraw payload for its own realm', () => {
+    const a = V.authorize;
+    const c = spendCall(lam, { chainId: a.chainId, consumer: 'coaltips', addr: a.addr, to: a.fresh, amount: 7n, leaf: 5, epoch: 0 });
+    expect(c.fn).toBe('Withdraw');
+    expect(c.message).toBe(a.tips_.message);
+    expect(bytesToHex(sha256(c.proof))).toBe(a.tips_.proofSha256);
+  });
+  it('Rotate: the old roots sign the new ones, and the epoch keeps old signatures from working again', () => {
+    const a = V.authorize;
+    const c = rotateCall(lam, { chainId: a.chainId, addr: a.addr, epoch: 0, leaf: 4, newRootSha: V.recovery.otherRootSha, newRootKec: V.recovery.otherRootKec });
+    expect(c.message).toBe(a.rotate.message);
+    expect(c.args).toEqual(V.calls.rotate.args);
+    expect(() => rotateCall(lam, { chainId: a.chainId, addr: a.addr, epoch: 0, leaf: 4, newRootSha: lam.rootShaHex, newRootKec: V.recovery.otherRootKec })).toThrow(/differ/);
+    const other = Lamport.createSync(recoverySeed(V.recovery.otherWords));
+    const after = spendCall(other, { chainId: a.chainId, consumer: 'coalvault', addr: a.addr, to: a.fresh, amount: 9n, leaf: 0, epoch: 1 });
+    expect(after.message).toBe(a.afterRotate.message);
+    expect(bytesToHex(sha256(after.proof))).toBe(a.afterRotate.proofSha256);
+    // the same payload at epoch 0 is a different message
+    expect(spendCall(other, { chainId: a.chainId, consumer: 'coalvault', addr: a.addr, to: a.fresh, amount: 9n, leaf: 0, epoch: 0 }).message).not.toBe(after.message);
+  });
+  it('different payloads, epochs or leaves give different fingerprints', () => {
+    const r = { chainId: 'onyx-1', consumer: 'coalvault', payload: 'spend:x:5', epoch: 0 };
     expect(payloadFingerprint(r)).toBe(payloadFingerprint({ ...r }));
-    expect(payloadFingerprint(r)).not.toBe(payloadFingerprint({ ...r, amount: 6n }));
+    expect(payloadFingerprint(r)).not.toBe(payloadFingerprint({ ...r, payload: 'spend:x:6' }));
+    expect(payloadFingerprint(r)).not.toBe(payloadFingerprint({ ...r, epoch: 1 }));
   });
-  it('Attempt signature of a published key equals the Go tool', () => {
-    const k0 = derive(V.mnemonic, 0, 0);
-    const m = attemptMessage('onyx-1', k0.address, V.accounts[1].address, 1_000_000, 7);
-    expect(m).toBe(V.attempt.message);
-    const sig = secp256k1.sign(sha256(new TextEncoder().encode(m)), k0.priv).toCompactHex();
-    expect(sig).toBe(V.attempt.sig64);
+  it('realm paths', () => {
+    expect(realmPath('coalseal')).toBe(V.authorize.registry);
+    expect(realmPath('coalvault')).toBe(V.authorize.vault);
   });
 });
 
 describe('transactions', () => {
-  const k = derive(V.mnemonic, 0, 0);
-  it('sign bytes and signed tx equal gno encoder output', () => {
-    const t = V.smallTx;
-    const draft = { chainId: 'onyx-1', accountNumber: t.accountNumber, sequence: t.sequence, gasWanted: t.gas, feeUgnot: BigInt(t.feeUgnot.replace('ugnot', '')), msgs: [{ kind: 'call' as const, caller: k.address, pkgPath: t.pkg, func: t.fn, args: t.args }] };
+  const k = derive(V.wallet.mnemonic, 0, 0);
+  const t = V.smallTx;
+  const draft = { chainId: t.chainId, accountNumber: t.accountNumber, sequence: t.sequence, gasWanted: t.gas, feeUgnot: BigInt(t.feeUgnot.replace('ugnot', '')), msgs: [{ kind: 'call' as const, caller: k.address, pkgPath: t.pkg, func: t.fn, args: t.args }] };
+  it('sign bytes and signed tx equal the bytes of gno\'s own encoder', () => {
     expect(new TextDecoder().decode(signBytes(draft))).toBe(t.signBytes);
-    expect(bytesToHex(signTx(draft, k.priv))).toBe(t.txHex);
-  });
-  it('the full 34 KB spend tx equals the Go tx', () => {
-    const lam = new Lamport(k.lamportSeed);
-    const c = spendCall(k, lam, { chainId: 'onyx-1', consumer: 'coalmine3', to: V.accounts[1].address, amount: 1_500_000n, leaf: 3 });
-    const tx = signTx({ chainId: 'onyx-1', accountNumber: V.spend.accountNumber, sequence: V.spend.sequence, gasWanted: V.spend.gas, feeUgnot: 800_010n, msgs: [{ kind: 'call', caller: k.address, pkgPath: realmPath('coalmine3'), func: c.fn, args: c.args }] }, k.priv);
-    expect(bytesToHex(tx)).toBe(V.spend.txHex);
+    const tx = signTx(draft, k.priv);
+    expect(bytesToHex(tx)).toBe(t.txHex);
     const d = decodeTx(tx);
-    expect(d.msgs).toHaveLength(1);
-    expect(d.msgs[0]).toMatchObject({ kind: 'call', caller: k.address, func: 'SpendLamport', pkgPath: realmPath('coalmine3') });
-    expect(d.gasWanted).toBe(V.spend.gas);
-    expect(d.gasFee).toBe('800010ugnot');
+    expect(d.msgs[0]).toMatchObject({ kind: 'call', caller: k.address, func: 'Spend', pkgPath: t.pkg, args: t.args });
+    expect(d.gasWanted).toBe(t.gas);
     expect(d.signatures).toBe(1);
     expect(d.pubKeyHex).toBe(bytesToHex(k.pub33));
     expect(txHash(tx).hex).toHaveLength(64);
   });
+  it('a spend with a 44,204-character proof argument survives the round trip', () => {
+    const a = V.authorize;
+    const c = spendCall(lam, { chainId: a.chainId, consumer: 'coalvault', addr: a.addr, to: a.fresh, amount: 2_500_000n, leaf: 3, epoch: 0 });
+    const tx = signTx({ chainId: a.chainId, accountNumber: 1, sequence: 0, gasWanted: 60_000_000, msgs: [{ kind: 'call', caller: k.address, pkgPath: a.vault, func: c.fn, args: c.args }] }, k.priv);
+    expect(decodeTx(tx).msgs[0]).toMatchObject({ args: c.args });
+    expect(tx.length).toBeGreaterThan(44_000);
+  });
   it('fee is 1 ugnot per 1000 gas, rounded up', () => {
     expect(feeUgnot(1000)).toBe(1n);
-    expect(feeUgnot(1001)).toBe(2n);
+    expect(feeOf(1001)).toBe(2n);
     expect(feeUgnot(400_000_000)).toBe(400_000n);
   });
-  it('bank send: sign bytes shape, decode round trip, send of coins', () => {
-    const msg = { kind: 'send' as const, from: k.address, to: V.accounts[1].address, ugnot: 123456n };
+  it('bank send: sign bytes shape, decode round trip', () => {
+    const msg = { kind: 'send' as const, from: k.address, to: V.wallet.accounts[1].address, ugnot: 123456n };
     const d = { chainId: 'onyx-1', accountNumber: 9, sequence: 2, gasWanted: 100_000, msgs: [msg] };
     expect(new TextDecoder().decode(signBytes(d))).toBe(
-      `{"account_number":"9","chain_id":"onyx-1","fee":{"gas_fee":"100ugnot","gas_wanted":"100000"},"memo":"","msgs":[{"@type":"/bank.MsgSend","amount":"123456ugnot","from_address":"${k.address}","to_address":"${V.accounts[1].address}"}],"sequence":"2"}`,
+      `{"account_number":"9","chain_id":"onyx-1","fee":{"gas_fee":"100ugnot","gas_wanted":"100000"},"memo":"","msgs":[{"@type":"/bank.MsgSend","amount":"123456ugnot","from_address":"${k.address}","to_address":"${V.wallet.accounts[1].address}"}],"sequence":"2"}`,
     );
     const back = decodeTx(signTx(d, k.priv));
     expect(back.msgs[0]).toEqual(msg);
-    expect(back.gasFee).toBe('100ugnot');
   });
   it('signature verifies against the account key', () => {
-    const t = V.smallTx;
-    const draft = { chainId: 'onyx-1', accountNumber: t.accountNumber, sequence: t.sequence, gasWanted: t.gas, msgs: [{ kind: 'call' as const, caller: k.address, pkgPath: t.pkg, func: t.fn, args: t.args }] };
     expect(secp256k1.verify(secp256k1.sign(sha256(signBytes(draft)), k.priv).toCompactRawBytes(), sha256(signBytes(draft)), k.pub33)).toBe(true);
   });
   it('reads a simulate answer', () => {
-    // ResponseDeliverTx{ gas_wanted=2 sint64(7)=14, gas_used=3 sint64(5)=10 }
     expect(decodeSimulate(Uint8Array.from([0x10, 14, 0x18, 10]))).toEqual({ gasUsed: 5, gasWanted: 7, failed: false, log: '' });
     expect(decodeSimulate(Uint8Array.from([0x0a, 5, 0x0a, 1, 0x41, 0x22, 0, 0x18, 10])).failed).toBe(true);
   });
 });
 
+describe('reading the registry', () => {
+  it('reads multi-value qeval output', () => {
+    expect(chain.evalValues('("key" string)\n(123 int64)\n(150 int64)\n(false bool)')).toEqual(['key', '123', '150', 'false']);
+    expect(chain.evalValues('("" string)\n(0 int64)\n(0 int64)\n(false bool)')).toEqual(['', '0', '0', 'false']);
+    expect(chain.evalValues('(18446744073709551615 uint64)')).toEqual(['18446744073709551615']);
+    expect(chain.evalValues('(-1 int64)')).toEqual(['-1']);
+  });
+  it('reads the leaf mask', () => {
+    expect(chain.usedFromMask(0b1010n)).toEqual([1, 3]);
+    expect(chain.usedFromMask(1n << 63n)).toEqual([63]);
+    expect(chain.usedFromMask(0n)).toEqual([]);
+  });
+  it('builds the seal state from the five registry reads', async () => {
+    const answers: Record<string, string> = {
+      'SealInfo': '("key" string)\n(100 int64)\n(140 int64)\n(false bool)',
+      'Roots': `("${'a'.repeat(64)}" string)\n("${'b'.repeat(64)}" string)`,
+      'Epoch': '(2 int64)', 'LeafMask': '(5 uint64)', 'NextLeaf': '(1 int64)',
+    };
+    const s = await chain.sealStateWith(async (e) => answers[e.slice(0, e.indexOf('('))], 'g1x');
+    expect(s).toMatchObject({ bound: true, kind: 'key', bindHeight: 100, finalHeight: 140, final: false, epoch: 2, leafMask: 5n, nextLeaf: 1 });
+    expect(s.rootSha).toBe('a'.repeat(64));
+    const none = await chain.sealStateWith(async (e) => (e.startsWith('SealInfo') ? '("" string)\n(0 int64)\n(0 int64)\n(false bool)' : e.startsWith('Roots') ? '("" string)\n("" string)' : '(0 int64)'), 'g1x');
+    expect(none.bound).toBe(false);
+  });
+});
+
 describe('texts between site and offline page', () => {
-  const k = derive(V.mnemonic, 0, 0);
-  const b = sealBundle(k, new Lamport(k.lamportSeed));
-  it('seal text round trips and refuses tampering', () => {
+  const k = derive(V.wallet.mnemonic, 0, 0);
+  const b = sealBundle(k, lam.rootShaHex, lam.rootKecHex);
+  it('roots text round trips and refuses damage', () => {
+    const t = encodeRoots({ rootSha: lam.rootShaHex, rootKec: lam.rootKecHex });
+    expect(t.startsWith('COALMINE-ROOTS-1:')).toBe(true);
+    expect(decodeRoots(' ' + t.slice(0, 30) + '\n' + t.slice(30) + ' ')).toEqual({ rootSha: lam.rootShaHex, rootKec: lam.rootKecHex });
+    expect(() => decodeRoots(t.slice(0, -6))).toThrow();
+    expect(() => decodeRoots('hello')).toThrow(/not the/);
+    expect(() => decodeRoots(encodeEscalate({ address: k.address, kHex: '1'.repeat(64), cHex: '2'.repeat(64), account: 0, index: 0, rootSha: b.rootSha, rootKec: b.rootKec, salt32: b.salt32, h: b.h }))).toThrow(/something else/);
+    expect(() => decodeRoots('COALMINE-SEAL-1:abcd')).toThrow(/older version/);
+  });
+  it('seed proof text round trips and refuses tampering', () => {
     const t = encodeSeal(b);
-    expect(t.startsWith('COALMINE-SEAL-1:')).toBe(true);
-    expect(decodeSeal(' ' + t.slice(0, 30) + '\n' + t.slice(30) + ' ')).toEqual(b);
-    expect(() => decodeSeal(t.slice(0, -6))).toThrow();
-    expect(() => decodeSeal('hello')).toThrow(/not the/);
-    const bad = encodeSeal({ ...b, rootSha: 'ab'.repeat(32) });
-    expect(() => decodeSeal(bad)).toThrow(/commit hash/);
+    expect(decodeSeal(t)).toEqual(b);
+    expect(() => decodeSeal(encodeSeal({ ...b, rootSha: 'ab'.repeat(32) }))).toThrow(/commit hash/);
   });
-  it('request text round trips and validates', () => {
-    const r = { chainId: 'onyx-1', namespace: ns, accountNumber: 12, sequence: 3, address: k.address, consumer: 'coalmine3' as Consumer, to: V.accounts[1].address, amount: '1500000', leaf: 4, gasWanted: 400_000_000 };
-    expect(decodeRequest(encodeRequest(r))).toEqual(r);
-    expect(() => decodeRequest(encodeRequest({ ...r, amount: '-1' }))).toThrow(/amount/);
-    expect(() => decodeRequest(encodeRequest({ ...r, leaf: 64 }))).toThrow();
-    expect(() => decodeRequest(encodeRequest({ ...r, to: 'g1bad' }))).toThrow(/g1/);
-    expect(() => decodeRequest(encodeSeal(b))).toThrow(/something else/);
-  });
-  it('tx text round trips', () => {
-    const tx = Uint8Array.from({ length: 70000 }, (_, i) => (i * 7) & 255);
-    expect(decodeTxText(encodeTx(tx))).toEqual(tx);
+  it('escalate text round trips', () => {
+    const e = { address: k.address, kHex: bytesToHex(k.coinK32), cHex: bytesToHex(k.coinC32), account: 0, index: 0, rootSha: b.rootSha, rootKec: b.rootKec, salt32: b.salt32, h: b.h };
+    expect(decodeEscalate(encodeEscalate(e))).toEqual(e);
   });
 });

@@ -145,13 +145,61 @@ export async function waitForHeight(rpc: string, height: number, onTick?: (now: 
   }
 }
 
-/** Which of this account's 64 one-time keys the chain already burned (coalqrc.LeafUsed). */
-export async function usedLeaves(rpc: string, qrcPath: string, addr: string, upTo = 64, signal?: AbortSignal): Promise<number[]> {
-  const out: number[] = [];
-  const results = await Promise.all(Array.from({ length: upTo }, (_, i) => qeval(rpc, qrcPath, `LeafUsed("${addr}", ${i})`, signal)));
-  results.forEach((t, i) => { if (evalBool(t)) out.push(i); });
+/**
+ * Values printed by vm/qeval for a call that returns several values, one per line: `("key" string)`, `(12 int64)`,
+ * `(false bool)`. Strings come back unquoted; numbers and booleans as their text.
+ */
+export function evalValues(t: string): string[] {
+  const out: string[] = [];
+  for (const raw of t.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    const s = /^\("([\s\S]*)" string\)$/.exec(line);
+    if (s) { try { out.push(JSON.parse(`"${s[1]}"`)); } catch { out.push(s[1]); } continue; }
+    const n = /^\((-?\d+)(?: [a-z0-9]+)?\)$/.exec(line);
+    if (n) { out.push(n[1]); continue; }
+    const b = /^\((true|false)(?: bool)?\)$/.exec(line);
+    if (b) { out.push(b[1]); continue; }
+    out.push(line);
+  }
   return out;
 }
+
+/** The registry's own answer about one account (coalseal.SealInfo, Roots, Epoch, LeafMask, NextLeaf). */
+export interface SealState {
+  bound: boolean;
+  kind: string;
+  bindHeight: number;
+  finalHeight: number;
+  final: boolean;
+  rootSha: string;
+  rootKec: string;
+  epoch: number;
+  /** Bit i set = one-time key i is used. */
+  leafMask: bigint;
+  /** Lowest unused key, -1 when none or not sealed. */
+  nextLeaf: number;
+}
+
+export const sealState = (rpc: string, sealPath: string, addr: string, signal?: AbortSignal): Promise<SealState> =>
+  sealStateWith((e) => qeval(rpc, sealPath, e, signal), addr);
+
+/** Same as sealState, with any qeval function (the app passes one that knows about "not deployed"). */
+export async function sealStateWith(q: (expr: string) => Promise<string>, addr: string): Promise<SealState> {
+  const [info, roots, epoch, mask, next] = await Promise.all([
+    q(`SealInfo("${addr}")`), q(`Roots("${addr}")`), q(`Epoch("${addr}")`), q(`LeafMask("${addr}")`), q(`NextLeaf("${addr}")`),
+  ]);
+  const i = evalValues(info), r = evalValues(roots);
+  const kind = i[0] ?? '';
+  return {
+    bound: kind !== '', kind, bindHeight: Number(i[1] ?? 0), finalHeight: Number(i[2] ?? 0), final: i[3] === 'true',
+    rootSha: r[0] ?? '', rootKec: r[1] ?? '', epoch: Number(evalValues(epoch)[0] ?? 0), leafMask: BigInt(evalValues(mask)[0] ?? '0'),
+    nextLeaf: Number(evalValues(next)[0] ?? -1),
+  };
+}
+
+/** Indices of the one-time keys the chain already burned, from the registry's LeafMask. */
+export const usedFromMask = (mask: bigint): number[] => Array.from({ length: 64 }, (_, i) => i).filter((i) => ((mask >> BigInt(i)) & 1n) === 1n);
 
 /** A committed tx looked up by its base64 hash (for recovering after a reload). null when the node does not know it. */
 export async function txByHash(rpcUrl: string, hashB64: string, signal?: AbortSignal): Promise<{ height: number; gasUsed: number; gasWanted: number; failed: boolean } | null> {

@@ -1,9 +1,23 @@
-/** Dual-root Lamport keys (gno/p/lamport/README.md), a port of tools/rescue/lamport.go. */
+/**
+ * Coalmine v4 one-time signatures: two trees of 64 Lamport keys, one that uses SHA-256 only and one that uses
+ * Keccak-256 only, made from the 64-byte BIP-39 seed of 24 RECOVERY WORDS. A port of tools/rescue/lamport.go;
+ * the Go tool is the second implementation and vectors.json (written by a Go test) pins every byte.
+ *
+ *   secret  = HMAC-SHA512(seed, "coalmine/v4/<tree>/<leaf>/<el>")[0:32]      el = 2*bit + value, 0..511
+ *   element = H(secret)       pk = 0x00 || element(0..511)       leaf node = H(pk)       node = H(0x01 || l || r)
+ *   proof   = SHA tree (secrets 8192, elements 8192, siblings 192) || Keccak tree (same)   = 33,152 bytes
+ */
+import { hmac } from '@noble/hashes/hmac';
 import { keccak_256 } from '@noble/hashes/sha3';
 import { sha256 } from '@noble/hashes/sha256';
+import { sha512 } from '@noble/hashes/sha512';
 import { bytesToHex } from '../lib/hex';
+import { LEAVES, PROOF_BYTES } from './adapter';
+
+export { LEAVES, PROOF_BYTES };
 
 const enc = (s: string) => new TextEncoder().encode(s);
+const TREE_LEN = 8192 + 8192 + 192;
 
 function cat(...parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -12,103 +26,137 @@ function cat(...parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
-const kec = (b: Uint8Array) => keccak_256(b);
-const sha = (...b: Uint8Array[]) => sha256(b.length === 1 ? b[0] : cat(...b));
-const lelem = (x: Uint8Array) => kec(sha(x));
+type Hash = (b: Uint8Array) => Uint8Array;
+const HASH: Record<Tree, Hash> = { sha256: (b) => sha256(b), keccak256: (b) => keccak_256(b) };
+type Tree = 'sha256' | 'keccak256';
+const TREES: Tree[] = ['sha256', 'keccak256'];
 
-export const LEAVES = 64;
-const SK_TAG = enc('coalmine/lamport/sk');
-
-function lsk(seed: Uint8Array, leaf: number, j: number): Uint8Array {
-  return sha(SK_TAG, seed, Uint8Array.of(leaf & 0xff), Uint8Array.of((j >> 8) & 0xff, j & 0xff));
+/** One keyed HMAC state, cloned per call, so the 64-byte seed is processed once. */
+function secretFn(seed: Uint8Array, tree: Tree) {
+  const base = hmac.create(sha512, seed);
+  return (leaf: number, el: number): Uint8Array => base.clone().update(enc(`coalmine/v4/${tree}/${leaf}/${el}`)).digest().slice(0, 32);
 }
 
-function lpk(seed: Uint8Array, leaf: number): Uint8Array {
-  const pk = new Uint8Array(512 * 32);
-  for (let j = 0; j < 512; j++) pk.set(lelem(lsk(seed, leaf, j)), j * 32);
-  return pk;
+function leafNode(sec: (leaf: number, el: number) => Uint8Array, h: Hash, leaf: number): Uint8Array {
+  const pk = new Uint8Array(1 + 512 * 32);
+  for (let el = 0; el < 512; el++) pk.set(h(sec(leaf, el)), 1 + el * 32);
+  return h(pk);
 }
 
-function buildTree(h: (b: Uint8Array) => Uint8Array, leaves: Uint8Array[]): Uint8Array[][] {
+function buildLevels(h: Hash, leaves: Uint8Array[]): Uint8Array[][] {
   const levels = [leaves];
-  while (leaves.length > 1) {
+  let cur = leaves;
+  while (cur.length > 1) {
     const next: Uint8Array[] = [];
-    for (let i = 0; i < leaves.length / 2; i++) next.push(h(cat(Uint8Array.of(1), leaves[2 * i], leaves[2 * i + 1])));
+    for (let i = 0; i < cur.length / 2; i++) next.push(h(cat(Uint8Array.of(1), cur[2 * i], cur[2 * i + 1])));
     levels.push(next);
-    leaves = next;
+    cur = next;
   }
   return levels;
 }
 
-export interface LamportSig { sig: Uint8Array; other: Uint8Array; pathSha: Uint8Array; pathKec: Uint8Array }
+const bit = (d: Uint8Array, i: number) => (d[i >> 3] >> (7 - (i % 8))) & 1;
+const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 
 export class Lamport {
-  readonly rootSha: Uint8Array;
-  readonly rootKec: Uint8Array;
-  private ts: Uint8Array[][];
-  private tk: Uint8Array[][];
-
-  constructor(private seed: Uint8Array) {
-    const ls: Uint8Array[] = [];
-    const lk: Uint8Array[] = [];
-    for (let i = 0; i < LEAVES; i++) {
-      const pk = lpk(seed, i);
-      ls.push(sha(Uint8Array.of(0), pk));
-      lk.push(kec(cat(Uint8Array.of(0), pk)));
-    }
-    this.ts = buildTree(sha, ls);
-    this.tk = buildTree(kec, lk);
-    this.rootSha = this.ts[this.ts.length - 1][0];
-    this.rootKec = this.tk[this.tk.length - 1][0];
-  }
+  private constructor(
+    readonly rootSha: Uint8Array,
+    readonly rootKec: Uint8Array,
+    private secrets: Record<Tree, (leaf: number, el: number) => Uint8Array>,
+    private levels: Record<Tree, Uint8Array[][]>,
+  ) {}
 
   get rootShaHex() { return bytesToHex(this.rootSha); }
   get rootKecHex() { return bytesToHex(this.rootKec); }
 
-  /** Sign msg with one-time leaf. The caller must never sign two different messages with one leaf. */
-  sign(leaf: number, msg: Uint8Array): LamportSig {
-    if (!Number.isInteger(leaf) || leaf < 0 || leaf >= LEAVES) throw new Error('leaf must be 0..63');
-    const d = kec(sha(msg));
+  /**
+   * Builds both trees (about a second). Yields to the page between leaves and reports progress 0..1, so a spinner
+   * keeps moving. `seed` is the 64-byte BIP-39 seed of the recovery words.
+   */
+  static async create(seed: Uint8Array, onProgress?: (p: number) => void): Promise<Lamport> {
+    if (seed.length !== 64) throw new Error('the recovery seed must be 64 bytes');
+    const secrets = {} as Record<Tree, (leaf: number, el: number) => Uint8Array>;
+    const levels = {} as Record<Tree, Uint8Array[][]>;
+    let done = 0;
+    for (const t of TREES) {
+      const sec = secretFn(seed, t);
+      secrets[t] = sec;
+      const leaves: Uint8Array[] = [];
+      for (let l = 0; l < LEAVES; l++) {
+        leaves.push(leafNode(sec, HASH[t], l));
+        done++;
+        if (l % 4 === 3) { onProgress?.(done / (2 * LEAVES)); await tick(); }
+      }
+      levels[t] = buildLevels(HASH[t], leaves);
+    }
+    const top = (t: Tree) => levels[t][levels[t].length - 1][0];
+    onProgress?.(1);
+    return new Lamport(top('sha256'), top('keccak256'), secrets, levels);
+  }
+
+  /** Synchronous build, for tests and the offline page. */
+  static createSync(seed: Uint8Array): Lamport {
+    if (seed.length !== 64) throw new Error('the recovery seed must be 64 bytes');
+    const secrets = {} as Record<Tree, (leaf: number, el: number) => Uint8Array>;
+    const levels = {} as Record<Tree, Uint8Array[][]>;
+    for (const t of TREES) {
+      const sec = secretFn(seed, t);
+      secrets[t] = sec;
+      levels[t] = buildLevels(HASH[t], Array.from({ length: LEAVES }, (_, l) => leafNode(sec, HASH[t], l)));
+    }
+    const top = (t: Tree) => levels[t][levels[t].length - 1][0];
+    return new Lamport(top('sha256'), top('keccak256'), secrets, levels);
+  }
+
+  /** A raw derivation sample, used by the tests against the Go tool. */
+  secretOf(tree: Tree, leaf: number, el: number): Uint8Array { return this.secrets[tree](leaf, el); }
+
+  private signTree(t: Tree, leaf: number, msg: Uint8Array): Uint8Array {
+    const h = HASH[t];
+    const d = h(msg);
+    const sec = this.secrets[t];
     const sig: Uint8Array[] = [];
     const other: Uint8Array[] = [];
     for (let i = 0; i < 256; i++) {
-      const b = (d[i >> 3] >> (7 - (i % 8))) & 1;
-      sig.push(lsk(this.seed, leaf, 2 * i + b));
-      other.push(lelem(lsk(this.seed, leaf, 2 * i + 1 - b)));
+      const b = bit(d, i);
+      sig.push(sec(leaf, 2 * i + b));
+      other.push(h(sec(leaf, 2 * i + 1 - b)));
     }
-    const ps: Uint8Array[] = [];
-    const pk: Uint8Array[] = [];
+    const path: Uint8Array[] = [];
     let pos = leaf;
-    for (let lv = 0; lv < 6; lv++) {
-      ps.push(this.ts[lv][pos ^ 1]);
-      pk.push(this.tk[lv][pos ^ 1]);
-      pos >>= 1;
-    }
-    return { sig: cat(...sig), other: cat(...other), pathSha: cat(...ps), pathKec: cat(...pk) };
+    for (let lv = 0; lv < 6; lv++) { path.push(this.levels[t][lv][pos ^ 1]); pos >>= 1; }
+    return cat(...sig, ...other, ...path);
+  }
+
+  /** The 33,152-byte proof of `msg` by one-time `leaf`. The caller must never sign two different messages with one leaf. */
+  sign(leaf: number, msg: Uint8Array): Uint8Array {
+    if (!Number.isInteger(leaf) || leaf < 0 || leaf >= LEAVES) throw new Error('leaf must be 0..63');
+    return cat(this.signTree('sha256', leaf, msg), this.signTree('keccak256', leaf, msg));
   }
 }
 
-/** Pure mirror of p/lamport.Verify, used as a pre-flight check before anything leaves the device. */
-export function lamportVerify(msg: Uint8Array, leaf: number, s: LamportSig, rootSha: Uint8Array, rootKec: Uint8Array): boolean {
-  if (s.sig.length !== 8192 || s.other.length !== 8192 || s.pathSha.length !== 192 || s.pathKec.length !== 192 || leaf < 0 || leaf > 63) return false;
-  const d = kec(sha(msg));
-  const pk = new Uint8Array(512 * 32);
+function verifyTree(t: Tree, msg: Uint8Array, leaf: number, part: Uint8Array, root: Uint8Array): boolean {
+  const h = HASH[t];
+  const sig = part.subarray(0, 8192), other = part.subarray(8192, 16384), path = part.subarray(16384);
+  const d = h(msg);
+  const pk = new Uint8Array(1 + 512 * 32);
   for (let i = 0; i < 256; i++) {
-    const b = (d[i >> 3] >> (7 - (i % 8))) & 1;
-    pk.set(lelem(s.sig.subarray(i * 32, (i + 1) * 32)), (2 * i + b) * 32);
-    pk.set(s.other.subarray(i * 32, (i + 1) * 32), (2 * i + 1 - b) * 32);
+    const b = bit(d, i);
+    pk.set(h(sig.subarray(i * 32, (i + 1) * 32)), 1 + (2 * i + b) * 32);
+    pk.set(other.subarray(i * 32, (i + 1) * 32), 1 + (2 * i + 1 - b) * 32);
   }
-  let hs = sha(Uint8Array.of(0), pk);
-  let hk = kec(cat(Uint8Array.of(0), pk));
+  let node = h(pk);
   let pos = leaf;
   for (let lv = 0; lv < 6; lv++) {
-    const ps = s.pathSha.subarray(lv * 32, (lv + 1) * 32);
-    const pkc = s.pathKec.subarray(lv * 32, (lv + 1) * 32);
-    if (pos & 1) { hs = sha(Uint8Array.of(1), ps, hs); hk = kec(cat(Uint8Array.of(1), pkc, hk)); }
-    else { hs = sha(Uint8Array.of(1), hs, ps); hk = kec(cat(Uint8Array.of(1), hk, pkc)); }
+    const sib = path.subarray(lv * 32, (lv + 1) * 32);
+    node = pos & 1 ? h(cat(Uint8Array.of(1), sib, node)) : h(cat(Uint8Array.of(1), node, sib));
     pos >>= 1;
   }
-  return bytesToHex(hs) === bytesToHex(rootSha) && bytesToHex(hk) === bytesToHex(rootKec);
+  return bytesToHex(node) === bytesToHex(root);
 }
 
-export { authMessage, attemptMessage } from './adapter';
+/** Mirror of p/lamport2.Check: BOTH trees must verify. Used as a pre-flight check before anything leaves the device. */
+export function lamportVerify(msg: Uint8Array, leaf: number, proof: Uint8Array, rootSha: Uint8Array, rootKec: Uint8Array): boolean {
+  if (!Number.isInteger(leaf) || leaf < 0 || leaf >= LEAVES || proof.length !== PROOF_BYTES || rootSha.length !== 32 || rootKec.length !== 32) return false;
+  return verifyTree('sha256', msg, leaf, proof.subarray(0, TREE_LEN), rootSha) && verifyTree('keccak256', msg, leaf, proof.subarray(TREE_LEN), rootKec);
+}

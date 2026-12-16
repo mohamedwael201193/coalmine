@@ -1,4 +1,4 @@
-import { NETWORKS, realmPath, sendBlock, type NetId } from './networks';
+import { NETWORKS, realmPath, type NetId } from './networks';
 import { gasFeeFor, type CallSpec } from './calls';
 
 interface AdenaResponse<T = unknown> {
@@ -75,9 +75,25 @@ export interface CallResult {
   message?: string;
 }
 
+/** A plain GNOT transfer signed in Adena (used only to fund a small one-off fee-paying key, with the leftover returned). */
+export async function doSend(net: NetId, session: WalletSession, to: string, ugnot: bigint): Promise<CallResult> {
+  const a = window.adena;
+  if (!a) throw new Error('Adena wallet not found');
+  const want = NETWORKS[net].chainId;
+  if (session.chainId && session.chainId !== want) {
+    throw new Error(`Adena is on ${session.chainId}; this page is on ${want}. Switch network in Adena, then reconnect.`);
+  }
+  const gasWanted = 2_000_000;
+  const res = await a.DoContract({
+    messages: [{ type: '/bank.MsgSend', value: { from_address: session.address, to_address: to, amount: `${ugnot.toString()}ugnot` } }],
+    gasFee: gasFeeFor(gasWanted),
+    gasWanted,
+  });
+  if (res.code !== 0 && res.status !== 'success') throw new Error(res.message ?? `Adena returned ${res.status}`);
+  return { hash: res.data?.hash, height: res.data?.height, message: res.message };
+}
+
 export async function doCall(net: NetId, session: WalletSession, spec: CallSpec): Promise<CallResult> {
-  const blocked = sendBlock(net, spec.realm);
-  if (blocked) throw new Error(blocked);
   const a = window.adena;
   if (!a) throw new Error('Adena wallet not found');
   const want = NETWORKS[net].chainId;

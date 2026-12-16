@@ -1,7 +1,9 @@
 /**
  * BIP-39 and BIP-32 for gno.land accounts, a TypeScript port of tools/rescue/keys.go.
+ * This file handles the WALLET seed phrase (Adena). It is needed only to prove the seed when someone else sealed
+ * an account first. The 24 recovery words of a normal seal are a different thing: see recovery.ts.
  * Everything here is pure and offline: no network, no storage. Output matches the Go tool byte for byte
- * (see engine.test.ts, which reads vectors.json written by tools/rescue/vectors_test.go).
+ * (engine.test.ts reads vectors.json, which a Go test of tools/rescue writes).
  */
 import { sha256 } from '@noble/hashes/sha256';
 import { generateMnemonic, mnemonicToSeedSync, validateMnemonic } from '@scure/bip39';
@@ -18,12 +20,13 @@ export function normalizeMnemonic(s: string): string {
   return s.trim().toLowerCase().split(/\s+/).filter(Boolean).join(' ');
 }
 
+/** Word list and BIP-39 checksum. Any length a wallet uses (12, 15, 18, 21, 24). */
 export function isValidMnemonic(s: string): boolean {
   const n = normalizeMnemonic(s);
   return n !== '' && validateMnemonic(n, wordlist);
 }
 
-/** A fresh 12-word phrase from the browser's secure random source. */
+/** A fresh 12-word wallet phrase (used only by the practice run, for a throwaway test account). */
 export function newMnemonic(words: 12 | 24 = 12): string {
   return generateMnemonic(wordlist, words === 12 ? 128 : 256);
 }
@@ -43,8 +46,6 @@ export interface Keys {
   /** Coin-level key m/44'/118' (shared with Cosmos): only for Escalate. */
   coinK32: Uint8Array;
   coinC32: Uint8Array;
-  /** Seed of the 64 Lamport keys (hardened branch m/7919'/a'/i', domain separated). */
-  lamportSeed: Uint8Array;
   /** Secret seed-derived value used to blind the commit. Never printed on its own. */
   saltNode: Uint8Array;
 }
@@ -78,8 +79,8 @@ export function derive(mnemonic: string, account: number, index: number, seed: U
   const coin = m.derive("m/44'/118'");
   const acct = coin.deriveChild(account + HARDENED);
   const leaf = acct.deriveChild(0).deriveChild(index);
-  const lam = m.deriveChild(7919 + HARDENED).deriveChild(account + HARDENED).deriveChild(index + HARDENED);
-  const l = must(lam);
+  const salt = m.deriveChild(7919 + HARDENED).deriveChild(account + HARDENED).deriveChild(index + HARDENED);
+  const l = must(salt);
   const a = must(acct);
   const c = must(coin);
   const pub33 = leaf.publicKey!;
@@ -92,7 +93,6 @@ export function derive(mnemonic: string, account: number, index: number, seed: U
     xchain32: a.c,
     coinK32: c.k,
     coinC32: c.c,
-    lamportSeed: sha256(cat(enc('coalmine/lamport/seed/v1'), l.k, l.c)),
     saltNode: sha256(cat(enc('coalmine/seal/salt/v1'), l.k, l.c)),
   };
 }

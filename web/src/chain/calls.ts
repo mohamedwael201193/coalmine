@@ -1,28 +1,28 @@
 /**
  * Every wallet-signed realm call lives here, so a signature change in the realms is a one-file edit.
- * Signatures are copied from the v3 realms (gno/BUILD_V3.md; gno/r/coalqrc, coalmine3, coaldrill3, coaltipjar):
+ * Signatures are copied from gno/BUILD_V4.md (section 2):
  *
- *   coalmine3 / coaldrill3 (keys 'vault' / 'drillvault')
- *     Deposit(cur realm)                                   payable ugnot
- *     Request(cur realm, to address, amount int64) int64   returns 0 and logs a Hall row if the caller is sealed or the vault tripped
- *     Settle(cur realm, id int64) string                   "paid" or "void: <reason>"
- *     Attempt(cur realm, addr, to address, amount, nonce int64, sigHex string) string
- *   coalqrc (key 'qrc')
+ *   coalseal (key 'seal')
+ *     SealWithKey(cur realm, rootSha, rootKec string)                                   sent by the account that is sealed
  *     Commit(cur realm, hHex string) int64
- *     Seal(cur realm, addr address, pubHex, chainHex string, index int64, rootShaHex, rootKecHex, saltHex string)   sent BY addr
- *     Escalate(cur realm, addr address, kHex, cHex string, account, index int64, rootShaHex, rootKecHex, saltHex string)
- *   coaltipjar (key 'tipjar')
- *     Tip(cur realm, to address)                           payable ugnot, `to` needs a FINAL seal
+ *     SealWithXpub(cur realm, addr address, pub, chainCode string, index int64, rootSha, rootKec, salt string)   sent BY addr
+ *     Escalate(cur realm, addr address, k, c string, account, index int64, rootSha, rootKec, salt string)       any wallet
+ *     Rotate(cur realm, addr address, newRootSha, newRootKec string, leaf int64, proof []byte)                  anyone may send
+ *   coalvault (key 'vault')
+ *     Deposit(cur realm)  payable        Request(cur realm, to address, amount int64) int64        Settle(cur realm, id int64) string
+ *     Spend(cur realm, addr, to address, amount, leaf int64, proof []byte)                          anyone may send
+ *   coaltips (key 'tips')
+ *     Tip(cur realm, to address)  payable, `to` needs a FINAL seal
  *   coalcanary3 (key 'canary')
- *     Fund(cur realm)                                      payable ugnot, refused once the canary has sung
+ *     Fund(cur realm)  payable, refused once the canary has sung
  *
- * MsgCall args are strings; binary values are plain hex (no 0x), integers are decimal int64.
- * SpendLamport and Withdraw (8 args, ~34 KB) are deliberately not here: they do not fit a wallet popup.
- * The guided rescue tool (tools/rescue, choice 4) signs and sends them from the user's computer.
+ * MsgCall args are strings. Hex values are plain hex (no 0x), integers are decimal int64, and a []byte proof is
+ * standard base64 (44,204 characters). Every call here is signed by a wallet; the Spend and Rotate proof is made in
+ * the browser from the recovery words, so the one-time signature is the authority and any account may send it.
  */
 import { realmPath, type RealmKey } from './networks';
 
-export type VaultInstance = Extract<RealmKey, 'vault' | 'drillvault'>;
+export type VaultInstance = Extract<RealmKey, 'vault'>;
 
 export interface CallSpec {
   /** Short plain-English title for the review sheet. */
@@ -41,20 +41,43 @@ export interface CallSpec {
 }
 
 /**
- * Gas requested per call. Measured on Onyx in the v3 live test (gno/V3_LIVE_TEST.md, "Gas measured"):
- * Commit 6.7M, Deposit ~8M, refused Request 10.6-12.5M, Settle 12.5M, Seal 541-552M, Escalate 804M, Attempt 1.50G.
- * Onyx charges the declared fee in full, so the limits keep modest headroom.
+ * Gas requested per call. Figures from gno/BUILD_V4.md section 5 (VM gas in `gno test`, one call) plus room for
+ * package load, storage and transaction size; Onyx charges the declared fee in full, so the limits stay tight.
+ * They are re-measured on a live chain: see notes/WEB4.md.
+ *   SealWithKey 2.6M, Commit 1M, Request/Settle/Deposit 1-2M, Spend 16M, Rotate 17M, SealWithXpub 527M, Escalate 792M.
  */
-export const GAS = { light: 100_000_000, seal: 800_000_000, escalate: 1_200_000_000, attempt: 2_000_000_000 } as const;
+export const GAS = { light: 40_000_000, key: 40_000_000, proof: 60_000_000, xpub: 700_000_000, escalate: 1_000_000_000 } as const;
 
 /** 2 ugnot per 1000 gas (twice the chain minimum of 1), so the fee is never below the floor. */
 export function gasFeeFor(gasWanted: number): number {
-  return Math.max(100_000, Math.ceil(gasWanted / 1000) * 2);
+  return Math.ceil(gasWanted / 1000) * 2;
 }
 
 /** Hex argument as the realm wants it: lowercase, no 0x prefix. */
 export function bytesArg(hex: string): string {
   return hex.replace(/^0x/i, '').toLowerCase();
+}
+
+/** The word shown for a one-time signature argument in the review sheet. */
+const PROOF_ROW = { k: 'One-time signature', v: 'made in this browser from your recovery words (33,152 bytes, 44,204 characters of base64)' };
+
+export function sealWithKey(rootSha: string, rootKec: string, K: number, wait: string): CallSpec {
+  return {
+    title: 'Seal your account',
+    realm: 'seal',
+    func: 'SealWithKey',
+    args: [bytesArg(rootSha), bytesArg(rootKec)],
+    gasWanted: GAS.key,
+    review: [
+      { k: 'Realm', v: realmPath('seal') },
+      { k: 'Function', v: 'SealWithKey(rootSha, rootKec)' },
+      { k: 'SHA-256 root', v: bytesArg(rootSha) },
+      { k: 'Keccak-256 root', v: bytesArg(rootKec) },
+      { k: 'Reveals', v: 'nothing about your wallet seed phrase', strong: true },
+      { k: 'Final after', v: `${K.toLocaleString('en-US')} blocks (${wait})` },
+    ],
+    warning: 'This seals the account that signs it. For the first few hours it is provisional: if a thief with your key sealed it first, your seed phrase can still take it back. From the moment it lands, vaults that check coalseal refuse a normal-key withdrawal from this account.',
+  };
 }
 
 export function deposit(inst: VaultInstance, ugnot: bigint, gnotLabel: string): CallSpec {
@@ -71,11 +94,11 @@ export function deposit(inst: VaultInstance, ugnot: bigint, gnotLabel: string): 
       { k: 'You send', v: `${gnotLabel} GNOT`, strong: true },
       { k: 'Credited to', v: 'your wallet address, inside the vault' },
     ],
-    warning: 'Deposits are held by the realm. They leave only through Settle or a Lamport spend. Deposit is refused for session keys: sign with your master key.',
+    warning: 'Deposits are held by the realm. They leave through Settle (a normal withdrawal that waits) or through a one-time signature from your recovery words. Deposit is refused for session keys: sign with your master key.',
   };
 }
 
-export function request(inst: VaultInstance, to: string, ugnot: bigint, gnotLabel: string): CallSpec {
+export function request(inst: VaultInstance, to: string, ugnot: bigint, gnotLabel: string, W: number): CallSpec {
   return {
     title: 'Request a withdrawal',
     realm: inst,
@@ -87,10 +110,10 @@ export function request(inst: VaultInstance, to: string, ugnot: bigint, gnotLabe
       { k: 'Function', v: 'Request(to, amount)' },
       { k: 'Pay to', v: to, strong: true },
       { k: 'Amount', v: `${gnotLabel} GNOT`, strong: true },
-      { k: 'Settles', v: 'after the settle delay, unless the account is sealed first' },
+      { k: 'Settles', v: `after ${W.toLocaleString('en-US')} blocks, unless the account is sealed first` },
       { k: 'If your account is sealed', v: 'refused and logged in the Hall of Thieves; nothing moves' },
     ],
-    warning: 'At most 8 requests can be pending per account. A sealed account or a tripped vault does not abort the call: it returns 0 and writes a Hall of Thieves row under your address. The chain still charges the gas and a small storage deposit for that row.',
+    warning: 'At most 8 requests can be pending per account. A sealed account does not abort the call: it returns 0 and writes a Hall of Thieves row under your address. The chain still charges the gas and a small storage deposit for that row.',
   };
 }
 
@@ -106,29 +129,29 @@ export function settle(inst: VaultInstance, id: string): CallSpec {
       { k: 'Function', v: 'Settle(id)' },
       { k: 'Request id', v: id, strong: true },
     ],
-    warning: 'If the account was sealed in coalqrc (even provisionally) or the vault has tripped, Settle voids the request and the coins return to the balance instead of leaving.',
+    warning: 'If the account was sealed in coalseal (even provisionally) or the vault has tripped, Settle voids the request and the coins return to the balance instead of leaving. Anyone may settle.',
   };
 }
 
 export function commit(hashHex: string): CallSpec {
   const h = bytesArg(hashHex);
   return {
-    title: 'Commit to a seal',
-    realm: 'qrc',
+    title: 'Commit to a seed proof',
+    realm: 'seal',
     func: 'Commit',
     args: [h],
     gasWanted: GAS.light,
     review: [
-      { k: 'Realm', v: realmPath('qrc') },
+      { k: 'Realm', v: realmPath('seal') },
       { k: 'Function', v: 'Commit(hHex)' },
       { k: 'Commit hash', v: h, strong: true },
       { k: 'Reveals', v: 'nothing. It only fixes your place in line.' },
     ],
-    warning: 'Seal or Escalate needs a commit at least 5 blocks old. Keep the salt the rescue tool printed: the seal reveals it.',
+    warning: 'The seed proof needs a commit at least 5 blocks old. The offline page derives the same salt again, so nothing has to be saved between the two steps.',
   };
 }
 
-export interface SealInput {
+export interface XpubInput {
   addr: string;
   pub33: string;
   chain32: string;
@@ -138,25 +161,25 @@ export interface SealInput {
   salt32: string;
 }
 
-export function seal(c: SealInput, D2: number): CallSpec {
+export function sealWithXpub(c: XpubInput, D2: number, wait: string): CallSpec {
   return {
-    title: 'Seal your account to your seed',
-    realm: 'qrc',
-    func: 'Seal',
+    title: 'Take the account back with your seed',
+    realm: 'seal',
+    func: 'SealWithXpub',
     args: [c.addr, bytesArg(c.pub33), bytesArg(c.chain32), c.index, bytesArg(c.rootSha), bytesArg(c.rootKec), bytesArg(c.salt32)],
-    gasWanted: GAS.seal,
+    gasWanted: GAS.xpub,
     review: [
-      { k: 'Realm', v: realmPath('qrc') },
-      { k: 'Function', v: 'Seal(addr, pubHex, chainHex, index, rootShaHex, rootKecHex, saltHex)' },
+      { k: 'Realm', v: realmPath('seal') },
+      { k: 'Function', v: 'SealWithXpub(addr, pub, chainCode, index, rootSha, rootKec, salt)' },
       { k: 'Account', v: c.addr, strong: true },
       { k: 'Address index', v: c.index },
       { k: 'SHA-256 root', v: bytesArg(c.rootSha) },
       { k: 'Keccak-256 root', v: bytesArg(c.rootKec) },
-      { k: 'Final after', v: `${D2} blocks (provisional until then)` },
-      { k: 'Gas requested', v: `${GAS.seal.toLocaleString('en-US')} (measured about 0.55 billion on Onyx)` },
+      { k: 'Final after', v: `${D2.toLocaleString('en-US')} blocks (${wait})` },
+      { k: 'Gas requested', v: `${GAS.xpub.toLocaleString('en-US')} (the key derivation is the expensive part)` },
     ],
     warning:
-      'The wallet that signs must be the account itself: coalqrc refuses a Seal sent by anyone else. Sealing publishes a value shared by every account made from the same seed phrase. After that, if the key of any one of them leaks, all of them are open. Move coins out of the others first. From the moment it lands, curve-key Requests from this account are refused and logged, and any pending one is voided at Settle.',
+      'The wallet that signs must be the account itself: coalseal refuses this call from anyone else. It publishes the account-level public key of your wallet seed. A thief who already holds one key of this wallet can then work out every other address of the same wallet account. Move coins out of those first.',
   };
 }
 
@@ -172,45 +195,85 @@ export interface EscalateInput {
 }
 
 export const ESCALATE_DANGER =
-  "This publishes your seed's hardened coin-type-118 key m/44'/118' (k32, c32) forever. Coin type 118 is shared with Cosmos: every account of this seed on gno.land and on every Cosmos-family chain (Cosmos Hub, Osmosis and the rest) becomes spendable by anyone who reads this transaction. Escalate is the last-resort answer to a hostile seal. Move everything else this seed holds first, and treat the seed as burned afterwards.";
+  "This publishes your seed's hardened coin-type-118 key m/44'/118' (k32, c32) forever. Coin type 118 is shared with Cosmos: every account of this seed on gno.land and on every Cosmos-family chain (Cosmos Hub, Osmosis and the rest) becomes spendable by anyone who reads this transaction. Escalate is the last-resort answer to a hostile seal when the account itself cannot send. Move everything else this seed holds first, and treat the seed as burned afterwards.";
 
 export function escalate(c: EscalateInput): CallSpec {
   return {
     title: 'Escalate with the ancestor proof',
-    realm: 'qrc',
+    realm: 'seal',
     func: 'Escalate',
     args: [c.addr, bytesArg(c.k32), bytesArg(c.c32), c.account, c.index, bytesArg(c.rootSha), bytesArg(c.rootKec), bytesArg(c.salt32)],
     gasWanted: GAS.escalate,
     review: [
-      { k: 'Realm', v: realmPath('qrc') },
-      { k: 'Function', v: 'Escalate(addr, kHex, cHex, account, index, rootShaHex, rootKecHex, saltHex)' },
+      { k: 'Realm', v: realmPath('seal') },
+      { k: 'Function', v: 'Escalate(addr, k, c, account, index, rootSha, rootKec, salt)' },
       { k: 'Account', v: c.addr, strong: true },
       { k: 'Account / index', v: `${c.account} / ${c.index}` },
       { k: 'SHA-256 root', v: bytesArg(c.rootSha) },
       { k: 'Keccak-256 root', v: bytesArg(c.rootKec) },
       { k: 'Publishes', v: "m/44'/118' private key and chain code", strong: true },
     ],
-    warning: 'Any wallet may send this; the proof is the authority. It overrides an xpub seal while that seal is provisional.',
+    warning: 'Any wallet may send this; the proof is the authority. It overrides a key seal or an xpub seal while that seal is not final.',
     danger: ESCALATE_DANGER,
+  };
+}
+
+export function rotate(addr: string, newRootSha: string, newRootKec: string, leaf: number, args: string[]): CallSpec {
+  return {
+    title: 'Renew your one-time keys',
+    realm: 'seal',
+    func: 'Rotate',
+    args,
+    gasWanted: GAS.proof,
+    review: [
+      { k: 'Realm', v: realmPath('seal') },
+      { k: 'Function', v: 'Rotate(addr, newRootSha, newRootKec, leaf, proof)' },
+      { k: 'Account', v: addr, strong: true },
+      { k: 'New SHA-256 root', v: bytesArg(newRootSha) },
+      { k: 'New Keccak-256 root', v: bytesArg(newRootKec) },
+      { k: 'Old key used', v: `number ${leaf} of 64 (it is spent by this)`, strong: true },
+      PROOF_ROW,
+    ],
+    warning: 'After this, only your NEW recovery words can sign. Write them down before you send. The old words stop working at once.',
+  };
+}
+
+export function spend(addr: string, to: string, ugnot: bigint, gnotLabel: string, leaf: number, args: string[]): CallSpec {
+  return {
+    title: 'Withdraw with your recovery words',
+    realm: 'vault',
+    func: 'Spend',
+    args,
+    gasWanted: GAS.proof,
+    review: [
+      { k: 'Realm', v: realmPath('vault') },
+      { k: 'Function', v: 'Spend(addr, to, amount, leaf, proof)' },
+      { k: 'From the vault balance of', v: addr },
+      { k: 'Pay to', v: to, strong: true },
+      { k: 'Amount', v: `${gnotLabel} GNOT`, strong: true },
+      { k: 'One-time key', v: `number ${leaf} of 64 (it is spent by this)` },
+      PROOF_ROW,
+    ],
+    warning: 'The signature, not the wallet that sends this, is what moves the coins. The wallet only pays the fee.',
   };
 }
 
 export function tip(to: string, ugnot: bigint, gnotLabel: string): CallSpec {
   return {
     title: 'Tip a sealed account',
-    realm: 'tipjar',
+    realm: 'tips',
     func: 'Tip',
     args: [to],
     sendUgnot: ugnot,
     gasWanted: GAS.light,
     review: [
-      { k: 'Realm', v: realmPath('tipjar') },
+      { k: 'Realm', v: realmPath('tips') },
       { k: 'Function', v: 'Tip(to)' },
       { k: 'Tip goes to the jar of', v: to, strong: true },
       { k: 'You send', v: `${gnotLabel} GNOT`, strong: true },
-      { k: 'Leaves the jar', v: 'only with a one-time Lamport signature of that seal' },
+      { k: 'Leaves the jar', v: 'only with a one-time signature of that seal' },
     ],
-    warning: 'The jar refuses a tip to an address without a FINAL seal in coalqrc, and the whole call is then reverted. A tip cannot be taken back by you.',
+    warning: 'The jar refuses a tip to an address without a FINAL seal in coalseal, and the whole call is then reverted. A tip cannot be taken back by you.',
   };
 }
 
@@ -229,34 +292,5 @@ export function fundCanary(ugnot: bigint, gnotLabel: string): CallSpec {
       { k: 'Paid out', v: 'only to whoever signs for the challenge account' },
     ],
     warning: 'The bounty cannot be taken back. It leaves the realm only if someone signs for an account whose key nobody knows, which would mean the curve is broken.',
-  };
-}
-
-export interface AttemptInput {
-  addr: string;
-  to: string;
-  amount: string;
-  nonce: string;
-  sig64: string;
-}
-
-/** A wallet user calls Attempt directly and appears in the Hall of Thieves under their OWN address. */
-export function attempt(inst: VaultInstance, a: AttemptInput): CallSpec {
-  return {
-    title: 'Attempt a withdrawal with the published key',
-    realm: inst,
-    func: 'Attempt',
-    args: [a.addr, a.to, a.amount, a.nonce, bytesArg(a.sig64)],
-    gasWanted: GAS.attempt,
-    review: [
-      { k: 'Realm', v: realmPath(inst) },
-      { k: 'Function', v: 'Attempt(addr, to, amount, nonce, sigHex)' },
-      { k: 'Victim account', v: a.addr },
-      { k: 'You want it sent to', v: a.to, strong: true },
-      { k: 'Amount (ugnot)', v: a.amount },
-      { k: 'Nonce', v: a.nonce },
-      { k: 'Expected', v: 'valid key, refused: nothing moves, you are recorded under your wallet address' },
-    ],
-    warning: 'The signature check costs about 1.5 billion gas, so the network fee is about 4 GNOT on Onyx. The same signed message is recorded once; a repeat is answered "already recorded".',
   };
 }

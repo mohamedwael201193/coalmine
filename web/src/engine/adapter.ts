@@ -2,25 +2,23 @@
  * THE ADAPTER: everything that is specific to one generation of the realms lives here, so a new contract version
  * changes this file and not the key derivation, the Lamport code or the transaction code.
  *   1. realm names and paths
- *   2. the proof format (how a Lamport signature becomes call arguments)
- *   3. the message format (the text a one-time key signs) and the Seal/Commit/Escalate call arguments
- * Current target: v3 (coalqrc + coalmine3 / coaldrill3 / coaltipjar; gno/BUILD_V3.md).
+ *   2. the proof format (a Lamport signature is one byte string, sent as standard base64)
+ *   3. the message format (the text a one-time key signs) and the call arguments
+ * Current target: v4 (gno/BUILD_V4.md): coalseal, coalvault, coaltips, and the unchanged coalcanary3.
  */
 import type { Keys } from './keys';
-import type { LamportSig } from './lamport';
 import { bytesToHex } from '../lib/hex';
 
 // ---- 1. realm names and paths
 export const DEFAULT_NAMESPACE = 'g1ae4tram78uupm0zteed05hdq88f49sg52t5a26';
-export const REGISTRY_REALM = 'coalqrc';
-export const VAULT_REALM = 'coalmine3';
+export const REGISTRY_REALM = 'coalseal';
+export const VAULT_REALM = 'coalvault';
 
-export type Consumer = 'coalmine3' | 'coaldrill3' | 'coaltipjar';
+export type Consumer = 'coalvault' | 'coaltips';
 /** Per consumer: the function that takes a one-time proof, and the payload prefix its message signs. */
 export const CONSUMER_SPEC: Record<Consumer, { fn: string; prefix: string }> = {
-  coalmine3: { fn: 'SpendLamport', prefix: 'spend' },
-  coaldrill3: { fn: 'SpendLamport', prefix: 'spend' },
-  coaltipjar: { fn: 'Withdraw', prefix: 'withdraw' },
+  coalvault: { fn: 'Spend', prefix: 'spend' },
+  coaltips: { fn: 'Withdraw', prefix: 'withdraw' },
 };
 export const CONSUMERS = Object.keys(CONSUMER_SPEC) as Consumer[];
 
@@ -28,34 +26,51 @@ export function realmPath(name: string, ns: string = DEFAULT_NAMESPACE): string 
   return name.startsWith('gno.land/') ? name : `gno.land/r/${ns}/${name}`;
 }
 
+// ---- constants of the format
+export const LEAVES = 64;
+/** Two trees, each 256 secrets + 256 elements + 6 siblings of 32 bytes. */
+export const PROOF_BYTES = 33_152;
+export const MAX_PAYLOAD = 1024;
+
 // ---- 3. message format
-/** qrc.AuthMessage: the text whose Lamport digest a leaf signs. */
-export function authMessage(chainId: string, registry: string, consumer: string, addr: string, leaf: number, payload: string): string {
-  return `coalqrc:authorize:v1:${chainId}:${registry}:${consumer}:${addr}:${leaf}:${payload}`;
+/** sealcore.AuthMessage: the text whose per-tree digest a leaf signs. `rootShaHex` is the account's CURRENT SHA-256 root. */
+export function authMessage(
+  chainId: string, registry: string, consumer: string, addr: string, rootShaHex: string, epoch: number, leaf: number, payload: string,
+): string {
+  return `coalseal:authorize:v4:${chainId}:${registry}:${consumer}:${addr}:${rootShaHex.toLowerCase()}:${epoch}:${leaf}:${payload}`;
 }
 
-/** coalmine:withdraw message of the drill Attempt. */
-export function attemptMessage(chainId: string, addr: string, to: string, amount: bigint | number | string, nonce: bigint | number | string): string {
-  return `coalmine:withdraw:${chainId}:${addr}:${to}:${BigInt(amount)}:${BigInt(nonce)}`;
-}
+/** vaultcore4.SpendPayload / coaltips.WithdrawPayload. */
+export const spendPayload = (consumer: Consumer, to: string, amount: bigint | number | string): string =>
+  `${CONSUMER_SPEC[consumer].prefix}:${to}:${BigInt(amount)}`;
 
-/** The payload a consumer expects inside the signed message. */
-export const spendPayload = (consumer: Consumer, to: string, amount: bigint | string): string => `${CONSUMER_SPEC[consumer].prefix}:${to}:${amount}`;
+/** sealcore.RotatePayload. The consumer of a rotation is the registry itself. */
+export const rotatePayload = (newRootSha: string, newRootKec: string): string => `rotate:${newRootSha.toLowerCase()}:${newRootKec.toLowerCase()}`;
 
 // ---- 2. proof format
-/** The eight call arguments of SpendLamport / Withdraw: addr, to, amount, leaf, then the four proof blobs as hex. */
-export function proofCallArgs(addr: string, to: string, amount: bigint, leaf: number, s: LamportSig): string[] {
-  return [addr, to, amount.toString(), String(leaf), bytesToHex(s.sig), bytesToHex(s.other), bytesToHex(s.pathSha), bytesToHex(s.pathKec)];
+/** Standard base64 with padding: how a []byte argument travels in a transaction. */
+export function proofB64(proof: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < proof.length; i += 0x8000) s += String.fromCharCode(...proof.subarray(i, i + 0x8000));
+  return btoa(s);
 }
 
-// ---- Seal / Commit / Escalate call arguments
+// ---- call arguments (every one is a string in a MsgCall)
 export interface SealFields {
   address: string; index: number; account: number; pub33: string; chain32: string; rootSha: string; rootKec: string; salt32: string; h: string;
 }
-/** coalqrc.Commit(hHex) */
-export const commitArgs = (b: SealFields): string[] => [b.h];
-/** coalqrc.Seal(addr, pubHex, chainHex, index, rootShaHex, rootKecHex, saltHex), sent BY the account. */
-export const sealArgs = (b: SealFields): string[] => [b.address, b.pub33, b.chain32, String(b.index), b.rootSha, b.rootKec, b.salt32];
-/** coalqrc.Escalate(addr, kHex, cHex, account, index, rootShaHex, rootKecHex, saltHex). REVEALS m/44'/118'. */
+/** coalseal.SealWithKey(rootSha, rootKec). Sent by the account that is sealed. Reveals nothing about the seed. */
+export const sealKeyArgs = (rootSha: string, rootKec: string): string[] => [rootSha.toLowerCase(), rootKec.toLowerCase()];
+/** coalseal.Commit(h) */
+export const commitArgs = (b: Pick<SealFields, 'h'>): string[] => [b.h];
+/** coalseal.SealWithXpub(addr, pub, chainCode, index, rootSha, rootKec, salt), sent BY the account. */
+export const sealXpubArgs = (b: SealFields): string[] => [b.address, b.pub33, b.chain32, String(b.index), b.rootSha, b.rootKec, b.salt32];
+/** coalseal.Escalate(addr, k, c, account, index, rootSha, rootKec, salt). REVEALS m/44'/118'. */
 export const escalateArgs = (k: Keys, b: SealFields): string[] =>
   [b.address, bytesToHex(k.coinK32), bytesToHex(k.coinC32), String(b.account), String(b.index), b.rootSha, b.rootKec, b.salt32];
+/** coalvault.Spend / coaltips.Withdraw(addr, to, amount, leaf, proof) */
+export const spendArgs = (addr: string, to: string, amount: bigint, leaf: number, proof: Uint8Array): string[] =>
+  [addr, to, amount.toString(), String(leaf), proofB64(proof)];
+/** coalseal.Rotate(addr, newRootSha, newRootKec, leaf, proof) */
+export const rotateArgs = (addr: string, newRootSha: string, newRootKec: string, leaf: number, proof: Uint8Array): string[] =>
+  [addr, newRootSha.toLowerCase(), newRootKec.toLowerCase(), String(leaf), proofB64(proof)];

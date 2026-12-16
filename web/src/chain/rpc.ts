@@ -59,13 +59,16 @@ export function decodeAbci(body: unknown, pkgPath: string): string {
   return b64ToUtf8(base.Data ?? '');
 }
 
+/** True for the node's answer when a package does not exist (any realm that is not deployed yet). */
+export const isNotDeployedText = (s: string): boolean => /package not found|InvalidPkgPathError|invalid package path|unknown import path|not found.*package/i.test(s);
+
 export async function qrender(net: NetId, pkgPath: string, renderPath = '', signal?: AbortSignal): Promise<string> {
   const body = await post(net, 'abci_query', { path: 'vm/qrender', data: utf8ToB64(`${pkgPath}:${renderPath}`) }, signal);
   return decodeAbci(body, pkgPath);
 }
 
 export async function qeval(net: NetId, pkgPath: string, expr: string, signal?: AbortSignal): Promise<string> {
-  const body = await post(net, 'abci_query', { path: 'vm/qeval', data: utf8ToB64(`${pkgPath}\n${expr}`) }, signal);
+  const body = await post(net, 'abci_query', { path: 'vm/qeval', data: utf8ToB64(`${pkgPath}.${expr}`) }, signal);
   return decodeAbci(body, pkgPath);
 }
 
@@ -91,6 +94,22 @@ export function decodeStatus(body: unknown): ChainStatus {
 
 export async function chainStatus(net: NetId, signal?: AbortSignal): Promise<ChainStatus> {
   return decodeStatus(await post(net, 'status', {}, signal));
+}
+
+/**
+ * Measured block time: the time between the latest block and the one 200 blocks earlier, in seconds per block.
+ * undefined when the node cannot answer or the clocks make no sense.
+ */
+export async function measureSecondsPerBlock(net: NetId, signal?: AbortSignal): Promise<number | undefined> {
+  const st = await chainStatus(net, signal);
+  const back = Math.min(200, st.height - 1);
+  if (back < 10) return undefined;
+  const body = (await post(net, 'block', { height: String(st.height - back) }, signal)) as { result?: { block?: { header?: { time?: string } } } };
+  const t0 = Date.parse(body.result?.block?.header?.time ?? '');
+  const t1 = Date.parse(st.blockTime);
+  if (!Number.isFinite(t0) || !Number.isFinite(t1) || t1 <= t0) return undefined;
+  const s = (t1 - t0) / 1000 / back;
+  return s > 0.2 && s < 60 ? s : undefined;
 }
 
 /** Hex hash (as Adena returns it) to the base64 the tx RPC wants. */

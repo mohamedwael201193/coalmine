@@ -19,8 +19,8 @@ export const NETWORKS: Record<NetId, Network> = {
     id: 'testnet',
     label: 'Testnet (Onyx)',
     rpc: env.VITE_RPC_TESTNET || 'https://rpc.onyx.testnets.gno.land:443',
-    chainId: 'onyx-1',
-    gnoweb: 'https://onyx.testnets.gno.land',
+    chainId: env.VITE_CHAIN_TESTNET || 'onyx-1',
+    gnoweb: env.VITE_GNOWEB_TESTNET || 'https://onyx.testnets.gno.land',
     explorer: 'https://gnoscan.io',
   },
   mainnet: {
@@ -33,92 +33,79 @@ export const NETWORKS: Record<NetId, Network> = {
   },
 };
 
-export type RealmKey = 'vault' | 'drillvault' | 'canary' | 'qrc' | 'tipjar';
+/** The v4 realms. Testnet and mainnet use the same names under the same namespace. */
+export type RealmKey = 'seal' | 'vault' | 'tips' | 'canary';
 
-export const REALM_KEYS: RealmKey[] = ['qrc', 'vault', 'drillvault', 'canary', 'tipjar'];
+export const REALM_KEYS: RealmKey[] = ['seal', 'vault', 'tips', 'canary'];
 
 /**
- * On-chain realm name per app key. v3 deploy (gno/BUILD_V3.md, gno/V3_LIVE_TEST.md):
- *   coalqrc     the seed-anchored Quantum Recovery Commit registry (Commit, Seal, Escalate, Authorize)
- *   coalmine3   production vault, coaldrill3 drill vault (published keys), coalcanary3 canary
- *   coaltipjar  a second consumer of coalqrc.Authorize
+ * On-chain realm name per app key (gno/BUILD_V4.md):
+ *   coalseal    the registry: SealWithKey, Commit, SealWithXpub, Escalate, Rotate, Authorize (holds no coins)
+ *   coalvault   the production vault: Deposit, Request, Settle, Spend
+ *   coaltips    the smallest consumer of Authorize: a sealed tip jar
+ *   coalcanary3 the canary (live since v3, reused unchanged)
  */
 export const REALM_NAME: Record<RealmKey, string> = {
-  vault: 'coalmine3',
-  drillvault: 'coaldrill3',
+  seal: 'coalseal',
+  vault: 'coalvault',
+  tips: 'coaltips',
   canary: 'coalcanary3',
-  qrc: 'coalqrc',
-  tipjar: 'coaltipjar',
 };
+
+/** The v3 realms, still on chain. Only recorded evidence points at them. */
+export const V3_REALM_NAMES = ['coalqrc', 'coalmine3', 'coaldrill3', 'coaltipjar', 'coalcanary3'] as const;
 
 /** Human label for a realm key, as the pages name it. */
 export const REALM_LABEL: Record<RealmKey, string> = {
-  vault: 'coalmine3 (vault)',
-  drillvault: 'coaldrill3 (drill vault)',
+  seal: 'coalseal (seal registry)',
+  vault: 'coalvault (vault)',
+  tips: 'coaltips (tip jar)',
   canary: 'coalcanary3 (canary)',
-  qrc: 'coalqrc (seal registry)',
-  tipjar: 'coaltipjar (tip jar)',
 };
 
 /**
- * Per-chain windows, copied from gno/BUILD_V3.md ("Chain params"). The realms pick them from the chain id.
- *   W   settle delay of a curve-key Request, in blocks
- *   D2  how long a seal stays provisional (an earlier commit or an Escalate can still replace it)
- *   N   minimum commit age before Seal or Escalate
+ * Per-chain windows (gno/BUILD_V4.md, "Rules"). The realms pick them from the chain id.
+ *   K   blocks until a key seal is final (a thief's seal can be overturned until then)
+ *   D2  blocks until an xpub or ancestor seal is final
+ *   W   settle delay of a normal-key Request, in blocks
+ *   N   minimum commit age before a seed proof
+ * `secondsPerBlock` is only the starting estimate for "about how long"; pages measure the real value from the chain.
  */
-export const CHAIN_PARAMS: Record<NetId, { W: number; D2: number; N: number }> = {
-  testnet: { W: 30, D2: 20, N: 5 },
-  mainnet: { W: 1200, D2: 1200, N: 5 },
+export const CHAIN_PARAMS: Record<NetId, { K: number; D2: number; W: number; N: number; secondsPerBlock: number }> = {
+  testnet: { K: 40, D2: 20, W: 30, N: 5, secondsPerBlock: 3 },
+  mainnet: { K: 21_600, D2: 1_200, W: 1_200, N: 5, secondsPerBlock: 4 },
 };
-
-/**
- * The v3 realms are live on gnoland-1 (gno/MAINNET.md). coaldrill3 is testnet only. Set VITE_MAINNET_LIVE=0
- * to stop the app from sending mainnet transactions.
- */
-export const MAINNET_LIVE: boolean = env.VITE_MAINNET_LIVE !== '0';
-
-export function netLive(net: NetId): boolean {
-  return net === 'testnet' || MAINNET_LIVE;
-}
 
 export function realmPath(key: RealmKey): string {
   return `gno.land/r/${NAMESPACE}/${REALM_NAME[key]}`;
 }
 
-/**
- * The practice drill (coaldrill3) exists on Onyx testnet only and will never be on mainnet (gno/MAINNET.md).
- * Every drill read, the hero key and the drill's send path are pinned to this network, whatever the switch says.
- */
-export const DRILL_NET: NetId = 'testnet';
-
-export const DRILL_TESTNET_ONLY = 'The practice drill is on Onyx testnet only. Switch to Testnet to use it.';
-
-/** The network a realm is read from. The drill is always Onyx testnet. */
-export function realmNet(key: RealmKey, net: NetId): NetId {
-  return key === 'drillvault' ? DRILL_NET : net;
-}
-
 export function realmSourceUrl(net: NetId, key: RealmKey): string {
-  return `${NETWORKS[realmNet(key, net)].gnoweb}/r/${NAMESPACE}/${REALM_NAME[key]}$source`;
+  return `${NETWORKS[net].gnoweb}/r/${NAMESPACE}/${REALM_NAME[key]}$source`;
 }
 
 export function realmUrl(net: NetId, key: RealmKey, render = ''): string {
-  return `${NETWORKS[realmNet(key, net)].gnoweb}/r/${NAMESPACE}/${REALM_NAME[key]}${render ? ':' + render : ''}`;
+  return `${NETWORKS[net].gnoweb}/r/${NAMESPACE}/${REALM_NAME[key]}${render ? ':' + render : ''}`;
 }
 
-/**
- * Why a signed call or a relayed attempt may not go out on this network, or null when it may. Drill calls and the
- * relayer never run on mainnet; every other realm waits for MAINNET_LIVE.
- */
-export function sendBlock(net: NetId, key: RealmKey): string | null {
-  if (key === 'drillvault' && net !== DRILL_NET) return DRILL_TESTNET_ONLY;
-  if (!netLive(net)) return 'Mainnet is pending: the v3 realms are not recorded as live on gnoland-1 yet, so this app sends nothing there.';
-  return null;
+/** Where a v3 realm of the recorded evidence lives (its source stays readable). */
+export function v3SourceUrl(net: NetId, name: (typeof V3_REALM_NAMES)[number]): string {
+  return `${NETWORKS[net].gnoweb}/r/${NAMESPACE}/${name}$source`;
 }
 
 export function txUrl(net: NetId, hash: string): string {
   const q = net === 'testnet' ? '?chainId=onyx-1' : '';
   return `${NETWORKS[net].explorer}/transactions/details${q ? q + '&' : '?'}txhash=${encodeURIComponent(hash)}`;
+}
+
+/** "about 3 hours" / "about 40 minutes" / "about 20 seconds" for a number of blocks at a measured block time. */
+export function blocksToWords(blocks: number, secondsPerBlock: number): string {
+  const s = Math.max(0, Math.round(blocks * secondsPerBlock));
+  if (s < 90) return `about ${Math.max(1, s)} second${s === 1 ? '' : 's'}`;
+  const m = Math.round(s / 60);
+  if (m < 90) return `about ${m} minute${m === 1 ? '' : 's'}`;
+  const h = Math.round(s / 360) / 10;
+  return `about ${h % 1 === 0 ? h.toFixed(0) : h.toFixed(1)} hours`;
 }
 
 const KEY = 'coalmine.net';
