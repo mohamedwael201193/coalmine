@@ -12,7 +12,7 @@ Put coins in the Coalmine vault and seal your gno.land account to a second set o
   <a href="https://github.com/mohamedwael201193/coalmine/actions/workflows/ci.yml"><img alt="ci" src="https://img.shields.io/github/actions/workflow/status/mohamedwael201193/coalmine/ci.yml?label=ci"></a>
   <a href="LICENSE"><img alt="license MIT" src="https://img.shields.io/badge/license-MIT-ffcf33"></a>
   <a href="gno/MAINNET.md"><img alt="mainnet gnoland-1" src="https://img.shields.io/badge/mainnet-gnoland--1-1d7349"></a>
-  <img alt="tests 375 passing" src="https://img.shields.io/badge/tests-375_passing-1d7349">
+  <img alt="tests 375 passing on 17 Dec" src="https://img.shields.io/badge/tests_(17_Dec)-375_passing-1d7349">
   <img alt="verifier 49 of 49" src="https://img.shields.io/badge/verifier-49_PASS_0_FAIL-1d7349">
   <img alt="no admin key" src="https://img.shields.io/badge/admin_key-none-101214">
   <a href="https://github.com/gnolang/gno/issues/6642"><img alt="gnolang/gno#6642" src="https://img.shields.io/badge/upstream-gnolang%2Fgno%236642-101214"></a>
@@ -119,7 +119,7 @@ What the vault does while this is going on:
 
 - A sealed account's ordinary key is refused from the first block, even before the seal is final. **Until the seal is final nobody can withdraw, the owner included**, so after a one-click seal the coins rest for about 24 hours.
 - An account that never sealed still has a delay on withdrawals (about 80 minutes on mainnet). Seal inside it and the thief's pending request is void.
-- `coalcanary3` is an account whose key nobody can know. It holds a 10 GNOT bounty on mainnet (block 2,334,182, tx `xFoYGYbgyErC2rtBIibYdB/OzzBoYTeKNPTSmxawTR8=`) and anyone can add to it. If someone ever signs for it, the curve is broken and the vault locks itself.
+- `coalcanary3` is an account whose key nobody can know. It holds a 10 GNOT bounty on mainnet (block 2,334,182, tx `xFoYGYbgyErC2rtBIibYdB/OzzBoYTeKNPTSmxawTR8=`) and anyone can add to it. If someone ever signs for it, the curve is broken and the vault locks itself. The canary is a public signal, not a shield: it tells everyone, on chain, the moment secp256k1 is broken, and the vault then stops paying out on the ordinary-key path.
 
 ### Architecture
 
@@ -257,6 +257,8 @@ node tools/verify/verify.mjs --net onyx
 ## Security model: design choices and trade-offs
 
 [SECURITY.md](SECURITY.md) has the full threat model. The short version, stated plainly.
+
+**Who can appeal.** Accounts made from a seed phrase on the standard path `m/44'/118'/a'/0/i` (what Adena and gnokey create). An account imported from a raw private key has no seed to prove, so it can seal and spend with one-time keys but cannot use the seed appeal.
 
 **What is protected.** Coins held by a realm that asks the registry `coalseal`: today `coalvault`, `coaltips` and `coalkeys`, and any realm of yours that calls `coalseal.IsBound` or `coalseal.Authorize`. From a holder of your ordinary private key (refused, and written into the Hall of Thieves) and from a future quantum attacker (one-time Lamport signatures need only SHA-256 and Keccak-256). The canary realm locks the vault if anyone ever signs for an account whose key nobody can know.
 

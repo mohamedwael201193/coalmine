@@ -3,6 +3,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ExternalLink, RotateCcw } from 'lucide-react';
 import { Nav } from '../ui/Nav';
+import { useForcedNet } from '../ui/NetContext';
 import { Footer } from '../ui/landing/Sections';
 import { Code, CopyButton, Notice, Tag } from '../ui/bits';
 import { NAMESPACE, NETWORKS, realmUrl, txUrl } from '../chain/networks';
@@ -59,7 +60,7 @@ function Readback({ step, s }: { step: StepId; s: PracticeState }) {
   if (step === 'commit' && r.commit) rows = <>{line('coalseal saw the commit at block', String(r.commit.height ?? '?'))}{line('The proof may be sent from block', String(r.commit.revealFrom ?? '?'))}</>;
   if ((step === 'seal' || step === 'thiefseal' || step === 'takeback') && r[step]) {
     const q = r[step];
-    rows = <>{line('Seal kind', String(q.kind ?? '?'))}{line('Whose words', q.mine ? 'yours' : 'the thief\'s')}{line('Final at block', `${q.finalHeight ?? '?'} (${q.final ? 'already final' : 'not final yet'})`)}</>;
+    rows = <>{line('Seal kind', String(q.kind ?? '?'))}{line('Whose words', q.mine ? 'yours' : 'the thief\'s')}{line('Final at block', `${q.finalHeight ?? '?'} (${q.final ? 'already final' : 'not final yet'}; testnet windows are short, on mainnet this takes about ${step === 'takeback' ? '80 minutes' : '24 hours'})`)}</>;
   }
   if (step === 'thief' && r.thief) {
     rows = <>
@@ -89,6 +90,8 @@ function Readback({ step, s }: { step: StepId; s: PracticeState }) {
 }
 
 export default function Practice() {
+  // The practice always runs on the Onyx testnet: show that network in the nav too, without changing the visitor's choice.
+  useForcedNet('testnet');
   const [, tick] = useReducer((x: number) => x + 1, 0);
   const runner = useRef<PracticeRunner | null>(null);
   const cfg = useMemo(() => ({ rpc: TESTNET.rpc, namespace: NAMESPACE, relayerUrl: RELAYER_URL }), []);

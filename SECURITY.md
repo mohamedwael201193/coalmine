@@ -13,6 +13,8 @@ From whom:
 
 ## What is not protected
 
+- **Accounts imported from a raw private key cannot use the seed appeal.** There is no seed to prove. They can still seal and spend with one-time keys.
+
 - **Coins left in your wallet.** A seal does nothing for them. Move what you care about into a realm that asks the registry.
 - **Unsealed vault deposits wait about 80 minutes before a request pays.** The vault delay is `W = 1200` blocks (about 78 minutes at the measured 3.9 s per block; `ChainParams` in `p/sealcore`, Onyx uses 30). If you never seal, a thief with your key who asks for your deposit is paid after that delay unless you seal inside it.
 - **A thief who seals first wins if the owner does nothing for about 24 hours.** A seal made with only the ordinary key (`SealWithKey`) is provisional for `K = 21600` blocks (about 23.4 hours). Inside that window your seed phrase can replace it (`Commit` then `SealWithXpub`, or `Escalate`; each is final after `D2 = 1200` blocks). After the window the thief's seal is final and nothing replaces it. Watch your account until your own seal is final.
