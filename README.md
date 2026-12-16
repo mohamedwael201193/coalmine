@@ -40,7 +40,7 @@ gno.land's [LAWS.md](https://github.com/gnolang/gno/blob/master/docs/LAWS.md) ha
 
 > "Determine a protocol to register each account with two Merkle tree hash commits of at least 64 distinct Lamport signature public keys with one commit using only the sha256 hash function and the other commit using a different hash function family such as sha3 (Quantum Recovery Commit) that can be used to securely register/sign-for at least 64 new arbitrary (e.g. quantum-proof) public key bytes of any length determined in the future"
 
-Coalmine is a working candidate for that protocol, both halves of it:
+Coalmine is a working candidate for that protocol, both halves of it (shared with the Gno team in [gnolang/gno#6642](https://github.com/gnolang/gno/issues/6642)):
 
 - **`coalseal` is the commit**: 64 one-time Lamport keys per account, under a SHA-256 root and a Keccak-256 root, readable by any realm.
 - **`coalkeys` is the register/sign-for**: one one-time key signs in up to 128 new public keys of any length. On mainnet, 64 test keys, half of them ML-DSA-65 sized, took one signature and 1.38 GNOT of storage deposit (block 2,323,203, tx `4zVyOmtpdwJmbLUTcb3/gUI4rvMWO5TE5FilH4pBE/w=`).
