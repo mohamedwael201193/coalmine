@@ -100,13 +100,14 @@ func buildWebVectors(t *testing.T) []byte {
 	// a small signed transaction, byte for byte what gno's own encoder makes (see send_test.go)
 	smallArgs := []string{"a", "b c", "12"}
 	const smallGas = int64(150_000_000)
-	smallTx, err := buildSignedCall(owner.Leaf.k, chain, 5, 7, vault, "Spend", smallArgs, smallGas)
+	const smallFee = "300010ugnot" // the fee this vector was made with; the tool's own fee formula is tested in net_test.go
+	smallTx, err := signedCall(owner.Leaf.k, chain, 5, 7, vault, "Spend", smallArgs, smallGas, smallFee)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var pk secp256k1.PrivKeySecp256k1
 	copy(pk[:], owner.Leaf.k[:])
-	fee, _ := std.ParseCoin(feeFor(smallGas))
+	fee, _ := std.ParseCoin(smallFee)
 	stx := std.Tx{Msgs: []std.Msg{msgCall{Caller: pk.PubKey().Address(), PkgPath: vault, Func: "Spend", Args: smallArgs}}, Fee: std.NewFee(smallGas, fee)}
 	sb, err := stx.GetSignBytesLegacy(chain, 5, 7)
 	if err != nil {
@@ -148,7 +149,7 @@ func buildWebVectors(t *testing.T) []byte {
 			"afterRotate": map[string]any{"leaf": 0, "epoch": 1, "payload": spendPayload(fresh, 9), "message": afterMsg, "proofSha256": hx(shaH(afterProof))},
 		},
 		"smallTx": map[string]any{
-			"chainId": chain, "accountNumber": 5, "sequence": 7, "gas": smallGas, "feeUgnot": feeFor(smallGas), "pkg": vault, "fn": "Spend", "args": smallArgs,
+			"chainId": chain, "accountNumber": 5, "sequence": 7, "gas": smallGas, "feeUgnot": smallFee, "pkg": vault, "fn": "Spend", "args": smallArgs,
 			"signBytes": string(sb), "txHex": hex.EncodeToString(smallTx),
 		},
 		"proofLen": lProofLen,

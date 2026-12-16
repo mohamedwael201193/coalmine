@@ -18,7 +18,8 @@ func sendVector(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := buildSignedCall(k.Leaf.k, "onyx-1", 5, 7, realmPath(deployer, "coalvault"), "Spend", []string{"a", "b c", "12"}, gasProof)
+	// the encoding vector keeps its original inputs (150M gas, fee 300010ugnot); the fee formula is tested apart
+	b, err := signedCall(k.Leaf.k, "onyx-1", 5, 7, realmPath(deployer, "coalvault"), "Spend", []string{"a", "b c", "12"}, 150_000_000, "300010ugnot")
 	if err != nil {
 		t.Fatal(err)
 	}

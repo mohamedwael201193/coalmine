@@ -55,7 +55,10 @@ const usage = `rescue <command> [flags]   (secret phrases on stdin, never in arg
   derive           wallet words: address, account xpub; coin key with --ancestor
 
 common: --registry (default coalseal) --consumer (default coalvault) --owner (default ` + deployer + `)
-        --chain-id (default onyx-1; gnoland-1 for mainnet) --remote RPC --json --out FILE (unsigned gnokey tx)
+        --net mainnet|onyx   the network: sets --chain-id and --remote together (mainnet = gnoland-1, onyx = the Onyx testnet, onyx-1)
+        --chain-id (default onyx-1, so old commands do not change) --remote RPC (default: the RPC of the chain id)
+        --json --out FILE (unsigned gnokey tx)
+        Before signing, a command that reads the chain asks the RPC which network it is and refuses if it is not --chain-id.
         --addr G (the sealed account) --epoch E (rotations done so far; checked against the chain, default 0)
 
 Keys are made per account and per rotation epoch: the same recovery words give other keys on every account.
@@ -79,6 +82,8 @@ type common struct {
 	account, index           uint
 	consumer, registry, owner string
 	chainID, remote          string
+	netKey                   string
+	net                      *network // the known network of chainID, nil for an unknown chain id
 	salt, payload, kind      string
 	addr, caller, out        string
 	epoch                    int
@@ -95,7 +100,8 @@ func (c *common) flags(name string) *flag.FlagSet {
 	fs.StringVar(&c.remote, "remote", defaultRemote, "RPC endpoint used in the sign hint")
 	fs.StringVar(&c.payload, "payload", "", "payload text signed by authorize")
 	fs.StringVar(&c.owner, "owner", deployer, "realm namespace address")
-	fs.StringVar(&c.chainID, "chain-id", "onyx-1", "chain id signed into messages")
+	fs.StringVar(&c.chainID, "chain-id", "onyx-1", "chain id signed into messages (gnoland-1 = mainnet, onyx-1 = Onyx testnet)")
+	fs.StringVar(&c.netKey, "net", "", "network: mainnet or onyx (sets --chain-id and --remote together)")
 	fs.StringVar(&c.salt, "salt", "", "32-byte hex salt")
 	fs.StringVar(&c.kind, "kind", "xpub", "commit: which tier the Commit transaction is for (xpub or ancestor)")
 	fs.StringVar(&c.addr, "addr", "", "the sealed account (g1...)")
@@ -104,6 +110,67 @@ func (c *common) flags(name string) *flag.FlagSet {
 	fs.StringVar(&c.out, "out", "", "write unsigned gnokey tx JSON here")
 	fs.BoolVar(&c.asJSON, "json", false, "JSON output")
 	return fs
+}
+
+// parse parses the flags and settles the network: --net sets chain id and RPC together; a known --chain-id
+// without --remote takes the RPC of that chain (gnoland-1 gives the mainnet RPC, not the Onyx one).
+func (c *common) parse(fs *flag.FlagSet, args []string) error {
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	return c.resolveNet(set["chain-id"], set["remote"])
+}
+
+func (c *common) resolveNet(chainSet, remoteSet bool) error {
+	if c.netKey != "" {
+		n, ok := netByKey(c.netKey)
+		if !ok {
+			return fmt.Errorf("--net %q is not known: use --net mainnet or --net onyx", c.netKey)
+		}
+		if chainSet && c.chainID != n.chainID {
+			return fmt.Errorf("--net %s means chain id %s, but --chain-id %s was given: use one of them, or make them agree", n.key, n.chainID, c.chainID)
+		}
+		c.chainID = n.chainID
+		if !remoteSet {
+			c.remote = n.remote
+		}
+	} else if chainSet && !remoteSet {
+		if n, ok := netByChain(c.chainID); ok {
+			c.remote = n.remote
+		}
+	}
+	if n, ok := netByChain(c.chainID); ok {
+		c.net = &n
+	}
+	return nil
+}
+
+// window says how long a new seal takes to become final on this command's network.
+func (c *common) window() string {
+	if c.net != nil {
+		return c.net.window + " on " + c.net.label
+	}
+	return "K blocks"
+}
+
+// chain opens the RPC and, before anything is signed, checks that it is the network of --chain-id.
+// A client that cannot say which network it is (only a test double) is taken as it is.
+func (c *common) chain() (chainAPI, error) {
+	ch := openChain(c.remote)
+	nc, ok := ch.(netChecker)
+	if !ok {
+		return ch, nil
+	}
+	got, err := nc.network()
+	if err != nil {
+		return nil, fmt.Errorf("could not ask %s which network it is, so nothing was signed: %v", c.remote, err)
+	}
+	if got != c.chainID {
+		return nil, fmt.Errorf("wrong network: this command signs for chain id %s, but %s is the network %s. Nothing was signed. Use --net mainnet or --net onyx, or a --remote that matches --chain-id", c.chainID, c.remote, got)
+	}
+	return ch, nil
 }
 
 // readLines returns the non-empty lines of stdin (at most 8 KB), each normalized.
@@ -282,13 +349,14 @@ const (
 	gasSealKey = 30_000_000
 	gasXpub    = 1_200_000_000
 	gasEscal   = 1_500_000_000
-	gasProof   = 150_000_000 // Rotate, Spend, Withdraw: measured 15-20M plus package load
+	gasSpend   = 60_000_000 // Spend, Withdraw: measured 26-34M on both chains
+	gasRotate  = 70_000_000 // Rotate: measured 36.5M
 )
 
 func cmdRecoveryNew(args []string) error {
 	var c common
 	fs := c.flags("recovery-new")
-	if err := fs.Parse(args); err != nil {
+	if err := c.parse(fs, args); err != nil {
 		return err
 	}
 	w, err := newRecoveryWords()
@@ -307,7 +375,7 @@ func cmdDerive(args []string) error {
 	var c common
 	fs := c.flags("derive")
 	ancestor := fs.Bool("ancestor", false, "ALSO print the coin-level key m/44'/118' (dangerous)")
-	if err := fs.Parse(args); err != nil {
+	if err := c.parse(fs, args); err != nil {
 		return err
 	}
 	lines, err := readLines()
@@ -342,7 +410,7 @@ func cmdDerive(args []string) error {
 func cmdRoots(args []string) error {
 	var c common
 	fs := c.flags("roots")
-	if err := fs.Parse(args); err != nil {
+	if err := c.parse(fs, args); err != nil {
 		return err
 	}
 	if err := c.needAddr(); err != nil {
@@ -369,7 +437,7 @@ func cmdRoots(args []string) error {
 func cmdSealKey(args []string) error {
 	var c common
 	fs := c.flags("seal-key")
-	if err := fs.Parse(args); err != nil {
+	if err := c.parse(fs, args); err != nil {
 		return err
 	}
 	if err := c.needAddr(); err != nil {
@@ -391,7 +459,7 @@ func cmdSealKey(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(stderr, "SealWithKey seals the account that SENDS it. It becomes final after K blocks; if someone sealed first, answer with seal-xpub inside the window.")
+	fmt.Fprintln(stderr, "SealWithKey seals the account that SENDS it. It becomes final after K blocks ("+c.window()+"); if someone sealed first, answer with seal-xpub inside that window.")
 	emit(c.asJSON, append(kv, more...))
 	return nil
 }
@@ -417,7 +485,7 @@ func parseSalt(s string, mustHave bool) ([]byte, error) {
 func cmdReveal(cmd string, args []string) error {
 	var c common
 	fs := c.flags(cmd)
-	if err := fs.Parse(args); err != nil {
+	if err := c.parse(fs, args); err != nil {
 		return err
 	}
 	salt, err := parseSalt(c.salt, cmd != "commit")
@@ -533,7 +601,10 @@ func b64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
 // at the sealed epoch. It refuses unless the seal is FINAL, the epoch matches --epoch, the words derive
 // the sealed roots, and leaf (when 0..63) is unused on chain.
 func readySeal(c *common, rec string, leaf int) (*Lamport, chainAPI, error) {
-	ch := openChain(c.remote)
+	ch, err := c.chain()
+	if err != nil {
+		return nil, nil, err
+	}
 	reg := c.registryPkg()
 	sealed, err := ch.qeval(reg, `IsSealed("`+c.addr+`")`)
 	if err != nil {
@@ -576,7 +647,10 @@ func readySeal(c *common, rec string, leaf int) (*Lamport, chainAPI, error) {
 // it a too-early or commit-less run would publish k and c to the RPC operator for nothing, and the operator could
 // then win with a commit of its own that is earlier than the owner's later one.
 func simulateEscalate(c *common, k *Keys, args []string, h []byte) (int64, int64, error) {
-	ch := openChain(c.remote)
+	ch, err := c.chain()
+	if err != nil {
+		return 0, 0, err
+	}
 	if err := requireAgedCommit(ch, c.registryPkg(), hx(h)); err != nil {
 		return 0, 0, err
 	}
@@ -608,7 +682,7 @@ func simulateCall(ch chainAPI, c *common, k *Keys, fn string, args []string, gas
 func cmdRotate(args []string) error {
 	var c common
 	fs := c.flags("rotate")
-	if err := fs.Parse(args); err != nil {
+	if err := c.parse(fs, args); err != nil {
 		return err
 	}
 	if err := c.needAddr(); err != nil {
@@ -653,7 +727,7 @@ func cmdRotate(args []string) error {
 	a := []string{c.addr, hx(nw.RootSha), hx(nw.RootKec), strconv.Itoa(leaf), b64(proof)}
 	// Simulate before anything is printed. The signature is deterministic and the ledger accepts the same message
 	// again, so a refused simulation costs nothing: nothing was published, and a later run signs the same bytes.
-	simGas, gas, err := simulateCall(ch, &c, k, "Rotate", a, gasProof,
+	simGas, gas, err := simulateCall(ch, &c, k, "Rotate", a, gasRotate,
 		"no transaction was printed. Leaf 63 stays recorded in the ledger, but its signature was not published; a later run signs the same message again")
 	if err != nil {
 		return err
@@ -674,7 +748,7 @@ func cmdAuthorize(args []string) error {
 	var c common
 	fs := c.flags("authorize")
 	leaf := fs.Int("leaf", -1, "one-time leaf 0..62 (never reuse)")
-	if err := fs.Parse(args); err != nil {
+	if err := c.parse(fs, args); err != nil {
 		return err
 	}
 	if c.payload == "" {
@@ -724,7 +798,7 @@ func cmdSpend(args []string) error {
 	to := fs.String("to", "", "recipient g1 address")
 	amount := fs.Int64("amount", 0, "ugnot")
 	leaf := fs.Int("leaf", -1, "one-time leaf 0..62 (never reuse)")
-	if err := fs.Parse(args); err != nil {
+	if err := c.parse(fs, args); err != nil {
 		return err
 	}
 	if *to == "" || *amount <= 0 {
@@ -753,7 +827,7 @@ func cmdSpend(args []string) error {
 	if err != nil {
 		return err
 	}
-	more, err := c.maybeTx(c.addr, c.pkg(), fn, a, gasProof)
+	more, err := c.maybeTx(c.addr, c.pkg(), fn, a, gasSpend)
 	if err != nil {
 		return err
 	}

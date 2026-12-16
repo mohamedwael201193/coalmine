@@ -51,10 +51,15 @@ func (m msgCall) GetSigners() []crypto.Address { return []crypto.Address{m.Calle
 
 // buildSignedCall returns the amino bytes of a signed one-call tx and its hash.
 func buildSignedCall(priv [32]byte, chainID string, accNum, seq uint64, pkg, fn string, args []string, gas int64) ([]byte, error) {
+	return signedCall(priv, chainID, accNum, seq, pkg, fn, args, gas, feeFor(gas))
+}
+
+// signedCall is buildSignedCall with the fee given (like "60010ugnot").
+func signedCall(priv [32]byte, chainID string, accNum, seq uint64, pkg, fn string, args []string, gas int64, feeStr string) ([]byte, error) {
 	var pk secp256k1.PrivKeySecp256k1
 	copy(pk[:], priv[:])
 	caller := pk.PubKey().Address()
-	fee, err := std.ParseCoin(feeFor(gas))
+	fee, err := std.ParseCoin(feeStr)
 	if err != nil {
 		return nil, err
 	}
@@ -69,6 +74,25 @@ func buildSignedCall(priv [32]byte, chainID string, accNum, seq uint64, pkg, fn 
 	}
 	tx.Signatures = []std.Signature{{PubKey: pk.PubKey(), Signature: sig}}
 	return amino.Marshal(tx)
+}
+
+// netChecker is implemented by a chain client that can say which network it is (the node's /status).
+type netChecker interface{ network() (string, error) }
+
+// network asks the node which network it belongs to (status.node_info.network).
+func (r *rpcClient) network() (string, error) {
+	var out struct {
+		NodeInfo struct {
+			Network string `json:"network"`
+		} `json:"node_info"`
+	}
+	if err := r.call("status", map[string]string{}, &out); err != nil {
+		return "", err
+	}
+	if out.NodeInfo.Network == "" {
+		return "", errors.New("the node did not say which network it is")
+	}
+	return out.NodeInfo.Network, nil
 }
 
 type rpcClient struct {

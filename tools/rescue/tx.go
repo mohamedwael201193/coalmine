@@ -4,11 +4,47 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 const deployer = "g1ae4tram78uupm0zteed05hdq88f49sg52t5a26"
 
 const defaultRemote = "https://rpc.onyx.testnets.gno.land:443"
+
+// network is one gno.land chain the tool can sign for. The realm names and the namespace are the same on both.
+type network struct {
+	key     string // --net value
+	label   string // what the person reads
+	chainID string
+	remote  string
+	window  string // how long a new seal takes to become final (K blocks)
+	coins   string // what the coins are
+}
+
+var networks = []network{
+	{"mainnet", "Mainnet", "gnoland-1", "https://rpc.gno.land:443", "about 24 hours", "real GNOT"},
+	{"onyx", "Testnet Onyx", "onyx-1", defaultRemote, "about 3 minutes", "test GNOT with no value"},
+}
+
+func netByKey(k string) (network, bool) {
+	for _, n := range networks {
+		if n.key == strings.ToLower(strings.TrimSpace(k)) {
+			return n, true
+		}
+	}
+	return network{}, false
+}
+
+func netByChain(id string) (network, bool) {
+	for _, n := range networks {
+		if n.chainID == id {
+			return n, true
+		}
+	}
+	return network{}, false
+}
+
+func (n network) String() string { return n.label + " (" + n.chainID + ")" }
 
 func realmPath(owner, realm string) string { return "gno.land/r/" + owner + "/" + realm }
 
@@ -34,7 +70,8 @@ type callMsg struct {
 	Args       []string `json:"args"`
 }
 
-func feeFor(gas int64) string { return strconv.FormatInt(gas/1000*2+10, 10) + "ugnot" }
+// feeFor is the fee for this gas wanted: 1 ugnot per 1000 gas plus 10, a price both gnoland-1 and onyx-1 accept.
+func feeFor(gas int64) string { return strconv.FormatInt(gas/1000+10, 10) + "ugnot" }
 
 func makeCallTx(caller, pkg, fn string, args []string, gas int64) ([]byte, error) {
 	var t callTx
