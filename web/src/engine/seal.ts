@@ -50,13 +50,18 @@ export function escalateBundle(k: Keys, rootShaHex: string, rootKecHex: string, 
   return {
     address: k.address, kHex, cHex, account: k.account, index: k.index,
     rootSha: rootShaHex, rootKec: rootKecHex, salt32: s,
-    h: commitHashAncestor(k.address, rootShaHex, rootKecHex, s, kHex, cHex, k.account, k.index),
+    h: commitHashAncestor(k.address, rootShaHex, rootKecHex, s, kHex, cHex),
   };
 }
 
 /** What a one-time signature is bound to: the chain, the sealed account and the state of its seal right now. */
+/** Called with the leaf, the exact signed message and a signing function: lets the site keep one signature per leaf (lib/signLedger.ts). */
+export type SignGuard = (leaf: number, message: string, sign: () => Uint8Array) => Uint8Array;
+
 export interface SignContext {
   chainId: string;
+  /** Per-tab guard against signing one leaf twice (optional for tests and the offline page). */
+  guard?: SignGuard;
   namespace?: string;
   /** The sealed account whose coins or seal move. */
   addr: string;
@@ -81,7 +86,8 @@ function signPayload(lam: Lamport, ctx: SignContext, consumerPath: string, paylo
   const ns = ctx.namespace ?? DEFAULT_NAMESPACE;
   const message = authMessage(ctx.chainId, realmPath(REGISTRY_REALM, ns), consumerPath, ctx.addr, lam.rootShaHex, lam.rootKecHex, ctx.epoch, ctx.leaf, payload);
   const m = new TextEncoder().encode(message);
-  const proof = lam.sign(ctx.leaf, m);
+  const sign = () => lam.sign(ctx.leaf, m);
+  const proof = ctx.guard ? ctx.guard(ctx.leaf, message, sign) : sign();
   if (!lamportVerify(m, ctx.leaf, proof, lam.rootSha, lam.rootKec)) throw new Error('internal error: self-check of the one-time signature failed');
   return { message, payload, proof };
 }

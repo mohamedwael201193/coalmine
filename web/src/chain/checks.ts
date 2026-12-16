@@ -14,11 +14,12 @@ export interface Check { id: string; label: string; status: CheckStatus; detail:
 /** BIP-32 test vector 1, master public key (public spec constant). */
 export const TV1_MASTER_PUB = '0339a36013301597daef41fbe593a02cc513d0b55527ec2df1050e2e8ff49c85c2';
 
-/** The public test recovery words (abandon x23 art) and the roots gno/BUILD_V4.md section 4 records for them. */
+/** The public test recovery words (abandon x23 art), the account they are checked for (epoch 0) and the roots the Go tool records for them. */
+export const TEST_ADDRESS = 'g19rl4cm2hmr8afy4kldpxz3fka4jguq0a0u3773';
 export const TEST_WORDS = `${'abandon '.repeat(23)}art`;
 export const TEST_ROOTS = {
-  sha: 'e6326a66cdec520b5bcfcddac7effdabe6e032de1fa31119068f45a18c4b7ad0',
-  kec: 'a3b404ef82fcd93c39ff7b79318441f02e22181591516aa9440fdf0c759853b9',
+  sha: '0c6547730c2aacfd25afd91ae27b058dd5d3cb2c4dfc3ea9692bb6c0363d25b0',
+  kec: '98ac95a359741787836add1843047581b20ad4154b1185f4209ccd51c0c47fe7',
 };
 
 export function selfTest(): Check {
@@ -37,7 +38,7 @@ export function selfTest(): Check {
 export function lamportVectorTest(): Check {
   const label = 'Browser one-time keys give the roots the Go tool records';
   try {
-    const l = Lamport.createSync(recoverySeed(TEST_WORDS));
+    const l = Lamport.createSync(recoverySeed(TEST_WORDS), TEST_ADDRESS, 0);
     const ok = l.rootShaHex === TEST_ROOTS.sha && l.rootKecHex === TEST_ROOTS.kec;
     return { id: 'lamport', label, status: ok ? 'pass' : 'fail', detail: ok ? `SHA-256 root ${l.rootShaHex.slice(0, 12)}… and Keccak-256 root ${l.rootKecHex.slice(0, 12)}… from the public test words` : 'the roots differ from the recorded vector' };
   } catch (e) {

@@ -34,7 +34,8 @@ export default function Seal() {
   const sealed = !!v.s?.bound;
   const mine = !!roots && !!v.s && v.s.rootSha === roots.rootSha && v.s.rootKec === roots.rootKec;
   const gate = useSendGate('seal', v.notDeployed ? false : undefined);
-  const why = gate.why ?? (sealed ? 'This account already has a seal.' : !roots ? 'Make your recovery words first.' : null);
+  const otherAccount = !!roots?.address && !!address && roots.address !== address;
+  const why = gate.why ?? (sealed ? 'This account already has a seal.' : !roots ? 'Make your recovery words first.' : otherAccount ? 'These roots were made for another account. Make the words for this one.' : null);
 
   // Once the seal is on the chain the key set is not needed any more: drop it from memory.
   useEffect(() => { if (sealed && lam) setLam(null); }, [sealed, lam]);
@@ -106,7 +107,9 @@ export default function Seal() {
                   <button type="button" aria-pressed={source === 'offline'} onClick={() => setSource('offline')}>Make them offline</button>
                 </div>
                 {source === 'here'
-                  ? <RecoveryMaker address={address} networkLabel={NETWORKS[net].label} onReady={onMade} lead="This page makes the 24 words in your browser. You save them, then confirm three of them." />
+                  ? (address
+                    ? <RecoveryMaker address={address} networkLabel={NETWORKS[net].label} onReady={onMade} lead="This page makes the 24 words in your browser. You save them, then confirm three of them." />
+                    : <Notice>Connect Adena first. The words are made for your account address.</Notice>)
                   : (
                     <>
                       <OfflineGuide what="Make the words" tab="Make recovery words" why="The offline file makes the 24 words with the internet switched off, shows them once and gives you only the two public roots. This site then never sees the words at all." />

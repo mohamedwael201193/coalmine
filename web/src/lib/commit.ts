@@ -7,10 +7,10 @@ import { bytesToHex, hexToBytes } from './hex';
  * tier it will reveal.
  *
  *   h_xpub     = sha256("coalseal:commit:v4:xpub:"     || addr_ascii || rootSha32 || rootKec32 || salt32 || sha256(pub33 || chain32))
- *   h_ancestor = sha256("coalseal:commit:v4:ancestor:" || addr_ascii || rootSha32 || rootKec32 || salt32 || k32 || c32 || be32(account) || be32(index))
+ *   h_ancestor = sha256("coalseal:commit:v4:ancestor:" || addr_ascii || rootSha32 || rootKec32 || salt32 || k32 || c32)
  *
  * addr_ascii is the bech32 string "g1..." as bytes. pub33 || chain32 is the ACCOUNT-level xpub m/44'/118'/a'.
- * h_ancestor binds the ancestor secret (k, c) itself, so it cannot be made without knowing it.
+ * h_ancestor binds the ancestor secret (k, c) itself, so it cannot be made without knowing it. It has no account or index (second review, A).
  */
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -19,11 +19,6 @@ function field(hex: string, bytes: number, what: string): Uint8Array {
   const b = hexToBytes(hex);
   if (b.length !== bytes) throw new Error(`${what} must be ${bytes} bytes`);
   return b;
-}
-
-function be32(i: number): Uint8Array {
-  if (!Number.isInteger(i) || i < 0 || i > 0x7fffffff) throw new Error('account and index must be 0..2147483647');
-  return new Uint8Array([i >>> 24, (i >>> 16) & 0xff, (i >>> 8) & 0xff, i & 0xff]);
 }
 
 function concat(parts: Uint8Array[]): Uint8Array {
@@ -41,12 +36,10 @@ export function commitHashXpub(addr: string, rootShaHex: string, rootKecHex: str
   ])));
 }
 
-/** h_ancestor, for Escalate. `account` and `index` are the BIP-32 numbers of m/44'/118'/account'/0/index. */
-export function commitHashAncestor(
-  addr: string, rootShaHex: string, rootKecHex: string, salt32Hex: string, kHex: string, cHex: string, account: number, index: number,
-): string {
+/** h_ancestor, for Escalate. */
+export function commitHashAncestor(addr: string, rootShaHex: string, rootKecHex: string, salt32Hex: string, kHex: string, cHex: string): string {
   return bytesToHex(sha256(concat([
     enc('coalseal:commit:v4:ancestor:'), enc(addr), field(rootShaHex, 32, 'rootSha'), field(rootKecHex, 32, 'rootKec'), field(salt32Hex, 32, 'salt'),
-    field(kHex, 32, 'k'), field(cHex, 32, 'c'), be32(account), be32(index),
+    field(kHex, 32, "k"), field(cHex, 32, "c"),
   ])));
 }

@@ -12,6 +12,8 @@ import { NETWORKS } from '../../chain/networks';
 import type { Lamport } from '../../engine/lamport';
 import { ROTATE_LEAF } from '../../engine/adapter';
 import { rotateCall } from '../../engine/seal';
+import { rootUsedOnChain } from '../../chain/queries';
+import { signGuard, tabStore } from '../../lib/signLedger';
 
 export default function Renew() {
   const w = useWallet();
@@ -29,13 +31,24 @@ export default function Renew() {
   const left = s ? 63 - usedCount(s.leafMask & ((1n << 63n) - 1n)) : 0;
   const rootsOk = !old || !s || (old.rootShaHex === s.rootSha && old.rootKecHex === s.rootKec);
 
-  const sign = () => {
+  /**
+   * Before the one-time signature: the OLD roots must be bound to a seal (RootUsed true) and the NEW roots must be
+   * unused by every account (RootUsed false). The signature then goes through the tab's guard: key 63 signs one message only.
+   */
+  const sign = async () => {
     if (!old || !fresh || !s || !addr) return;
+    setErr(null);
     try {
       const newSha = fresh.lam.rootShaHex, newKec = fresh.lam.rootKecHex;
       const leaf = ROTATE_LEAF;
-      const c = rotateCall(old, { chainId: NETWORKS[net].chainId, addr, epoch: s.epoch, leaf, newRootSha: newSha, newRootKec: newKec });
-      setSigned({ spec: calls.rotate(addr, newSha, newKec, leaf, c.args) }); setErr(null);
+      if (!(await rootUsedOnChain(net, old.rootShaHex)) || !(await rootUsedOnChain(net, old.rootKecHex))) {
+        throw new Error('The current words do not belong to any seal on the chain. Check the words.');
+      }
+      if ((await rootUsedOnChain(net, newSha)) || (await rootUsedOnChain(net, newKec))) {
+        throw new Error('These new roots were already used by an account, so the chain refuses them. Make new words.');
+      }
+      const c = rotateCall(old, { chainId: NETWORKS[net].chainId, addr, epoch: s.epoch, leaf, newRootSha: newSha, newRootKec: newKec, guard: signGuard(tabStore(), old.fingerprint, addr, s.epoch, 'rotate') });
+      setSigned({ spec: calls.rotate(addr, newSha, newKec, leaf, c.args) });
     } catch (e) { setErr((e as Error).message); }
   };
 
@@ -53,10 +66,10 @@ export default function Renew() {
           {s?.bound && s.final && (
             <section className="cm-card cm-gap"><div className="cm-card__pad cm-act">
               <h2 style={{ margin: 0 }}>1. Your current words</h2>
-              {!old ? <RecoveryInput onReady={setOld} label="Your current 24 recovery words" /> : rootsOk ? <p style={{ margin: 0 }}>The current words match your seal.</p> : <Notice tone="err">These words are not the ones this account is sealed with. <button type="button" className="cm-linkbtn" onClick={() => setOld(null)}>Type other words</button></Notice>}
+              {!old ? <RecoveryInput address={addr} epoch={s.epoch} onReady={setOld} label="Your current 24 recovery words" hint="Type the 24 words of your current seal. They stay in this tab." /> : rootsOk ? <p style={{ margin: 0 }}>The current words match your seal.</p> : <Notice tone="err">These words are not the ones this account is sealed with. <button type="button" className="cm-linkbtn" onClick={() => setOld(null)}>Type other words</button></Notice>}
               {old && rootsOk && (<>
                 <h2 style={{ margin: 0 }}>2. Your new words</h2>
-                {!fresh ? <RecoveryMaker address={addr} networkLabel={NETWORKS[net].label} lead="Make 24 completely new words. They must have nothing in common with the old set." onReady={(lam) => setFresh({ lam })} /> : <p style={{ margin: 0 }}>The new words are saved and confirmed.</p>}
+                {!fresh ? <RecoveryMaker address={addr} epoch={s.epoch + 1} networkLabel={NETWORKS[net].label} lead="Make 24 completely new words. They must have nothing in common with the old set." onReady={(lam) => setFresh({ lam })} /> : <p style={{ margin: 0 }}>The new words are saved and confirmed.</p>}
               </>)}
               {old && rootsOk && fresh && (<>
                 <h2 style={{ margin: 0 }}>3. Renew</h2>

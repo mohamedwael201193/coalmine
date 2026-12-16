@@ -85,6 +85,7 @@ function Withdraw() {
       )}
       {s?.bound && s.final && (
         <section className="cm-card cm-gap"><div className="cm-card__h"><h2>Withdraw with your recovery words</h2></div><div className="cm-card__pad">
+          <Notice>Each withdrawal uses one one-time key, and each key signs one message only. Before the signature this page checks on chain that your words belong to this seal. A retry in this tab resends the same signed bytes; it never signs a key again.</Notice>
           <WithdrawPanel consumer="coalvault" addr={addr} seal={s} balanceUgnot={a?.balanceUgnot ?? 0n} />
         </div></section>
       )}

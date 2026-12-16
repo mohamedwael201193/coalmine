@@ -21,6 +21,8 @@ import type { Lamport } from '../engine/lamport';
 import { payloadFingerprint, spendCall } from '../engine/seal';
 import type { Consumer } from '../engine/adapter';
 import { pickLeaf } from '../lib/leafLedger';
+import { signGuard, tabStore } from '../lib/signLedger';
+import { rootUsedOnChain } from '../chain/queries';
 import { GNO_ADDR_RE, gnotToUgnot, shorten, ugnotToGnot } from '../lib/format';
 
 /** Chooses the next key for this exact payload and records it before anything is shown. */
@@ -48,13 +50,18 @@ export function WithdrawPanel({ consumer, addr, seal, balanceUgnot }: { consumer
   const rootsOk = !lam || (lam.rootShaHex === seal.rootSha && lam.rootKecHex === seal.rootKec);
   const left = useMemo(() => 63 - usedFromMask(seal.leafMask).filter((i) => i < 63).length, [seal.leafMask]);
 
-  const sign = () => {
+  // before the one-time signature the words must belong to a seal on the chain (RootUsed true for both roots)
+  const sign = async () => {
     if (!lam || !ug || !rootsOk) return;
     setErr(null);
     try {
+      if (!(await rootUsedOnChain(net, lam.rootShaHex)) || !(await rootUsedOnChain(net, lam.rootKecHex))) {
+        throw new Error('These words do not belong to any seal on the chain. Check the words.');
+      }
       const payload = `${consumer === 'coalvault' ? 'spend' : 'withdraw'}:${to}:${ug}`;
       const leaf = chooseLeaf(net, addr, seal, payloadFingerprint({ chainId: NETWORKS[net].chainId, consumer, payload, epoch: seal.epoch }));
-      const c = spendCall(lam, { chainId: NETWORKS[net].chainId, consumer, addr, to, amount: ug, leaf, epoch: seal.epoch });
+      const guard = signGuard(tabStore(), lam.fingerprint, addr, seal.epoch, consumer === 'coalvault' ? 'spend' : 'withdraw');
+      const c = spendCall(lam, { chainId: NETWORKS[net].chainId, consumer, addr, to, amount: ug, leaf, epoch: seal.epoch, guard });
       const base = calls.spend(addr, to, ug, ugnotToGnot(ug), leaf, c.args);
       setSigned({ leaf, spec: consumer === 'coalvault' ? base : { ...base, realm: 'tips', func: 'Withdraw', title: 'Withdraw from the tip jar', review: base.review.map((r) => (r.k === 'Realm' ? { ...r, v: r.v.replace('coalvault', 'coaltips') } : r)) } });
     } catch (e) { setErr((e as Error).message); }
@@ -65,7 +72,7 @@ export function WithdrawPanel({ consumer, addr, seal, balanceUgnot }: { consumer
     <div className="cm-act">
       <p style={{ margin: 0 }}>Balance you can withdraw: <b>{ugnotToGnot(balanceUgnot)} GNOT</b>. {left} spend key{left === 1 ? '' : 's'} left.</p>
       {!lam
-        ? <RecoveryInput onReady={(l) => { setLam(l); setErr(null); }} hint="Type the 24 words you saved when you sealed. They stay in this tab." />
+        ? <RecoveryInput address={addr} epoch={seal.epoch} onReady={(l) => { setLam(l); setErr(null); }} hint="Type the 24 words you saved when you sealed. They stay in this tab." />
         : !rootsOk
           ? <Notice tone="err">These words are not the ones this account is sealed with (the roots differ). <button type="button" className="cm-linkbtn" onClick={() => setLam(null)}>Type other words</button></Notice>
           : <p style={{ margin: 0 }}>The words match your seal. <button type="button" className="cm-linkbtn" onClick={() => { setLam(null); setSigned(null); }}>Use other words</button></p>}
@@ -83,7 +90,7 @@ export function WithdrawPanel({ consumer, addr, seal, balanceUgnot }: { consumer
           </div>
           {err && <p className="cm-hint cm-hint--bad" role="alert">{err}</p>}
           {!signed
-            ? <div className="cm-act__go"><button type="button" className="cm-btn cm-btn--primary" disabled={!toOk || !amtOk} onClick={sign}>Sign in this browser</button></div>
+            ? <div className="cm-act__go"><button type="button" className="cm-btn cm-btn--primary" disabled={!toOk || !amtOk} onClick={() => void sign()}>Sign in this browser</button></div>
             : (
               <>
                 <Notice tone="ok">Signed with one-time key number {signed.leaf} of the 63 spend keys. Nothing has been sent yet. Choose how to send it.</Notice>

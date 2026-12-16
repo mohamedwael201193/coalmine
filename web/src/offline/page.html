@@ -33,7 +33,10 @@
     <h2>Make recovery words</h2>
     <p>This page makes 24 new words for a seal. <b>They are not your wallet's seed phrase.</b> They make the 64 one-time keys that move your sealed coins. You write them down, and the page gives you only two public numbers (the roots) to paste into the Coalmine Seal page. The site never sees the words.</p>
     <div class="box red"><b>If you lose these words after your seal is final, you lose the sealed coins.</b> Anyone who has them can move those coins. Keep them on paper, offline, apart from your wallet seed phrase.</div>
-    <p><button type="button" class="go" id="new-gen">Make my 24 words</button></p>
+    <label for="new-addr">Account address the words are for (paste the one Adena shows, starts with g1)</label>
+  <input type="text" id="new-addr" autocomplete="off" spellcheck="false" placeholder="g1">
+  <p class="msg">The roots depend on this address and on the rotation epoch 0 of a first seal. Words made for one account cannot be used for another: the chain refuses a root that already belongs to an account.</p>
+  <p><button type="button" class="go" id="new-gen">Make my 24 words</button></p>
     <div id="new-show" hidden>
       <div class="box red"><b>Write these 24 words on paper, in this order.</b> They are shown once and this page never saves them. Do not photograph them.</div>
       <ol class="words" id="new-words"></ol>

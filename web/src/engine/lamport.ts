@@ -3,9 +3,11 @@
  * Keccak-256 only, made from the 64-byte BIP-39 seed of 24 RECOVERY WORDS. A port of tools/rescue/lamport.go;
  * the Go tool is the second implementation and vectors.json (written by a Go test) pins every byte.
  *
- *   secret  = HMAC-SHA512(seed, "coalmine/v4/<tree>/<leaf>/<el>")[0:32]      el = 2*bit + value, 0..511
+ * After the second review the keys also depend on the account address and the rotation epoch (gno/BUILD_V4.md, D):
+ *   secret  = HMAC-SHA512(seed, "coalmine/v4/<addr>/<epoch>/<tree>/<leaf>/<el>")[0:32]    el = 2*bit + value, 0..511
  *   element = H(secret)       pk = 0x00 || element(0..511)       leaf node = H(pk)       node = H(0x01 || l || r)
  *   proof   = SHA tree (secrets 8192, elements 8192, siblings 192) || Keccak tree (same)   = 33,152 bytes
+ * epoch is 0 for the first roots of an account and c.epoch+1 for the roots of a Rotate.
  */
 import { hmac } from '@noble/hashes/hmac';
 import { keccak_256 } from '@noble/hashes/sha3';
@@ -27,14 +29,18 @@ function cat(...parts: Uint8Array[]): Uint8Array {
 }
 
 type Hash = (b: Uint8Array) => Uint8Array;
-const HASH: Record<Tree, Hash> = { sha256: (b) => sha256(b), keccak256: (b) => keccak_256(b) };
 type Tree = 'sha256' | 'keccak256';
+const HASH: Record<Tree, Hash> = { sha256: (b) => sha256(b), keccak256: (b) => keccak_256(b) };
 const TREES: Tree[] = ['sha256', 'keccak256'];
 
+/** The derivation domain of one secret. Address and epoch are part of it: one set of words gives other keys per account and per rotation. */
+export const domainOf = (addr: string, epoch: number, tree: Tree, leaf: number, el: number): string =>
+  `coalmine/v4/${addr}/${epoch}/${tree}/${leaf}/${el}`;
+
 /** One keyed HMAC state, cloned per call, so the 64-byte seed is processed once. */
-function secretFn(seed: Uint8Array, tree: Tree) {
+function secretFn(seed: Uint8Array, addr: string, epoch: number, tree: Tree) {
   const base = hmac.create(sha512, seed);
-  return (leaf: number, el: number): Uint8Array => base.clone().update(enc(`coalmine/v4/${tree}/${leaf}/${el}`)).digest().slice(0, 32);
+  return (leaf: number, el: number): Uint8Array => base.clone().update(enc(domainOf(addr, epoch, tree, leaf, el))).digest().slice(0, 32);
 }
 
 function leafNode(sec: (leaf: number, el: number) => Uint8Array, h: Hash, leaf: number): Uint8Array {
@@ -58,8 +64,23 @@ function buildLevels(h: Hash, leaves: Uint8Array[]): Uint8Array[][] {
 const bit = (d: Uint8Array, i: number) => (d[i >> 3] >> (7 - (i % 8))) & 1;
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 
+const checkArgs = (seed: Uint8Array, addr: string, epoch: number) => {
+  if (seed.length !== 64) throw new Error('the recovery seed must be 64 bytes');
+  if (!addr) throw new Error('the keys need the account address');
+  if (!Number.isInteger(epoch) || epoch < 0) throw new Error('the epoch must be 0 or more');
+};
+
+/** Fingerprint of the seed (the first 8 bytes of SHA-256 of "coalmine/v4/ledger/" || seed): names the per-tab record, never the words. */
+export function seedFingerprint(seed: Uint8Array): string {
+  const p = enc("coalmine/v4/ledger/");
+  return bytesToHex(sha256(cat(p, seed))).slice(0, 16);
+}
+
 export class Lamport {
   private constructor(
+    readonly addr: string,
+    readonly epoch: number,
+    readonly fingerprint: string,
     readonly rootSha: Uint8Array,
     readonly rootKec: Uint8Array,
     private secrets: Record<Tree, (leaf: number, el: number) => Uint8Array>,
@@ -70,16 +91,16 @@ export class Lamport {
   get rootKecHex() { return bytesToHex(this.rootKec); }
 
   /**
-   * Builds both trees (about a second). Yields to the page between leaves and reports progress 0..1, so a spinner
-   * keeps moving. `seed` is the 64-byte BIP-39 seed of the recovery words.
+   * Builds both trees (about a second) for the keys of `addr` at `epoch`. Yields to the page between leaves and
+   * reports progress 0..1. `seed` is the 64-byte BIP-39 seed of the recovery words.
    */
-  static async create(seed: Uint8Array, onProgress?: (p: number) => void): Promise<Lamport> {
-    if (seed.length !== 64) throw new Error('the recovery seed must be 64 bytes');
+  static async create(seed: Uint8Array, addr: string, epoch: number, onProgress?: (p: number) => void): Promise<Lamport> {
+    checkArgs(seed, addr, epoch);
     const secrets = {} as Record<Tree, (leaf: number, el: number) => Uint8Array>;
     const levels = {} as Record<Tree, Uint8Array[][]>;
     let done = 0;
     for (const t of TREES) {
-      const sec = secretFn(seed, t);
+      const sec = secretFn(seed, addr, epoch, t);
       secrets[t] = sec;
       const leaves: Uint8Array[] = [];
       for (let l = 0; l < LEAVES; l++) {
@@ -91,21 +112,21 @@ export class Lamport {
     }
     const top = (t: Tree) => levels[t][levels[t].length - 1][0];
     onProgress?.(1);
-    return new Lamport(top('sha256'), top('keccak256'), secrets, levels);
+    return new Lamport(addr, epoch, seedFingerprint(seed), top('sha256'), top('keccak256'), secrets, levels);
   }
 
   /** Synchronous build, for tests and the offline page. */
-  static createSync(seed: Uint8Array): Lamport {
-    if (seed.length !== 64) throw new Error('the recovery seed must be 64 bytes');
+  static createSync(seed: Uint8Array, addr: string, epoch: number): Lamport {
+    checkArgs(seed, addr, epoch);
     const secrets = {} as Record<Tree, (leaf: number, el: number) => Uint8Array>;
     const levels = {} as Record<Tree, Uint8Array[][]>;
     for (const t of TREES) {
-      const sec = secretFn(seed, t);
+      const sec = secretFn(seed, addr, epoch, t);
       secrets[t] = sec;
       levels[t] = buildLevels(HASH[t], Array.from({ length: LEAVES }, (_, l) => leafNode(sec, HASH[t], l)));
     }
     const top = (t: Tree) => levels[t][levels[t].length - 1][0];
-    return new Lamport(top('sha256'), top('keccak256'), secrets, levels);
+    return new Lamport(addr, epoch, seedFingerprint(seed), top('sha256'), top('keccak256'), secrets, levels);
   }
 
   /** A raw derivation sample, used by the tests against the Go tool. */

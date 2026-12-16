@@ -22,6 +22,7 @@
  */
 import { bytesToHex, hexToBytes } from '../lib/hex';
 import { Lamport, derive, newMnemonic, newRecoveryWords, recoverySeed, spendCall, realmPath, sealBundle, sealKeyArgs, sealXpubArgs, commitArgs, type Keys } from '../engine';
+import { signGuard, tabStore } from '../lib/signLedger';
 import * as rpc from '../engine/chain';
 import { StepError, randomKey, sendAllBack, sendMeasured, type TxRecord } from '../engine/relay';
 import { parseVaultAccount, parseVaultAi, type Thief } from '../chain/parse';
@@ -146,8 +147,8 @@ export class PracticeRunner {
     if (!this.cache) {
       const keys = derive(this.state.mnemonic, 0, 0);
       this.set({ kind: 'working', step: this.current, text: 'Making the one-time keys from the recovery words' });
-      const owner = await Lamport.create(recoverySeed(this.state.recovery));
-      const thief = this.state.scenario === 'thief' ? await Lamport.create(recoverySeed(this.state.thiefRecovery)) : undefined;
+      const owner = await Lamport.create(recoverySeed(this.state.recovery), keys.address, 0);
+      const thief = this.state.scenario === 'thief' ? await Lamport.create(recoverySeed(this.state.thiefRecovery), keys.address, 0) : undefined;
       this.cache = { keys, owner, thief };
     }
     return this.cache;
@@ -379,7 +380,13 @@ export class PracticeRunner {
     }
     this.set({ kind: 'working', step: 'spend', text: `Signing with one-time key number ${leaf} of 63, in this browser` });
     await new Promise((r) => setTimeout(r, 0));
-    const call = spendCall(c.owner, { chainId: this.state.chainId, namespace: this.cfg.namespace, consumer: 'coalvault', addr: k.address, to: this.state.payoutAddress, amount: DEPOSIT_UGNOT, leaf, epoch: seal.epoch });
+    // the owner roots must be bound to a seal on the chain before a one-time signature (RootUsed true)
+    const usedOnChain = async (root: string) => rpc.evalBool(await rpc.qeval(this.cfg.rpc, this.pkgs.seal, `RootUsed("${root}")`, signal));
+    if (!(await usedOnChain(c.owner.rootShaHex)) || !(await usedOnChain(c.owner.rootKecHex))) {
+      throw new StepError('The roots of these words are not bound to the seal on the chain.', false);
+    }
+    const guard = signGuard(tabStore(), c.owner.fingerprint, k.address, seal.epoch, 'spend');
+    const call = spendCall(c.owner, { chainId: this.state.chainId, namespace: this.cfg.namespace, consumer: 'coalvault', addr: k.address, to: this.state.payoutAddress, amount: DEPOSIT_UGNOT, leaf, epoch: seal.epoch, guard });
     await this.send('spend', 'Spend: a one-time key moves the coins', [{ kind: 'call', caller: k.address, pkgPath: this.pkgs.vault, func: call.fn, args: call.args }], SIM_CAP.spend, signal, 'spend', { floor: 20_000_000 });
     await this.readSpend(signal);
     this.finish('spend');

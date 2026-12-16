@@ -91,11 +91,13 @@ function renderWords(listId: string, mn: string) {
 
 // ---------------------------------------------------------------- 1. make recovery words
 
-let fresh: { mn: string; asked: number[] } | null = null;
+let fresh: { mn: string; asked: number[]; addr: string } | null = null;
 
 $('new-gen').addEventListener('click', () => {
+  const addr = $<HTMLInputElement>('new-addr').value.trim();
+  if (!/^g1[0-9a-z]{38}$/.test(addr)) { say('new-msg', 'Paste the account address first. It starts with g1.', true); return; }
   const mn = newRecoveryWords();
-  fresh = { mn, asked: pickQuizPositions() };
+  fresh = { mn, asked: pickQuizPositions(), addr };
   renderWords('new-words', mn);
   $('new-show').hidden = false;
   $('new-gen').hidden = true;
@@ -121,11 +123,11 @@ $('new-check').addEventListener('click', () => {
     return;
   }
   void busy($<HTMLButtonElement>('new-check'), 'Working, about a second', async () => {
-    const lam = Lamport.createSync(recoverySeed(mn));
+    const lam = Lamport.createSync(recoverySeed(mn), fresh!.addr, 0);
     $('new-words').replaceChildren(); // the words leave the page once confirmed
     $('new-show').hidden = true;
     fresh = null;
-    showOut('new-out', 'new-out-wrap', encodeRoots({ rootSha: lam.rootShaHex, rootKec: lam.rootKecHex }));
+    showOut('new-out', 'new-out-wrap', encodeRoots({ rootSha: lam.rootShaHex, rootKec: lam.rootKecHex, address: lam.addr, epoch: lam.epoch }));
     say('new-msg', 'Done. The words are gone from this page. Your paper is now the only copy, so keep it safe.');
   });
 });
@@ -169,8 +171,8 @@ $('tk-go').addEventListener('click', () => {
       const idx = findIndex(tkMn, addr, 100);
       if (idx < 0) throw new Error('That address does not come from this seed phrase (I checked its first 100 accounts). An account added with "Import private key" has no seed phrase.');
       const rec = takeRecovery('tk-rec');
-      const lam = Lamport.createSync(recoverySeed(rec));
       const keys = derive(tkMn, 0, idx);
+      const lam = Lamport.createSync(recoverySeed(rec), addr, 0);
       const b = sealBundle(keys, lam.rootShaHex, lam.rootKecHex);
       const sib = listAddresses(tkMn, 5);
       tkMn = null;
@@ -199,8 +201,8 @@ $('es-go').addEventListener('click', () => {
       const idx = findIndex(mn, addr, 100);
       if (idx < 0) throw new Error('That address does not come from this seed phrase (first 100 accounts checked).');
       const rec = takeRecovery('es-rec');
-      const lam = Lamport.createSync(recoverySeed(rec));
       const keys = derive(mn, 0, idx);
+      const lam = Lamport.createSync(recoverySeed(rec), addr, 0);
       // the ANCESTOR commit (tier 2): it binds k and c, so Commit(h) for this tier must land before Escalate
       const e = escalateBundle(keys, lam.rootShaHex, lam.rootKecHex);
       clear('es-seed'); clear('es-rec');

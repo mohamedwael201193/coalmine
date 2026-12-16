@@ -74,13 +74,19 @@ const num = (o: Record<string, unknown>, k: string, max = Number.MAX_SAFE_INTEGE
 
 // ---------------------------------------------------------------- roots
 
-export interface Roots { rootSha: string; rootKec: string }
+/** The two roots, and (since the second review) the account and epoch the keys were made for. */
+export interface Roots { rootSha: string; rootKec: string; address?: string; epoch?: number }
 
-export function encodeRoots(r: Roots): string { return P_ROOTS + jsonB64({ v: 1, rootSha: r.rootSha, rootKec: r.rootKec }); }
+export function encodeRoots(r: Roots): string {
+  return P_ROOTS + jsonB64({ v: 1, rootSha: r.rootSha, rootKec: r.rootKec, ...(r.address ? { address: r.address } : {}), ...(r.epoch !== undefined ? { epoch: r.epoch } : {}) });
+}
 
 export function decodeRoots(text: string): Roots {
   const o = openJson(text, P_ROOTS, 'roots text from the offline page');
-  return { rootSha: hex(o, 'rootSha', 32), rootKec: hex(o, 'rootKec', 32) };
+  const address = typeof o.address === 'string' ? o.address : undefined;
+  if (address !== undefined && !isAddress(address)) throw new Error('The roots text holds no valid g1 address.');
+  const epoch = o.epoch === undefined ? undefined : num(o, 'epoch', 0x7fffffff);
+  return { rootSha: hex(o, 'rootSha', 32), rootKec: hex(o, 'rootKec', 32), address, epoch };
 }
 
 // ---------------------------------------------------------------- seed proof
@@ -129,7 +135,7 @@ export function decodeEscalate(text: string): EscalateBundle {
     rootSha: hex(o, 'rootSha', 32), rootKec: hex(o, 'rootKec', 32), salt32: hex(o, 'salt32', 32), h: hex(o, 'h', 32),
   };
   if (!isAddress(e.address)) throw new Error('The text holds no valid g1 address.');
-  if (commitHashAncestor(e.address, e.rootSha, e.rootKec, e.salt32, e.kHex, e.cHex, e.account, e.index) !== e.h) {
+  if (commitHashAncestor(e.address, e.rootSha, e.rootKec, e.salt32, e.kHex, e.cHex) !== e.h) {
     throw new Error('The commit hash in this text does not match its other values. Copy it again from the offline page.');
   }
   return e;

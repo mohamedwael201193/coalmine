@@ -44,20 +44,21 @@ func wvAcct(t *testing.T, acct, idx uint32) wvAccount {
 
 func buildWebVectors(t *testing.T) []byte {
 	t.Helper()
-	recA, err := newLamport(mustSeed(t, vecRecA))
-	if err != nil {
-		t.Fatal(err)
-	}
-	recB, err := newLamport(mustSeed(t, vecRecB))
-	if err != nil {
-		t.Fatal(err)
-	}
-	seedA := mustSeed(t, vecRecA)
+	// after the second review the keys depend on the account address and the epoch: roots A are the words A of
+	// the owner at epoch 0, roots B are the words B of the same owner at epoch 1 (the rotation)
 	owner, _ := derive(vecOwnerWords, 0, 0)
-	k2, _ := derive(vecOwnerWords, 0, 2)
+	seedA := mustSeed(t, vecRecA)
+	recA, err := newLamport(seedA, owner.Addr, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recB, err := newLamport(mustSeed(t, vecRecB), owner.Addr, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
 	salt := bytes.Repeat([]byte{0x42}, 32)
 	h := commitHashXpub(owner.Addr, recA.RootSha, recA.RootKec, salt, owner.XPub, owner.XChain)
-	hAnc := commitHashAncestor(owner.Addr, recA.RootSha, recA.RootKec, salt, owner.Coin.k[:], owner.Coin.c[:], 0, 0)
+	hAnc := commitHashAncestor(owner.Addr, recA.RootSha, recA.RootKec, salt, owner.Coin.k[:], owner.Coin.c[:])
 
 	const chain = "onyx-1"
 	registry := realmPath(deployer, "coalseal")
@@ -87,14 +88,14 @@ func buildWebVectors(t *testing.T) []byte {
 	var samples []samp
 	for _, s := range [][3]int{{0, 0, 0}, {0, 7, 301}, {1, 63, 511}, {1, 37, 2}} {
 		kec := s[0] == 1
-		sec := secret(seedA, kec, s[1], s[2])
+		sec := secret(seedA, owner.Addr, 0, kec, s[1], s[2])
 		samples = append(samples, samp{treeName(kec), s[1], s[2], hx(sec), hx(hashOf(kec)(sec))})
 	}
 
-	spendMsg, spendProof := sign(recA, vault, k2.Addr, 0, 3, spendPayload(fresh, 2_500_000))
-	tipsMsg, tipsProof := sign(recA, tips, k2.Addr, 0, 5, withdrawPayload(fresh, 7))
-	rotMsg, rotProof := sign(recA, registry, k2.Addr, 0, rotateLeaf, rotatePayload(hx(recB.RootSha), hx(recB.RootKec)))
-	afterMsg, afterProof := sign(recB, vault, k2.Addr, 1, 0, spendPayload(fresh, 9))
+	spendMsg, spendProof := sign(recA, vault, owner.Addr, 0, 3, spendPayload(fresh, 2_500_000))
+	tipsMsg, tipsProof := sign(recA, tips, owner.Addr, 0, 5, withdrawPayload(fresh, 7))
+	rotMsg, rotProof := sign(recA, registry, owner.Addr, 0, rotateLeaf, rotatePayload(hx(recB.RootSha), hx(recB.RootKec)))
+	afterMsg, afterProof := sign(recB, vault, owner.Addr, 1, 0, spendPayload(fresh, 9))
 
 	// a small signed transaction, byte for byte what gno's own encoder makes (see send_test.go)
 	smallArgs := []string{"a", "b c", "12"}
@@ -134,12 +135,12 @@ func buildWebVectors(t *testing.T) []byte {
 			"commit":    {"Commit", []string{hx(h)}},
 			"sealXpub":  {"SealWithXpub", []string{owner.Addr, hx(owner.XPub), hx(owner.XChain), "0", hx(recA.RootSha), hx(recA.RootKec), hx(salt)}},
 			"escalate":  {"Escalate", []string{owner.Addr, hx(owner.Coin.k[:]), hx(owner.Coin.c[:]), "0", "0", hx(recA.RootSha), hx(recA.RootKec), hx(salt)}},
-			"spendArgs": {"Spend", []string{k2.Addr, fresh, "2500000", "3", b64(spendProof)}},
-			"tipsArgs":  {"Withdraw", []string{k2.Addr, fresh, "7", "5", b64(tipsProof)}},
-			"rotate":    {"Rotate", []string{k2.Addr, hx(recB.RootSha), hx(recB.RootKec), strconv.Itoa(rotateLeaf), b64(rotProof)}},
+			"spendArgs": {"Spend", []string{owner.Addr, fresh, "2500000", "3", b64(spendProof)}},
+			"tipsArgs":  {"Withdraw", []string{owner.Addr, fresh, "7", "5", b64(tipsProof)}},
+			"rotate":    {"Rotate", []string{owner.Addr, hx(recB.RootSha), hx(recB.RootKec), strconv.Itoa(rotateLeaf), b64(rotProof)}},
 		},
 		"authorize": map[string]any{
-			"chainId": chain, "registry": registry, "vault": vault, "tips": tips, "addr": k2.Addr, "fresh": fresh,
+			"chainId": chain, "registry": registry, "vault": vault, "tips": tips, "addr": owner.Addr, "fresh": fresh,
 			"spend":  map[string]any{"leaf": 3, "epoch": 0, "payload": spendPayload(fresh, 2_500_000), "message": spendMsg, "proofSha256": hx(shaH(spendProof))},
 			"tips_":  map[string]any{"leaf": 5, "epoch": 0, "payload": withdrawPayload(fresh, 7), "message": tipsMsg, "proofSha256": hx(shaH(tipsProof))},
 			"rotate": map[string]any{"leaf": rotateLeaf, "epoch": 0, "payload": rotatePayload(hx(recB.RootSha), hx(recB.RootKec)), "message": rotMsg, "proofSha256": hx(shaH(rotProof))},

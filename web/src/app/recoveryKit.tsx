@@ -8,6 +8,7 @@ import { Download } from 'lucide-react';
 import { CopyButton, Notice } from '../ui/bits';
 import { Lamport } from '../engine/lamport';
 import { checkRecoveryWords, newRecoveryWords, pickQuizPositions, recoverySeed } from '../engine/recovery';
+import { noteAddress, otherAddresses, tabStore, wordsFingerprint } from '../lib/signLedger';
 
 /** Warns before the tab closes while something that cannot be remembered is on screen. */
 export function useLeavePrompt(active: boolean) {
@@ -56,11 +57,25 @@ export function WordGrid({ words }: { words: string[] }) {
 /** Builds the keys with a progress bar; resolves with the Lamport object. */
 function useBuild() {
   const [progress, setProgress] = useState<number | null>(null);
-  const build = async (words: string): Promise<Lamport> => {
+  /** The keys depend on the account and the epoch (0 for a first seal, c.epoch+1 for renewed roots). */
+  const build = async (words: string, address: string, epoch: number): Promise<Lamport> => {
     setProgress(0);
-    try { return await Lamport.create(recoverySeed(words), setProgress); } finally { setProgress(null); }
+    try { return await Lamport.create(recoverySeed(words), address, epoch, setProgress); } finally { setProgress(null); }
   };
   return { progress, build };
+}
+
+/** A warning when these words were already used for another account in this tab. Never blocks: the chain refuses a root bound elsewhere. */
+export function SameWordsWarning({ words, address }: { words: string | null; address: string }) {
+  if (!words) return null;
+  const seed = recoverySeed(words);
+  const others = otherAddresses(tabStore(), wordsFingerprint(seed), address);
+  if (others.length === 0) return null;
+  return (
+    <Notice tone="err" role="alert">
+      <b>These words were already used for another account</b> ({others.map((a) => `${a.slice(0, 10)}…`).join(', ')}). Use NEW recovery words for each account. Each account has its own keys, but the chain refuses any root that already belongs to another account.
+    </Notice>
+  );
 }
 
 export function BuildBar({ progress, label }: { progress: number | null; label: string }) {
@@ -77,8 +92,8 @@ export function BuildBar({ progress, label }: { progress: number | null; label: 
  * Make 24 new recovery words, have them saved and three of them typed back, then build the keys.
  * `onReady` receives the key set and the words (the parent should hold the words no longer than it needs them).
  */
-export function RecoveryMaker({ address, networkLabel, onReady, lead }: {
-  address?: string; networkLabel: string; onReady: (lam: Lamport, words: string) => void; lead?: string;
+export function RecoveryMaker({ address, epoch = 0, networkLabel, onReady, lead }: {
+  address: string; epoch?: number; networkLabel: string; onReady: (lam: Lamport, words: string) => void; lead?: string;
 }) {
   const [words, setWords] = useState<string | null>(null);
   const [asked, setAsked] = useState<number[]>([]);
@@ -98,7 +113,8 @@ export function RecoveryMaker({ address, networkLabel, onReady, lead }: {
     if (!right) { setErr('Those words do not match your copy. Look at the numbers again, or save the words once more.'); return; }
     setErr(null);
     try {
-      const lam = await build(words);
+      const lam = await build(words, address, epoch);
+      noteAddress(tabStore(), wordsFingerprint(recoverySeed(words)), address);
       const w = words;
       setWords(null); setTyped({}); // the words leave this page
       onReady(lam, w);
@@ -151,8 +167,8 @@ export function RecoveryMaker({ address, networkLabel, onReady, lead }: {
 }
 
 /** A box to type the 24 recovery words back. Builds the keys once the words check out. */
-export function RecoveryInput({ onReady, label = 'Your 24 recovery words', hint }: {
-  onReady: (lam: Lamport) => void; label?: string; hint?: string;
+export function RecoveryInput({ address, epoch = 0, onReady, label = 'Your 24 recovery words', hint }: {
+  address: string; epoch?: number; onReady: (lam: Lamport) => void; label?: string; hint?: string;
 }) {
   const [text, setText] = useState('');
   const [err, setErr] = useState<string | null>(null);
@@ -166,7 +182,8 @@ export function RecoveryInput({ onReady, label = 'Your 24 recovery words', hint 
     setErr(null);
     const id = ++live.current;
     try {
-      const lam = await build(check.words);
+      const lam = await build(check.words, address, epoch);
+      noteAddress(tabStore(), wordsFingerprint(recoverySeed(check.words)), address);
       if (id !== live.current) return;
       setText(''); // the words leave this box once the keys exist
       onReady(lam);
@@ -184,6 +201,7 @@ export function RecoveryInput({ onReady, label = 'Your 24 recovery words', hint 
           {err ?? (hint ?? (words === 0 ? 'Separate the words with spaces. They are used in this tab only and are never sent anywhere.' : check.ok ? 'All 24 words check out.' : `${words} of 24 words so far.`))}
         </p>
       </div>
+      {check.ok && <SameWordsWarning words={check.words} address={address} />}
       <BuildBar progress={progress} label="Making your 64 one-time keys from the words." />
       <div className="cm-act__go"><button type="button" className="cm-btn cm-btn--primary" disabled={!check.ok || progress !== null} onClick={() => void go()}>Use these words</button></div>
     </div>

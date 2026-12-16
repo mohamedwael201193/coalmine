@@ -15,7 +15,7 @@ import * as chain from './chain';
 const SALT = '42'.repeat(32);
 const enc = (s: string) => new TextEncoder().encode(s);
 const seed = recoverySeed(V.recovery.words);
-const lam = Lamport.createSync(seed);
+const lam = Lamport.createSync(seed, V.commit.address, 0);
 
 describe('wallet keys match the Go tool', () => {
   it('derives every vector account', () => {
@@ -87,13 +87,13 @@ describe('both Lamport trees', () => {
     expect(lam.rootShaHex).toBe(V.recovery.rootSha);
     expect(lam.rootKecHex).toBe(V.recovery.rootKec);
     for (const s of V.recovery.samples) expect(bytesToHex(lam.secretOf(s.tree as 'sha256' | 'keccak256', s.leaf, s.el))).toBe(s.secret);
-    const other = Lamport.createSync(recoverySeed(V.recovery.otherWords));
+    const other = Lamport.createSync(recoverySeed(V.recovery.otherWords), V.commit.address, 1);
     expect(other.rootShaHex).toBe(V.recovery.otherRootSha);
     expect(other.rootKecHex).toBe(V.recovery.otherRootKec);
   });
   it('the async build gives the same roots and reports progress', async () => {
     const seen: number[] = [];
-    const a = await Lamport.create(seed, (p) => seen.push(p));
+    const a = await Lamport.create(seed, V.commit.address, 0, (p) => seen.push(p));
     expect(a.rootShaHex).toBe(V.recovery.rootSha);
     expect(seen[seen.length - 1]).toBe(1);
   });
@@ -140,7 +140,7 @@ describe('calls equal what the Go tool prints', () => {
     expect(sealXpubArgs(b)).toEqual(V.calls.sealXpub.args);
     expect(escalateArgs(k, b)).toEqual(V.calls.escalate.args);
   });
-  it('the ancestor commit (Escalate tier) binds k, c, account and index, and matches the Go tool', () => {
+  it("the ancestor commit (Escalate tier) binds k and c, not the index, and matches the Go tool", () => {
     const e = escalateBundle(k, lam.rootShaHex, lam.rootKecHex, Uint8Array.from({ length: 32 }, () => 0x42));
     expect(e.h).toBe(V.commit.hAncestor);
     expect(e.h).not.toBe(V.commit.h);
@@ -183,7 +183,7 @@ describe('calls equal what the Go tool prints', () => {
     expect(() => rotateCall(lam, { chainId: a.chainId, addr: a.addr, epoch: 0, leaf: 4, newRootSha: V.recovery.otherRootSha, newRootKec: V.recovery.otherRootKec })).toThrow(/leaf 63/);
     expect(() => rotateCall(lam, { chainId: a.chainId, addr: a.addr, epoch: 0, leaf: 63, newRootSha: lam.rootShaHex, newRootKec: V.recovery.otherRootKec })).toThrow(/differ/);
     expect(() => spendCall(lam, { chainId: a.chainId, consumer: 'coalvault', addr: a.addr, to: a.fresh, amount: 1n, leaf: 63, epoch: 0 })).toThrow(/63/);
-    const other = Lamport.createSync(recoverySeed(V.recovery.otherWords));
+    const other = Lamport.createSync(recoverySeed(V.recovery.otherWords), V.commit.address, 1);
     const after = spendCall(other, { chainId: a.chainId, consumer: 'coalvault', addr: a.addr, to: a.fresh, amount: 9n, leaf: 0, epoch: 1 });
     expect(after.message).toBe(a.afterRotate.message);
     expect(bytesToHex(sha256(after.proof))).toBe(a.afterRotate.proofSha256);

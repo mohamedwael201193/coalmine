@@ -6,7 +6,7 @@ import {
   parseCanary, parseSealAi, parseSealEvents, parseSealSender, parseVaultAccount, parseVaultAi,
   type CanaryView, type SealEvent, type SealOverview, type Thief, type VaultAccount, type VaultOverview,
 } from './parse';
-import { evalValues, sealStateWith, type SealState } from '../engine/chain';
+import { evalBool, evalValues, sealStateWith, type SealState } from '../engine/chain';
 import { GNO_ADDR_RE } from '../lib/format';
 
 export type Loaded<T> =
@@ -202,3 +202,12 @@ export function recordedStatus(net: NetId) {
 }
 
 export { snapshot };
+
+/**
+ * coalseal.RootUsed(root): true when ANY account has ever been bound to this root (SHA-256 or Keccak-256, hex).
+ * Checked before every one-time signature: a new root must read false, and the current roots must read true.
+ */
+export async function rootUsedOnChain(net: NetId, rootHex: string, signal?: AbortSignal): Promise<boolean> {
+  if (!/^[0-9a-f]{64}$/.test(rootHex)) throw new Error('a root is 64 hex characters');
+  return evalBool(await qeval(net, realmPath('seal'), `RootUsed("${rootHex}")`, signal));
+}
