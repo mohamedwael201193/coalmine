@@ -59,7 +59,7 @@ export default function Seal() {
       <PageHead
         title="Seal your account"
         sub="One click in your wallet locks your vault coins with a second key that quantum computers cannot break. If a thief gets there first, a seed proof from your seed phrase replaces that seal (only a stronger proof replaces a seal)."
-        aside={<Link className="cm-btn cm-btn--sm" to="/practice">Practise first, no wallet</Link>}
+        aside={<Link className="cm-btn cm-btn--sm" to="/practice">Practice first, no wallet</Link>}
       />
 
       <section className="cm-card cm-gap" aria-labelledby="sl-what">

@@ -95,7 +95,7 @@ export default function Practice() {
   const [showSeed, setShowSeed] = useState(false);
   const [pick, setPick] = useState<Scenario>('first');
 
-  useEffect(() => { document.title = 'Practise sealing | Coalmine'; }, []);
+  useEffect(() => { document.title = 'Practice sealing | Coalmine'; }, []);
   useEffect(() => {
     const saved = loadPractice(sessionStorage);
     if (saved && saved.done.length > 0 && !runner.current) {
@@ -160,7 +160,7 @@ export default function Practice() {
                   <div className="cm-seg" role="group" aria-label="Which story">
                     {(Object.keys(SCENARIO) as Scenario[]).map((k) => <button key={k} type="button" aria-pressed={pick === k} onClick={() => setPick(k)}>{SCENARIO[k].name}</button>)}
                   </div>
-                  <p style={{ margin: 0 }}>{SCENARIO[pick].blurb} The page makes a throwaway account and shows you its words. The relayer sends it about {fund.data ? `${g(fund.data.amountUgnot)} ` : 'a few '}test GNOT; most of that is fees and storage the realms keep, and the leftover goes back. Every step shows its block, its transaction and what the chain says afterwards. {pick === 'first' ? 'The thief is refused within a minute; the end waits for your seal to become final.' : 'It takes a few minutes, mostly waiting for blocks.'}</p>
+                  <p style={{ margin: 0 }}>{SCENARIO[pick].blurb} The page makes a throwaway account and shows you its words. The relayer sends {fund.data ? `${g(fund.data.amountUgnot)} ` : 'a few '}test GNOT; most of it becomes fees and storage deposits the realms keep, and the leftover goes back. Every step shows its block, its transaction and what the chain says afterwards. {pick === 'first' ? 'The thief is refused within a minute; the end waits for your seal to become final.' : 'It takes a few minutes, mostly waiting for blocks.'}</p>
                   <ol className="cm-steps-list">{steps.map((id) => <li key={id}><b>{COPY[id].title}.</b> {COPY[id].what}</li>)}</ol>
                   <div className="cm-act__go">
                     <button type="button" className="cm-btn cm-btn--primary" disabled={!!relayerWhy} onClick={() => begin(false)}>Start the practice run<ArrowRight size={18} aria-hidden className="cm-go" /></button>
@@ -245,7 +245,7 @@ export default function Practice() {
                 )}
                 <div className="cm-act__go">
                   {!done && ph?.kind === 'idle' && !r.isRunning && <button type="button" className="cm-btn cm-btn--primary" onClick={() => void r.run()}>Continue where you stopped<ArrowRight size={18} aria-hidden className="cm-go" /></button>}
-                  <button type="button" className="cm-btn" onClick={() => { r.reset(); setShowSeed(false); runner.current = null; tick(); }}>{done ? 'Practise again' : 'Start over with a new account'}</button>
+                  <button type="button" className="cm-btn" onClick={() => { r.reset(); setShowSeed(false); runner.current = null; tick(); }}>{done ? 'Practice again' : 'Start over with a new account'}</button>
                   {!done && <span className="cm-muted">The old throwaway account and its test coins are left behind.</span>}
                 </div>
                 {s.address && <details className="cm-raw cm-card cm-card__pad"><summary className="cm-label" style={{ cursor: 'pointer' }}>Reproduce this with your own tools</summary><div className="cm-act" style={{ marginTop: 14 }}><Code text={`# every number above comes from these public queries on ${TESTNET.rpc}\nvm/qrender coalseal  account/${s.address}\nvm/qrender coalvault ai/account/${s.address}\nvm/qrender coalvault thieves`} /></div></details>}

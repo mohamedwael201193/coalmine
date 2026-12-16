@@ -34,7 +34,7 @@ function MainnetPending() {
   return (
     <div style={{ marginBottom: 20 }}>
       <Notice role="status">
-        <b>You are on mainnet. These are real GNOT.</b> The realms are not audited. A key seal becomes final after about 24 hours. Practise on testnet first. A realm that is not on mainnet yet says so on its page and switches on by itself.{' '}
+        <b>You are on mainnet. These are real GNOT.</b> The realms are not audited. A key seal becomes final after about 24 hours. Practice on testnet first. A realm that is not on mainnet yet says so on its page and switches on by itself.{' '}
         <button type="button" className="cm-linkbtn" onClick={() => setNet('testnet')}>Switch to Testnet</button>
       </Notice>
     </div>
@@ -85,7 +85,7 @@ function Side({ onGo, onWallet }: { onGo?: () => void; onWallet?: () => void }) 
       </nav>
       <div className="cm-side__sep" />
       <nav className="cm-side__group" aria-label="More">
-        <NavLink to="/practice" className="cm-navlink cm-navlink--quiet" onClick={onGo} title="Practise with test coins"><FlaskConical aria-hidden /><span>Practise (testnet)</span></NavLink>
+        <NavLink to="/practice" className="cm-navlink cm-navlink--quiet" onClick={onGo} title="Practice with test coins"><FlaskConical aria-hidden /><span>Practice (testnet)</span></NavLink>
         <NavLink to="/judges" className="cm-navlink cm-navlink--quiet" onClick={onGo} title="For judges"><ClipboardCheck aria-hidden /><span>For judges</span></NavLink>
       </nav>
       <div className="cm-side__foot">

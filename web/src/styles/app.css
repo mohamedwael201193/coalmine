@@ -39,6 +39,7 @@
 .cm-page-head__aside { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 
 .cm-subtabs { display: flex; gap: 4px; margin: 0 0 22px; padding: 4px; border-radius: var(--cm-r-pill); background: var(--cm-surface); border: 1px solid var(--cm-line); width: max-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+@media (max-width: 480px) { .cm-subtabs { flex-wrap: wrap; width: 100%; border-radius: 18px; } }
 .cm-subtabs a { display: inline-flex; align-items: center; min-height: 42px; padding: 0 18px; border-radius: var(--cm-r-pill); text-decoration: none; font-weight: 600; font-size: 15px; color: var(--cm-mute); white-space: nowrap; transition: background-color 0.18s var(--cm-ease), color 0.18s var(--cm-ease); }
 .cm-subtabs a:hover { color: var(--cm-ink); background: var(--cm-sunken); }
 .cm-subtabs a[aria-current='page'] { background: var(--cm-ink); color: var(--cm-surface); }

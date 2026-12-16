@@ -224,7 +224,7 @@ export function Footer() {
           <h2 className="cm-display cm-h2" style={{ fontSize: 'clamp(2.1rem, 4.2vw, 3.6rem)', margin: 0 }}>Seal it before you need it.</h2>
           <div className="cm-hero__doors">
             <Link className="cm-btn cm-btn--primary" to="/app/seal"><span>Seal an account</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
-            <Link className="cm-btn" to="/practice">Practise, no wallet</Link>
+            <Link className="cm-btn" to="/practice">Practice, no wallet</Link>
             <Link className="cm-btn" to="/app">Open the app</Link>
           </div>
         </div>
@@ -236,7 +236,7 @@ export function Footer() {
           <div>
             <h2>Use it</h2>
             <ul>
-              <li><Link to="/practice">Practise, no wallet</Link></li>
+              <li><Link to="/practice">Practice, no wallet</Link></li>
               <li><Link to="/app/seal">Seal an account</Link></li>
               <li><Link to="/app/rescue">Someone sealed my account</Link></li>
               <li><Link to="/app/tipjar">Tip jar</Link></li>

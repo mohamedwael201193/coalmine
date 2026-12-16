@@ -22,7 +22,7 @@ export function OfflineGuide({ what, tab, why }: { what: string; tab: string; wh
         </ol>
         <div className="cm-act__go">
           <a className="cm-btn cm-btn--primary" href={OFFLINE_FILE} download="coalmine-offline.html"><Download size={18} aria-hidden />Download the offline page</a>
-          <Link className="cm-btn" to="/practice">Practise first, with test coins<ArrowRight size={18} aria-hidden className="cm-go" /></Link>
+          <Link className="cm-btn" to="/practice">Practice first, with test coins<ArrowRight size={18} aria-hidden className="cm-go" /></Link>
         </div>
         <p className="cm-muted" style={{ margin: 0 }}>The file is about 100 KB and has no network access: its Content-Security-Policy (default-src &lsquo;none&rsquo;, connect-src &lsquo;none&rsquo;) is in the first lines of the file, where you can read it. Never type your wallet seed phrase into a page that is online, this one included.</p>
       </div>
