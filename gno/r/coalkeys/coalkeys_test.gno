@@ -135,6 +135,7 @@ func TestEntryValidation(cur realm, t *testing.T) {
 		"crlf":             k + "\r\n" + keyEntry(2),
 		"duplicate":        k + "\n" + k,
 		"duplicate apart":  k + "\n" + keyEntry(2) + "\n" + keyEntry(3) + "\n" + k,
+		"out of order":     reversed(k, keyEntry(2)),
 		"duplicate first":  keyEntry(2) + "\n" + k + "\n" + keyEntry(2),
 		"129 entries":      batchOf(0, 129),
 		"uppercase sha":    "ed25519:32:" + strings.ToUpper(sha) + ":" + kc,
@@ -208,12 +209,12 @@ func TestRevoke(cur realm, t *testing.T) {
 	as(relayer)
 	testing.SetRealm(testing.NewUserRealm(relayer))
 	// batch 4 holds key 1 again (also in batch 1) and key 400
-	e := keyEntry(1) + "\n" + keyEntry(400)
+	e := joined(keyEntry(1), keyEntry(400))
 	if Register(cross(cur), owner, 3, e, signFor(sg, owner, 3, RegisterPayload(4, e))) != 4 {
 		t.Fatal("batch 4")
 	}
-	if KeyCount(owner) != 132 { // key 1 counted once: 1 + 128 + 2 (batch 3) + key 400
-		t.Fatal("distinct live keys: " + itoa(KeyCount(owner)))
+	if KeyCount(owner) != 133 { // entries in live batches: 1 + 128 + 2 (batch 3) + 2 (batch 4)
+		t.Fatal("live entries: " + itoa(KeyCount(owner)))
 	}
 	rv := signFor(sg, owner, 4, revokePayload(1))
 	mustAbort(t, "no such batch", func() { Revoke(cross(cur), owner, 4, 0, rv) })

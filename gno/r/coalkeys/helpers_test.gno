@@ -4,6 +4,7 @@ import (
 	"chain"
 	"chain/runtime"
 	"encoding/hex"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -84,12 +85,26 @@ func rawKey(i int) []byte { return tsum([]byte("coalkeys test key " + strconv.It
 
 func keyEntry(i int) string { return entryOf("ed25519", rawKey(i)) }
 
+// joined is a batch text: the entries in ascending order.
+func joined(l ...string) string {
+	sort.Strings(l)
+	return strings.Join(l, "\n")
+}
+
 func batchOf(from, n int) string {
 	var l []string
 	for i := from; i < from+n; i++ {
 		l = append(l, keyEntry(i))
 	}
-	return strings.Join(l, "\n")
+	return joined(l...)
 }
 
 func chainCoins(denom string, amt int64) chain.Coins { return chain.Coins{{denom, amt}} }
+
+// reversed joins two entries in descending order, which the realm must refuse.
+func reversed(a, b string) string {
+	if a < b {
+		return b + "\n" + a
+	}
+	return a + "\n" + b
+}

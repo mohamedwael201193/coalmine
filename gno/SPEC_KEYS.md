@@ -5,7 +5,7 @@ LAWS.md, "User Accounts", first item: the Quantum Recovery Commit must be one "t
 ## Rules
 
 - A key entry is `<algo>:<length>:<sha256 hex>:<keccak256 hex>`. `algo` is 1 to 32 characters of `[a-z0-9-]`. `length` is the decimal byte length of the raw public key, 1 to 1,000,000, no leading zero. The digests are 64 lowercase hex characters of the raw key bytes. Only digests go on chain, so the cost does not depend on the key length.
-- A batch is 1 to 128 entries joined with `\n`, no trailing newline, no duplicates inside the batch.
+- A batch is 1 to 128 entries joined with `\n`, in strictly ascending byte order (so no duplicates), no trailing newline. An account has at most 16 live batches.
 - `Register(cur realm, addr address, leaf int64, entries string, proof []byte) int64` checks the batch, then calls `coalseal.Authorize(cross(cur), addr, leaf, RegisterPayload(n, entries), proof)` where n is the number this batch will get (per account, from 1). Returns n. One one-time key signs up to 128 new keys.
 - `RegisterPayload(n int64, entries string) string` is `"register:" + n + ":" + sha256hex(entries) + ":" + keccak256hex(entries)`.
 - `Revoke(cur realm, addr address, leaf, n int64, proof []byte)` marks batch n revoked for good, payload `"revoke:" + n`.
@@ -17,6 +17,7 @@ LAWS.md, "User Accounts", first item: the Quantum Recovery Commit must be one "t
 
 ## As built (gno/r/coalkeys)
 
-- Same API as above. `Revoke` checks that the batch exists and is not revoked before it looks at the signature, so a refused call burns no leaf. `Batch` returns `""` for a batch that does not exist. `KeyCount` counts distinct live keys: a key held by two live batches counts once, and stays registered until both are revoked (an index entry per `addr|entry` keeps the number of live batches that hold it).
+- `Revoke` checks that the batch exists and is not revoked, and `Register` checks the batch and the limit of 16 live batches, before the signature: a refused call burns no one-time key. `Batch` returns `""` for a batch that does not exist. `KeyCount` counts the entries in live batches, so a key listed in two batches counts twice, and it stays registered until both are revoked.
+- A batch is stored as one string. The first build kept a tree node per key and cost about 2.5 KB a key (16 GNOT of deposit for 64 keys). Lookups are a binary search over the sorted lines: the dearest one, 16 full batches and a key in none of them, takes about 37M gas in the test VM.
 - `Render`: `""`, `ai`, `account/<addr>[/<page>]` (10 batches a page, newest first), `account/<addr>/batch/<n>` (at most 128 rows). Anything else is "Not found" and nothing from the path is echoed.
-- Measured in the test VM (`gno test -v`, one call alone, the Authorize proof check included): Register 1 key 18.6M gas, 64 keys 217M, 128 keys 430M; Revoke of a 128-key batch 216M; `IsRegistered` of a 32-byte key 4.6M. Storage (filetest, first batch of a new account): +5,468 B for 1 key, +161,177 B for 64, +319,514 B for 128 (about 2.5 KB a key: the batch text and one index node per key). At 100 ugnot per byte that is 0.55 GNOT for 1 key and about 32 GNOT for 128. Not measured on a node.
+- Test VM gas, one call alone, the Authorize proof check included: Register 1 key 18.5M, 64 keys 200M, 128 keys 384M; Revoke of a 128-key batch 94M.

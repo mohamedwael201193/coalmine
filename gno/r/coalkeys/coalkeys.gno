@@ -29,6 +29,7 @@ const (
 	maxAlgo   = 32
 	maxEntry  = maxAlgo + 1 + 7 + 1 + 64 + 1 + 64 // longest valid entry
 	pageSize  = 10
+	maxLive   = 16 // live batches per account; bounds what IsRegistered costs a realm that asks
 )
 
 type batch struct {
@@ -37,25 +38,32 @@ type batch struct {
 	revoked             bool
 }
 
+// acct is the index of one account: how many batches it ever registered, and which are live.
+// Keys have no index of their own: 64 entries cost about 1 GNOT of storage deposit as one string, and
+// about 16 GNOT with a tree node per key.
+type acct struct {
+	n    int64   // batches registered, revoked ones included
+	live []int64 // numbers of the live batches, oldest first, at most maxLive
+	keys int64   // entries in the live batches (a key listed in two batches counts twice)
+}
+
 var (
 	batches  = avl.NewTree() // addr|n -> *batch
-	counts   = avl.NewTree() // addr -> int64, batches registered
-	live     = avl.NewTree() // addr|entry -> int64, live batches that hold the key (a key in two batches survives one revoke)
-	liveKeys = avl.NewTree() // addr -> int64, distinct live keys
+	accts    = avl.NewTree() // addr -> *acct
 	nBatches int64           // all accounts
 	nRevoked int64
-	nLive    int64 // distinct live (account, key) pairs
+	nLive    int64 // entries in live batches, all accounts
 )
 
 func i(n int64) string { return strconv.FormatInt(n, 10) }
 
 func bkey(addr address, n int64) string { return string(addr) + "|" + i(n) }
 
-func geti(t *avl.Tree, k string) int64 {
-	if v := t.Get(k); v != nil {
-		return v.(int64)
+func get(addr address) *acct {
+	if v := accts.Get(string(addr)); v != nil {
+		return v.(*acct)
 	}
-	return 0
+	return nil
 }
 
 // noCoins: the realm takes no coins. Applies to direct user calls only (a realm that calls in may forward).
@@ -129,15 +137,13 @@ func parse(entries string) []string {
 	if len(list) > maxBatch {
 		panic("entries: at most 128 per batch")
 	}
-	seen := map[string]bool{}
 	for j, e := range list {
 		if !validEntry(e) {
 			panic("entries: entry " + strconv.Itoa(j+1) + " is not <algo>:<length>:<sha256 hex>:<keccak256 hex> (lowercase, no spaces)")
 		}
-		if seen[e] {
-			panic("entries: entry " + strconv.Itoa(j+1) + " is a duplicate")
+		if j > 0 && e <= list[j-1] {
+			panic("entries: entry " + strconv.Itoa(j+1) + " is out of order or a duplicate: sort the lines, each once")
 		}
-		seen[e] = true
 	}
 	return list
 }
@@ -157,29 +163,32 @@ func revokePayload(n int64) string { return "revoke:" + i(n) }
 
 // Register adds a batch of public key entries for addr (FINAL seal in coalseal) signed with one-time leaf
 // `leaf` over RegisterPayload(n, entries), where n is the number this batch gets (BatchCount+1). Returns n.
-// proof is 33,152 bytes. Entries are joined with "\n", no trailing newline, no duplicates.
+// proof is 33,152 bytes. Entries are joined with "\n" in strictly ascending byte
+// order (so each appears once), with no trailing newline.
 func Register(cur realm, addr address, leaf int64, entries string, proof []byte) int64 {
 	noCoins(cur)
 	if !addr.IsValid() {
 		panic("Register: invalid address")
 	}
-	list := parse(entries)
+	count := int64(len(parse(entries)))
 	n := BatchCount(addr) + 1
+	ac := get(addr)
+	if ac != nil && len(ac.live) >= maxLive {
+		panic("Register: 16 live batches is the limit; revoke one first")
+	}
 	coalseal.Authorize(cross(cur), addr, leaf, RegisterPayload(n, entries), proof)
 	a := string(addr)
 	batches.Set(bkey(addr, n), &batch{entries: entries, height: runtime.ChainHeight(), epoch: coalseal.Epoch(addr), leaf: leaf})
-	counts.Set(a, n)
-	nBatches++
-	for _, e := range list {
-		k := a + "|" + e
-		c := geti(live, k)
-		live.Set(k, c+1)
-		if c == 0 {
-			liveKeys.Set(a, geti(liveKeys, a)+1)
-			nLive++
-		}
+	if ac == nil {
+		ac = &acct{}
+		accts.Set(a, ac)
 	}
-	chain.Emit("Register", "addr", a, "batch", i(n), "count", strconv.Itoa(len(list)), "leaf", i(leaf))
+	ac.n = n
+	ac.live = append(ac.live, n)
+	ac.keys += count
+	nBatches++
+	nLive += count
+	chain.Emit("Register", "addr", a, "batch", i(n), "count", i(count), "leaf", i(leaf))
 	return n
 }
 
@@ -197,18 +206,18 @@ func Revoke(cur realm, addr address, leaf, n int64, proof []byte) {
 	coalseal.Authorize(cross(cur), addr, leaf, revokePayload(n), proof)
 	b.revoked = true
 	nRevoked++
-	a := string(addr)
-	for _, e := range strings.Split(b.entries, "\n") {
-		k := a + "|" + e
-		if c := geti(live, k); c > 1 {
-			live.Set(k, c-1)
-		} else {
-			live.Remove(k)
-			liveKeys.Set(a, geti(liveKeys, a)-1)
-			nLive--
+	ac := get(addr)
+	var left []int64
+	for _, m := range ac.live {
+		if m != n {
+			left = append(left, m)
 		}
 	}
-	chain.Emit("Revoke", "addr", a, "batch", i(n), "leaf", i(leaf))
+	ac.live = left
+	count := entryCount(b.entries)
+	ac.keys -= count
+	nLive -= count
+	chain.Emit("Revoke", "addr", string(addr), "batch", i(n), "leaf", i(leaf))
 }
 
 // ---------------------------------------------------------------- reads
@@ -216,8 +225,48 @@ func Revoke(cur realm, addr address, leaf, n int64, proof []byte) {
 // IsRegisteredDigest reports whether a live batch of addr holds the entry algo:length:sha:kec.
 func IsRegisteredDigest(addr address, algo string, length int64, shaHex, kecHex string) bool {
 	e := algo + ":" + i(length) + ":" + shaHex + ":" + kecHex
-	return addr.IsValid() && length >= 1 && validEntry(e) && live.Has(string(addr)+"|"+e)
+	if !addr.IsValid() || length < 1 || !validEntry(e) {
+		return false
+	}
+	ac := get(addr)
+	if ac == nil {
+		return false
+	}
+	for j := len(ac.live) - 1; j >= 0; j-- { // newest first, at most maxLive
+		if hasLine(batches.Get(bkey(addr, ac.live[j])).(*batch).entries, e) {
+			return true
+		}
+	}
+	return false
 }
+
+// hasLine reports whether e is one whole line of entries, by binary search: parse accepted the lines only in
+// strictly ascending order. A search reads a few hundred bytes, whatever the batch holds.
+func hasLine(entries, e string) bool {
+	lo, hi := 0, len(entries) // whole lines: lo is a line start, hi a line end
+	for lo < hi {
+		mid := (lo + hi) / 2
+		from, to := mid, mid
+		for from > lo && entries[from-1] != '\n' {
+			from--
+		}
+		for to < hi && entries[to] != '\n' {
+			to++
+		}
+		line := entries[from:to]
+		if line == e {
+			return true
+		}
+		if e < line {
+			hi = from - 1
+		} else {
+			lo = to + 1
+		}
+	}
+	return false
+}
+
+func entryCount(entries string) int64 { return int64(strings.Count(entries, "\n") + 1) }
 
 // IsRegistered hashes the raw key with SHA-256 and Keccak-256 and checks it as IsRegisteredDigest does.
 func IsRegistered(addr address, algo string, key []byte) bool {
@@ -228,10 +277,20 @@ func IsRegistered(addr address, algo string, key []byte) bool {
 }
 
 // BatchCount is the number of batches addr has registered (revoked ones included).
-func BatchCount(addr address) int64 { return geti(counts, string(addr)) }
+func BatchCount(addr address) int64 {
+	if ac := get(addr); ac != nil {
+		return ac.n
+	}
+	return 0
+}
 
-// KeyCount is the number of distinct keys of addr held by at least one live batch.
-func KeyCount(addr address) int64 { return geti(liveKeys, string(addr)) }
+// KeyCount is the number of entries in addr's live batches (a key listed in two batches counts twice).
+func KeyCount(addr address) int64 {
+	if ac := get(addr); ac != nil {
+		return ac.keys
+	}
+	return 0
+}
 
 // Batch returns batch n of addr; entries is "" when there is no such batch.
 func Batch(addr address, n int64) (entries string, height, epoch int64, revoked bool) {
@@ -265,7 +324,7 @@ func Render(path string) string {
 	}
 	if path == "ai" {
 		return "{\"realm\":\"" + realmPath + "\",\"chain_id\":\"" + runtime.ChainID() + "\",\"height\":" + i(runtime.ChainHeight()) +
-			",\"max_batch\":128,\"max_key_length\":1000000,\"entry\":\"<algo>:<length>:<sha256 hex>:<keccak256 hex>\"" +
+			",\"max_batch\":128,\"max_live_batches\":16,\"max_key_length\":1000000,\"order\":\"strictly ascending\",\"entry\":\"<algo>:<length>:<sha256 hex>:<keccak256 hex>\"" +
 			",\"register_payload\":\"register:<n>:<sha256 hex of entries>:<keccak256 hex of entries>\",\"revoke_payload\":\"revoke:<n>\"" +
 			",\"totals\":{\"batches\":" + i(nBatches) + ",\"revoked\":" + i(nRevoked) + ",\"live_keys\":" + i(nLive) + "}}"
 	}
@@ -300,7 +359,7 @@ func renderHome() string {
 		"## How to import\n\nPut one key per line in a file: `<algo> <hex of the raw public key>`. With the Coalmine rescue tool: " +
 		"`rescue keys --addr G --keys FILE --leaf L --batch N --epoch E --out tx.json` (N is `BatchCount+1`). " +
 		"A realm checks a key with `coalkeys.IsRegistered(addr, algo, key)` or `IsRegisteredDigest`.\n\n" +
-		"Entry: `<algo>:<length>:<sha256 hex>:<keccak256 hex>`. Signed payload: `register:<n>:<sha256 of entries>:<keccak256 of entries>`; revoke: `revoke:<n>`.\n\n" +
+		"Entry: `<algo>:<length>:<sha256 hex>:<keccak256 hex>`, one per line, sorted, at most 16 live batches. Signed payload: `register:<n>:<sha256 of entries>:<keccak256 of entries>`; revoke: `revoke:<n>`.\n\n" +
 		"Pages: `" + link("account/<g1 address>") + "`, [ai](" + link("ai") + "), [$help](" + link("") + "$help)\n"
 }
 
@@ -315,7 +374,7 @@ func renderAccount(a address, pg int64) string {
 		if rev {
 			st = "REVOKED"
 		}
-		b.WriteString("- [batch " + i(n) + "](" + link("account/"+string(a)+"/batch/"+i(n)) + "): " + i(int64(strings.Count(e, "\n")+1)) + " keys, block " + i(h) + ", epoch " + i(ep) + ", " + st + "\n")
+		b.WriteString("- [batch " + i(n) + "](" + link("account/"+string(a)+"/batch/"+i(n)) + "): " + i(entryCount(e)) + " keys, block " + i(h) + ", epoch " + i(ep) + ", " + st + "\n")
 	}
 	if hi > pageSize {
 		b.WriteString("\n[older](" + link("account/"+string(a)+"/"+i(pg+1)) + ")\n")

@@ -9,7 +9,7 @@ import (
 // The Gas tests make one call each; their signatures are made in TestGas00Prepare so that `gno test -v`
 // shows the gas of the call alone (it prints one GAS line per test function).
 var (
-	sgG    = newSigner("keys-gas", 0, 1, 2, 3, 4)
+	sgG    = newSigner("keys-gas", 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)
 	gasAcc = tvAtkAddr
 	gasP   [4][]byte
 	gasE   [3]string
@@ -68,5 +68,44 @@ func TestGas04Revoke128(cur realm, t *testing.T) {
 func TestGas05IsRegistered(t *testing.T) {
 	if !IsRegistered(gasAcc, "ed25519", rawKey(5100)) || IsRegistered(gasAcc, "ed25519", rawKey(5200)) {
 		t.Fatal("IsRegistered")
+	}
+}
+
+// TestGas06SixteenLive fills an account to the limit of 16 live batches: the next one is refused before the
+// signature (no leaf burned) and a revoke makes room.
+func TestGas06SixteenLive(cur realm, t *testing.T) {
+	begin()
+	defer end()
+	as(relayer)
+	testing.SetRealm(testing.NewUserRealm(relayer))
+	leaf := 4
+	for len(get(gasAcc).live) < maxLive {
+		n := BatchCount(gasAcc) + 1
+		e := batchOf(int(n)*1000+10000, 128)
+		Register(cross(cur), gasAcc, int64(leaf), e, signFor(sgG, gasAcc, leaf, RegisterPayload(n, e)))
+		leaf++
+	}
+	n, e := BatchCount(gasAcc)+1, keyEntry(7)
+	mustAbort(t, "16 live batches", func() {
+		Register(cross(cur), gasAcc, int64(leaf), e, signFor(sgG, gasAcc, leaf, RegisterPayload(n, e)))
+	})
+	if coalseal.LeafUsed(gasAcc, int64(leaf)) || BatchCount(gasAcc) != n-1 {
+		t.Fatal("a refused batch changes nothing")
+	}
+	Revoke(cross(cur), gasAcc, int64(leaf), 1, signFor(sgG, gasAcc, leaf, revokePayload(1)))
+	leaf++
+	if Register(cross(cur), gasAcc, int64(leaf), e, signFor(sgG, gasAcc, leaf, RegisterPayload(n, e))) != n || !IsRegistered(gasAcc, "ed25519", rawKey(7)) {
+		t.Fatal("room after a revoke")
+	}
+}
+
+// TestGas07WorstLookup is the dearest read: 16 live batches, a key in none of them.
+func TestGas07WorstLookup(t *testing.T) {
+	if IsRegistered(gasAcc, "ed25519", rawKey(999999)) {
+		t.Fatal("not registered")
+	}
+	// a line must match whole: an entry with a cut algo is not a match inside a longer one
+	if IsRegisteredDigest(gasAcc, "d25519", 32, hx(tsum(rawKey(7))), hx(tsum(rawKey(7)))) {
+		t.Fatal("partial line")
 	}
 }

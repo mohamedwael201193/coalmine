@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -17,10 +18,10 @@ import (
 const (
 	maxKeysBatch = 128
 	maxKeyBytes  = 1_000_000
-	gasRevoke    = 500_000_000 // Revoke of a 128-key batch measured 216M in the test VM; the fee is gas/1000
+	gasRevoke    = 200_000_000 // Revoke of a 128-key batch measured 94M in the test VM; the fee is gas/1000
 )
 
-// gasRegister: measured in the test VM about 15M + 3.4M per key (1 key 18.6M, 64 keys 217M, 128 keys 430M); twice that, as for Spend.
+// gasRegister: measured in the test VM about 15M + 2.9M per key (1 key 18.5M, 64 keys 200M, 128 keys 384M); about twice that.
 func gasRegister(n int) int64 { return 40_000_000 + 7_000_000*int64(n) }
 
 func validAlgo(a string) bool {
@@ -78,6 +79,7 @@ func parseKeyFile(text string) ([]string, error) {
 	if len(out) == 0 {
 		return nil, errors.New("the key file has no keys")
 	}
+	sort.Strings(out) // the realm takes the lines only in strictly ascending order
 	return out, nil
 }
 

@@ -27,7 +27,7 @@ func TestVectorsFromGoTool(cur realm, t *testing.T) {
 	if err != nil || err2 != nil || len(reg) != 33152 || len(rev) != 33152 {
 		t.Fatal("vector proofs")
 	}
-	mustAbort(t, "rejected", func() { Register(cross(cur), tvAddr02, tvRegLeaf, tvEntryB+"\n"+tvEntryA, reg) }) // order is part of the payload
+	mustAbort(t, "rejected", func() { Register(cross(cur), tvAddr02, tvRegLeaf, tvEntryA, reg) }) // the whole batch is in the payload
 	if Register(cross(cur), tvAddr02, tvRegLeaf, tvBatch, reg) != 1 {
 		t.Fatal("batch 1")
 	}
