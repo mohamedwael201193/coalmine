@@ -237,3 +237,8 @@ img, svg { display: block; }
   .cm-table th, .cm-table td { padding: 9px 8px; }
   .cm-table th { white-space: normal; }
 }
+
+/* Standalone text links: a finger-sized hit area on phones (inline padding adds no layout height). */
+@media (max-width: 560px) {
+  a:not([class]) { padding-block: 7px; }
+}

@@ -36,10 +36,7 @@ export function Count({ to, className, format = (n: number) => Math.round(n).toL
     return () => c.stop();
   }, [seen, to, still]);
   return (
-    <span ref={ref} className={`cm-num ${className ?? ''}`}>
-      <span aria-hidden>{format(val)}</span>
-      <span className="cm-sr">{format(to)}</span>
-    </span>
+    <span ref={ref} className={`cm-num ${className ?? ''}`} role="img" aria-label={format(to)}>{format(val)}</span>
   );
 }
 
