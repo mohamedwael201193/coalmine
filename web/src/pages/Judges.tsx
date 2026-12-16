@@ -72,7 +72,7 @@ export default function Judges() {
           <div className="cm-wrap cm-proof" style={{ alignItems: 'center' }}>
             <div style={{ display: 'grid', gap: 18 }}>
               <h1 id="j-h" className="cm-display cm-h1" style={{ fontSize: 'clamp(2.5rem, 5vw, 4.4rem)' }}>Verify it yourself.</h1>
-              <p className="cm-lead">Click the practice run first: a real theft refused, with no wallet. Every other claim has a check in your browser, a command, a source file or a transaction to open. The v4 realms switch on here by themselves when they answer; transactions recorded from v3 stay, labelled.</p>
+              <p className="cm-lead">Click the practice run first: a real theft refused, with no wallet. Every other claim has a check in your browser, a command, a source file or a transaction to open.</p>
               <div className="cm-row"><NetSwitch net={net} setNet={setNet} /><span className="cm-muted">Reading {NETWORKS[net].label}</span></div>
             </div>
             <LiveReceipt />

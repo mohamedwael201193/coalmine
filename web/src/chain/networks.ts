@@ -117,7 +117,7 @@ export function loadNet(): NetId {
     const s = localStorage.getItem(KEY);
     if (s === 'mainnet' || s === 'testnet') return s;
   } catch { /* no storage */ }
-  return 'testnet';
+  return 'mainnet';
 }
 
 export function saveNet(n: NetId): void {
