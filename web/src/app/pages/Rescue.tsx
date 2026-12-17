@@ -42,7 +42,7 @@ export default function Rescue() {
 
   return (
     <>
-      <PageHead title="Someone sealed my account" sub="If a thief with your key sealed your account first, a stronger proof replaces that seal, as long as the seal is not final yet. Only a stronger proof replaces a seal; the first seal of each kind stands." />
+      <PageHead title="Rescue my account" sub="Someone sealed your account? If a thief with your key sealed it first, a stronger proof replaces that seal, as long as the seal is not final yet. Only a stronger proof replaces a seal; the first seal of each kind stands." />
       <section className="cm-card cm-gap"><div className="cm-card__h"><h2>1. Check the account</h2></div><div className="cm-card__pad cm-act">
         <div className="cm-field" style={{ marginTop: 0 }}>
           <label className="cm-label" htmlFor="rc-addr">Account address</label>

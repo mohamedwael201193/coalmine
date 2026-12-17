@@ -22,7 +22,7 @@ const SECTIONS: { to: string; match: string; label: string; short: string; icon:
   { to: '/app', match: '/app', label: 'Overview', short: 'Overview', icon: <LayoutGrid aria-hidden />, bottom: true },
   { to: '/app/seal', match: '/app/seal', label: 'Seal', short: 'Seal', icon: <Stamp aria-hidden />, bottom: true },
   { to: '/app/vault/deposit', match: '/app/vault', label: 'Vault', short: 'Vault', icon: <VaultIcon aria-hidden />, bottom: true },
-  { to: '/app/rescue', match: '/app/rescue', label: 'Sealed by a thief?', short: 'Take back', icon: <LifeBuoy aria-hidden />, bottom: true },
+  { to: '/app/rescue', match: '/app/rescue', label: 'Rescue my account', short: 'Rescue', icon: <LifeBuoy aria-hidden />, bottom: true },
   { to: '/app/renew', match: '/app/renew', label: 'Renew keys', short: 'Renew', icon: <RefreshCw aria-hidden /> },
   { to: '/app/activity/thieves', match: '/app/activity', label: 'Activity', short: 'Activity', icon: <ScrollText aria-hidden />, bottom: true },
   { to: '/app/tipjar', match: '/app/tipjar', label: 'Tip jar', short: 'Tips', icon: <Coins aria-hidden /> },

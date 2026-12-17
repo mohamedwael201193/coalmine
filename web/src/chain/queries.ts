@@ -30,14 +30,10 @@ async function tryAi(net: NetId, pkg: string, path = 'ai'): Promise<string | und
 export const POLL_MS = 15_000;
 
 export function useChainStatus(net: NetId) {
-  const snap = snapshot.networks[net];
   return useQuery<ChainStatus>({
     queryKey: ['status', net],
     queryFn: ({ signal }) => chainStatus(net, signal),
     refetchInterval: POLL_MS,
-    placeholderData: snap?.reachable
-      ? { chainId: snap.chainId ?? '', height: snap.height ?? 0, blockTime: snap.blockTime ?? '' }
-      : undefined,
   });
 }
 

@@ -71,7 +71,7 @@ export function evaluate(prev: SealSnap | null, cur: SealSnap): Verdict {
 export function alertText(address: string, change: Change): { title: string; body: string } {
   const who = `${address.slice(0, 8)}...${address.slice(-5)}`;
   return change === 'appeared'
-    ? { title: 'A seal appeared on a watched account', body: `${who} was sealed. If you did not do it, open Someone sealed my account and take it back before the seal is final.` }
+    ? { title: 'A seal appeared on a watched account', body: `${who} was sealed. If you did not do it, open Rescue my account and take it back before the seal is final.` }
     : { title: 'The seal on a watched account changed', body: `${who} now has different roots than before. If you did not do it, act before the seal is final.` };
 }
 

@@ -12,7 +12,8 @@ export function useLive(net: NetId) {
   const snap = snapshot.networks[net];
   const live = !!st.data && !st.isPlaceholderData && !st.isError;
   return {
-    height: st.data?.height ?? snap.height ?? null,
+    // Only a height the RPC just returned is shown; never an old snapshot that looks current.
+    height: live ? st.data?.height ?? null : null,
     chainId: st.data?.chainId ?? snap.chainId ?? '',
     heightSource: (live ? 'LIVE' : 'RECORDED') as 'LIVE' | 'RECORDED',
     snapshotAt: snapshot.capturedAt,

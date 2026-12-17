@@ -75,7 +75,7 @@ export default function Overview() {
         {(ov) => (
           <>
             <div className="cm-grid cm-grid--stats">
-              <Stat label="Trip status" value={ov.tripped === undefined ? notInRender : ov.tripped ? 'Tripped' : 'Armed'} sub={ov.tripped ? `Since block ${ov.tripHeight ?? '?'}` : 'Settles pay out normally'} />
+              <Stat label="Quantum alarm" value={ov.tripped === undefined ? notInRender : ov.tripped ? 'Raised' : 'Quiet'} sub={ov.tripped ? `Raised at block ${ov.tripHeight ?? '?'}: someone signed for the canary` : 'Nobody has broken the canary key; withdrawals pay out normally'} />
               <Stat label="Held by the vault" value={g(ov.bankUgnot)} />
               <Stat label="Waiting to settle" value={g(ov.pendingUgnot)} />
               <Stat label="Fully backed" value={ov.backed === undefined ? notInRender : ov.backed ? 'Yes' : 'No'} sub={ov.liabilitiesUgnot !== undefined ? `Owed ${ugnotToGnot(ov.liabilitiesUgnot)} GNOT` : undefined} />

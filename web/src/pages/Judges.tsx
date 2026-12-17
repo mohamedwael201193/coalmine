@@ -10,7 +10,8 @@ import { useNet } from '../ui/NetContext';
 import { readCommands } from '../chain/checks';
 import { NETWORKS, NAMESPACE, REALM_KEYS, realmPath, realmSourceUrl, realmUrl, txUrl, v3SourceUrl, CHAIN_PARAMS } from '../chain/networks';
 import { useSealOverview, useVaultOverview, useCanary, useRealmPing } from '../chain/queries';
-import { IMPORT_SNIPPET } from '../ui/landing/Story';
+import { IMPORT_SNIPPET, ProofStamp, ProofTimeline } from '../ui/landing/Story';
+import { PROOF_ACCOUNT_URL, PROOF_DISCLOSURE, PROOF_FIRST, PROOF_LAST, PROOF_OUTFLOW_URL } from '../ui/landing/mainnetProof';
 import { PROOFS } from '../data/proofs';
 import { shorten } from '../lib/format';
 
@@ -35,7 +36,7 @@ const TABS = [
 ] as const;
 
 const STOPS: [string, string, string, string][] = [
-  ['Watch a theft refused, no wallet', 'The practice run makes a throwaway account, seals it, and sends the thief request on the testnet. Two minutes.', 'Open the practice run', '/practice'],
+  ['Watch a theft refused, no wallet', 'The practice run makes a throwaway account, seals it, and sends the thief request on the Onyx testnet. About 3 to 4 minutes.', 'Open the practice run', '/practice'],
   ['Check the engine in your browser', 'The checks on this page rebuild the one-time keys of a public test phrase and compare the roots with the Go tool.', 'See the checks', '#commands'],
   ['Read the chain yourself', 'One command returns the Hall of Thieves, another the seal events, straight from the RPC.', 'Commands', '#commands'],
 ];
@@ -68,20 +69,48 @@ export default function Judges() {
     <>
       <Nav />
       <main>
-        <section className="cm-sec cm-sec--dark cm-sec--coal" data-dark style={{ paddingTop: 'calc(var(--cm-nav-h) + 56px)', paddingBottom: 72 }} aria-labelledby="j-h">
+        <section className="cm-sec cm-sec--dark cm-sec--coal cm-jhead" data-dark aria-labelledby="j-h">
           <Backdrop kind="dots" className="cm-sec__fx" props={{ baseColor: HEX.coalLine, activeColor: HEX.canary, gap: 30, dotSize: 3, proximity: 140, opacity: 0.8, intro: false }} />
-          <div className="cm-wrap cm-proof" style={{ alignItems: 'center' }}>
-            <div style={{ display: 'grid', gap: 18 }}>
-              <h1 id="j-h" className="cm-display cm-h1" style={{ fontSize: 'clamp(2.5rem, 5vw, 4.4rem)' }}>Verify it yourself.</h1>
-              <p className="cm-lead">Click the practice run first: a real theft refused, with no wallet. Every other claim has a check in your browser, a command, a source file or a transaction to open.</p>
-              <div className="cm-row"><NetSwitch net={net} setNet={setNet} /><span className="cm-muted">Reading {NETWORKS[net].label}</span></div>
-            </div>
-            <LiveReceipt />
+          <div className="cm-wrap" style={{ display: 'grid', gap: 14 }}>
+            <p className="cm-netchip"><i className="cm-pulse" aria-hidden />Live on gno.land Mainnet (gnoland-1)</p>
+            <h1 id="j-h" className="cm-display cm-h1" style={{ fontSize: 'clamp(2.2rem, 4.6vw, 3.8rem)', margin: 0 }}>Verify it yourself.</h1>
+            <p className="cm-lead" style={{ maxWidth: '46rem', margin: 0 }}>Start with the mainnet proof below. Every claim has a transaction, a command, a source file or a check in your browser.</p>
           </div>
         </section>
 
-        <section className="cm-sec cm-sec--grid" style={{ paddingTop: 56 }} aria-label="Evidence">
+        <section className="cm-sec cm-sec--grid" style={{ paddingTop: 36 }} aria-label="Evidence">
           <div className="cm-wrap" style={{ display: 'grid', gap: 28 }}>
+            <section className="cm-card cm-card__pad cm-jproof" aria-labelledby="j-proof">
+              <div className="cm-jproof__head">
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <div className="cm-row" style={{ gap: 8 }}><Tag kind="RECORDED">Mainnet, 16 Dec 2026</Tag><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>Blocks {PROOF_FIRST}–{PROOF_LAST}</span></div>
+                  <h2 id="j-proof" className="cm-display cm-h3" style={{ margin: 0 }}>The thief had the real key and sealed first. The owner won.</h2>
+                  <p className="cm-muted" style={{ margin: 0 }}>1.5 real GNOT at stake. {PROOF_DISCLOSURE}</p>
+                </div>
+                <ProofStamp />
+              </div>
+              <ProofTimeline compact />
+              <p className="cm-proof-links" style={{ margin: 0 }}>
+                <a href={PROOF_ACCOUNT_URL} target="_blank" rel="noreferrer noopener">The account on gno.land<ExternalLink size={13} aria-hidden /></a>
+                <a href={PROOF_OUTFLOW_URL} target="_blank" rel="noreferrer noopener">The voided request on gno.land<ExternalLink size={13} aria-hidden /></a>
+              </p>
+            </section>
+
+            <div className="cm-jfacts">
+              <section className="cm-card cm-card__pad" style={{ display: 'grid', gap: 12, alignContent: 'start' }} aria-labelledby="j-verify">
+                <h2 id="j-verify" style={{ margin: 0, font: '650 19px/1.3 var(--cm-body)' }}>One command checks all of it</h2>
+                <Code text="node tools/verify/verify.mjs" />
+                <p className="cm-muted" style={{ margin: 0 }}>Node 18+, no install, read-only. Last run, 17 Dec 2026: <b className="cm-ink">60 PASS, 0 FAIL</b>, 1 WAIT (a test account whose key seal turns final at block 2,342,696). <Tag kind="RECORDED" /></p>
+              </section>
+              <section className="cm-card cm-card__pad cm-jstats" aria-labelledby="j-tests">
+                <h2 id="j-tests" style={{ margin: 0, font: '650 19px/1.3 var(--cm-body)' }}>Tests and mutation score</h2>
+                <dl>
+                  <div><dt>Tests passing</dt><dd>398</dd><span>240 Gno, 54 Go, 104 web</span></div>
+                  <div><dt>Mutants run</dt><dd>930</dd><span>nine packages, none sampled</span></div>
+                  <div><dt>Mutation score</dt><dd>99.7%</dd><span>866 of 869 killed</span></div>
+                </dl>
+              </section>
+            </div>
             <ol className="cm-grid cm-grid--2" style={{ listStyle: 'none', padding: 0, margin: 0, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 18rem), 1fr))' }}>
               {STOPS.map(([h, p, l, to], i) => (
                 <li key={h} className="cm-card cm-card__pad" style={{ display: 'grid', gap: 8, alignContent: 'start' }}>
@@ -94,6 +123,15 @@ export default function Judges() {
                 </li>
               ))}
             </ol>
+
+            <section className="cm-jlive" aria-labelledby="j-live">
+              <div style={{ display: 'grid', gap: 10, alignContent: 'start' }}>
+                <h2 id="j-live" style={{ margin: 0, font: '650 19px/1.3 var(--cm-body)' }}>Checks running in your browser</h2>
+                <p className="cm-muted" style={{ margin: 0 }}>These read the chain you pick and rebuild the one-time keys of a public test phrase.</p>
+                <div className="cm-row"><NetSwitch net={net} setNet={setNet} /><span className="cm-muted">Reading {NETWORKS[net].label}</span></div>
+              </div>
+              <LiveReceipt />
+            </section>
 
             <div id="j-tabs" style={{ scrollMarginTop: 100 }}>
               <nav className="cm-subtabs" aria-label="Evidence">

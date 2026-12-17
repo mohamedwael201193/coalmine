@@ -10,8 +10,10 @@ import { useNet } from '../NetContext';
 import type { useLive } from './useLive';
 import { Backdrop, OptionalArt } from '../fx/Backdrop';
 import { HEX } from '../fx/palette';
-import { CanaryFig } from '../figures/CanaryFig';
-import { ThievesTable } from '../../app/pages/Activity';
+import { ThievesTable, type RecordedVoid } from '../../app/pages/Activity';
+import { PROOF_ACCOUNT, PROOF_OUTFLOW_URL, PROOF_THIEF_DEST } from './mainnetProof';
+
+const MAINNET_VOID: RecordedVoid[] = [{ block: '2,321,942', caller: PROOF_ACCOUNT, to: PROOF_THIEF_DEST, amount: '1.5 GNOT', verdict: 'Thief sealed first; voided at block 2,321,953, 0 paid', href: PROOF_OUTFLOW_URL }];
 
 type Live = ReturnType<typeof useLive>;
 
@@ -31,10 +33,10 @@ export function Now({ live }: { live: Live }) {
         </div>
         <div className="cm-figs">
           <Reveal className="cm-card cm-card__pad cm-fig">
-            <Tag kind={live.heightSource} />
-            <span className="cm-fig__n">{live.height ? <Count to={live.height} /> : '\u2026'}</span>
+            {live.height ? <Tag kind="LIVE" /> : <Tag kind="WAIT">Syncing…</Tag>}
+            <span className={`cm-fig__n cm-num ${live.height ? '' : 'cm-fig__n--word'}`}>{live.height ? live.height.toLocaleString('en-US') : 'Syncing…'}</span>
             <span className="cm-fig__k">Latest block</span>
-            <p className="cm-fig__s">{live.heightSource === 'LIVE' ? `${live.chainId}, polled every 15 s` : `Recorded ${live.snapshotAt.slice(0, 10)}`}</p>
+            <p className="cm-fig__s">{live.height ? `${live.chainId}, polled every 15 s` : `Reading ${NETWORKS[net].label} now`}</p>
           </Reveal>
           <Reveal className="cm-card cm-card__pad cm-fig" delay={0.06}>
             <Tag kind={live.realmsKnown ? 'LIVE' : 'WAIT'}>{live.realmsKnown ? 'Live' : 'Checking'}</Tag>
@@ -79,8 +81,9 @@ export function Thieves({ live }: { live: Live }) {
           {q.isLoading && <div className="cm-ledger__empty"><Skeleton h={18} /><Skeleton h={18} w="70%" /></div>}
           {q.isError && <div className="cm-ledger__empty"><b>The RPC did not answer.</b><span>{NETWORKS[net].rpc} is retried every 15 seconds.</span></div>}
           {q.data?.state === 'not-deployed' && <div className="cm-ledger__empty"><b>coalvault is not on {NETWORKS[net].label} yet.</b><span>The first refused thief gets the first line. This fills in by itself when the vault is deployed. Nothing is shown in its place.</span></div>}
-          {q.data?.state === 'ok' && rows.length === 0 && <div className="cm-ledger__empty"><b>No thieves yet.</b><span>The first one gets the first line.</span></div>}
-          {rows.length > 0 && <ThievesTable rows={rows} />}
+          {q.data?.state === 'ok' && rows.length === 0 && net !== 'mainnet' && <div className="cm-ledger__empty"><b>No thieves yet.</b><span>The first one gets the first line.</span></div>}
+          {(rows.length > 0 || net === 'mainnet') && <ThievesTable rows={rows} recorded={net === 'mainnet' ? MAINNET_VOID : undefined} />}
+          {net === 'mainnet' && <p className="cm-ledger__note"><b>Refused</b>: the account was sealed, so the vault said no. <b>Voided</b>: the thief sealed first and asked; the owner's seed proof then threw that seal out, and the request closed with 0 paid.</p>}
         </div>
       </div>
     </section>
@@ -105,9 +108,13 @@ export function Canary({ live }: { live: Live }) {
           </div>
         </div>
         <div className="cm-canary">
-          <Reveal className="cm-canary__fig">
-            <CanaryFig n={2} tag={<Tag kind="ILLUSTRATION" />}
-              status={v ? (v.demonstrated ? `Signed for at block ${v.tripHeight}` : 'Never signed for, read from chain') : 'Nobody holds this key'} />
+          <Reveal className="cm-card cm-card__pad cm-alarm">
+            <div className="cm-out__top" style={{ marginBottom: 14 }}><h3 className="cm-display cm-h3">How the alarm works</h3><Tag kind="ILLUSTRATION">How it works</Tag></div>
+            <ol className="cm-alarm__steps">
+              <li><b>Nobody holds the key.</b> The canary account was made so that no one knows its private key.</li>
+              <li><b>Anyone can add to the bounty.</b> The coins wait in escrow for whoever can sign for the account.</li>
+              <li><b>A signature means the curve broke.</b> Whoever signs collects the bounty, and the same signature raises the production vault's alarm on that block.</li>
+            </ol>
           </Reveal>
           <Reveal className="cm-card cm-card__pad" delay={0.08}>
             <div className="cm-out__top" style={{ marginBottom: 18 }}><h3 className="cm-display cm-h3">The canary realm</h3>{v ? <Tag kind="LIVE" /> : <Tag kind="WAIT">{c?.state === 'not-deployed' ? 'Not deployed' : 'Checking'}</Tag>}</div>

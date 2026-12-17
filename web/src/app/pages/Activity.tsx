@@ -15,23 +15,61 @@ export function verdictLabel(t: Thief): string {
   return t.kind === 'provisional' ? 'Sealed (not final yet), refused' : t.kind === 'sealed' ? 'Sealed account, refused' : t.kind === 'tripped' ? 'Vault tripped, refused' : t.verdict || 'Refused';
 }
 
-export function ThievesTable({ rows }: { rows: Thief[] }) {
+/** A row the live Hall of Thieves does not hold: a request that was voided, not refused (gno/MAINNET.md). */
+export interface RecordedVoid { block: string; caller: string; to: string; amount: string; verdict: string; href: string }
+
+export function ThievesTable({ rows, recorded }: { rows: Thief[]; recorded?: RecordedVoid[] }) {
+  const key = (t: Thief, i: number) => `${t.seq ?? i}-${t.caller}`;
+  const amt = (t: Thief) => (t.amountUgnot !== undefined ? `${ugnotToGnot(t.amountUgnot)} GNOT` : 'Not shown');
   return (
-    <div className="cm-scroll-x">
-      <table className="cm-table">
+    <div className="cm-thieves">
+      <table className="cm-table cm-thieves__table">
+        <colgroup><col className="cm-thieves__c-block" /><col className="cm-thieves__c-addr" /><col /><col className="cm-thieves__c-addr" /><col className="cm-thieves__c-amt" /></colgroup>
         <thead><tr><th scope="col">Block</th><th scope="col">Who signed</th><th scope="col">What the vault said</th><th scope="col">Sent to</th><th scope="col">Asked for</th></tr></thead>
         <tbody>
           {rows.map((t, i) => (
-            <tr key={`${t.seq ?? i}-${t.caller}`}>
+            <tr key={key(t, i)}>
               <td className="cm-num">{t.height?.toLocaleString('en-US') ?? 'Not shown'}</td>
-              <td className="cm-mono">{shorten(t.caller, 10, 6)}</td>
+              <td className="cm-mono" title={t.caller}>{shorten(t.caller, 7, 4)}</td>
               <td><span className="cm-verdict cm-verdict--held">{verdictLabel(t)}</span></td>
-              <td className="cm-mono">{t.to ? shorten(t.to, 8, 6) : 'Not shown'}</td>
-              <td className="cm-mono">{t.amountUgnot !== undefined ? `${ugnotToGnot(t.amountUgnot)} GNOT` : 'Not shown'}</td>
+              <td className="cm-mono" title={t.to}>{t.to ? shorten(t.to, 7, 4) : 'Not shown'}</td>
+              <td className="cm-mono">{amt(t)}</td>
+            </tr>
+          ))}
+          {recorded?.map((r) => (
+            <tr key={'rec-' + r.block} className="cm-thieves__rec">
+              <td className="cm-num">{r.block}</td>
+              <td className="cm-mono" title={r.caller}>{shorten(r.caller, 7, 4)}</td>
+              <td><span className="cm-thieves__vrow"><span className="cm-verdict cm-verdict--void">Voided</span><Tag kind="RECORDED" /></span><a className="cm-thieves__src" href={r.href} target="_blank" rel="noreferrer noopener">{r.verdict}</a></td>
+              <td className="cm-mono" title={r.to}>{shorten(r.to, 7, 4)}</td>
+              <td className="cm-mono">{r.amount}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      <ul className="cm-thieves__cards">
+        {rows.map((t, i) => (
+          <li key={key(t, i)}>
+            <div className="cm-thieves__top"><span className="cm-verdict cm-verdict--held">{verdictLabel(t)}</span><span className="cm-num">Block {t.height?.toLocaleString('en-US') ?? 'not shown'}</span></div>
+            <dl>
+              <dt>Who signed</dt><dd className="cm-mono">{shorten(t.caller, 10, 6)}</dd>
+              <dt>Sent to</dt><dd className="cm-mono">{t.to ? shorten(t.to, 8, 6) : 'Not shown'}</dd>
+              <dt>Asked for</dt><dd className="cm-mono">{amt(t)}</dd>
+            </dl>
+          </li>
+        ))}
+        {recorded?.map((r) => (
+          <li key={'rec-' + r.block} className="cm-thieves__rec">
+            <div className="cm-thieves__top"><span className="cm-verdict cm-verdict--void">Voided</span><Tag kind="RECORDED" /><span className="cm-num">Block {r.block}</span></div>
+            <dl>
+              <dt>Who signed</dt><dd className="cm-mono">{shorten(r.caller, 10, 6)}</dd>
+              <dt>Sent to</dt><dd className="cm-mono">{shorten(r.to, 8, 6)}</dd>
+              <dt>Asked for</dt><dd className="cm-mono">{r.amount}</dd>
+            </dl>
+            <a className="cm-thieves__src" href={r.href} target="_blank" rel="noreferrer noopener">{r.verdict}</a>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

@@ -59,7 +59,7 @@ export default function Seal() {
     <>
       <PageHead
         title="Seal your account"
-        sub="Put coins in the Coalmine vault and seal your account with one transaction. From then on your wallet key alone cannot take them out, not for a thief and not for a quantum computer. If a thief seals first, your seed phrase takes the account back."
+        sub="Seal your account with one transaction, then put coins in the Coalmine vault. From then on your wallet key alone cannot take them out, not for a thief and not for a quantum computer. If a thief seals first, your seed phrase takes the account back."
         aside={<Link className="cm-btn cm-btn--sm" to="/practice">Practice first, no wallet</Link>}
       />
 
@@ -67,12 +67,16 @@ export default function Seal() {
         <div className="cm-card__h"><h2 id="sl-what">What a seal does</h2></div>
         <div className="cm-card__pad cm-act">
           <ul className="cm-steps-list">
-            <li><b>Never export or share your xpub</b> (the extended public key some wallets offer as a watch-only export). With your key and your xpub, a thief could make the same seed proof you can.</li>
+            <li><b>A seal is a second lock on your vault coins.</b> After it, your wallet key alone cannot move them out; only your 24 new recovery words can.</li>
             <li><b>It protects coins in vaults that check coalseal</b>, such as the Coalmine vault. It does not protect coins left in your wallet.</li>
-            <li>After the seal, a thief who has your account key can no longer take those coins out. Only a signature from your 24 recovery words can.</li>
             <li>It becomes <b>final after {win.K.toLocaleString('en-US')} blocks</b> ({blocksToWords(win.K, secs)}). Until then, if a thief sealed your account first, your wallet seed phrase can still take it back. After that nothing can change it.</li>
             <li>It is <b>not audited</b>. Try it with the practice run first.</li>
+            <li><b>Order:</b> seal first, then put coins in the vault. The vault page on gno.land lists the deposit first; either order works, but sealing first means a deposit never sits unprotected.</li>
           </ul>
+          <details className="cm-more">
+            <summary>Safety note: never share your xpub</summary>
+            <p>Some wallets offer an extended public key (xpub) as a watch-only export. Never export or share it. With your account key and your xpub, a thief could make the same seed proof you can.</p>
+          </details>
         </div>
       </section>
 
@@ -126,12 +130,12 @@ export default function Seal() {
 
       {!sealed && (
         <section className="cm-card cm-gap" aria-labelledby="sl-go">
-          <div className="cm-card__h"><h2 id="sl-go">2. Seal</h2><span className="cm-mono cm-muted" style={{ fontSize: 14 }}>coalseal.SealWithKey()</span></div>
+          <div className="cm-card__h"><h2 id="sl-go">2. Seal</h2></div>
           <div className="cm-card__pad cm-act">
             <div className="cm-sunk" role="group" aria-labelledby="sl-cost">
               <h3 id="sl-cost" style={{ margin: '0 0 8px', font: '650 17px var(--cm-body)' }}>What it costs and what changes</h3>
               <ul className="cm-steps-list" style={{ margin: 0 }}>
-                <li><b>Cost:</b> about 1.6 GNOT as a storage deposit, plus about {(calls.gasFeeFor(calls.GAS.key) / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 2 })} GNOT in fees. The deposit is not returned, because nothing removes a seal.</li>
+                <li><b>Cost:</b> about 1.6 GNOT as a storage deposit, plus a network fee of about {(calls.gasFeeFor(calls.GAS.key) / 1_000_000).toLocaleString('en-US', { maximumFractionDigits: 2 })} GNOT (the app sets a safe gas limit; a seal uses 10M to 24M gas). The deposit is not returned, because nothing removes a seal.</li>
                 <li><b>From that moment</b>, withdrawals from the vault with your wallet key stop.</li>
                 <li><b>For {blocksToWords(win.K, secs)}</b> ({win.K.toLocaleString('en-US')} blocks on {NETWORKS[net].label}) nobody can withdraw, you included.</li>
                 <li><b>After that</b>, only your 24 recovery words can.</li>

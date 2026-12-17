@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowDown, ArrowRight, ExternalLink } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { NETWORKS } from '../../chain/networks';
 import { Count, Rise, Tag } from '../bits';
@@ -7,6 +7,7 @@ import { KeyPlate } from './KeyPlate';
 import { Backdrop, OptionalArt } from '../fx/Backdrop';
 import { HEX } from '../fx/palette';
 import type { useLive } from './useLive';
+import { PROOF_ACCOUNT_URL, PROOF_FIRST, PROOF_LAST } from './mainnetProof';
 
 export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
   const { net } = useNet();
@@ -27,14 +28,24 @@ export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
       <div className="cm-wrap cm-hero__grid">
         <div className="cm-hero__copy">
           <Rise as="h1" id="hero-h" immediate className="cm-display" text={'If your key leaks,\nsealed coins stay.'} />
-          <p className="cm-hero__sub">Put coins in the Coalmine vault and seal your account with one transaction. From then on your wallet key alone cannot take them out, not for a thief and not for a quantum computer. If a thief seals first, your seed phrase takes the account back.</p>
+          <a className="cm-proofstrip" href={PROOF_ACCOUNT_URL} target="_blank" rel="noreferrer noopener" aria-label="Live on gno.land Mainnet: open the proof account on gno.land">
+            <span className="cm-proofstrip__live"><i className="cm-pulse" aria-hidden />Live on gno.land Mainnet (gnoland-1)</span>
+            <span className="cm-proofstrip__facts">
+              <span><b>1.5 real GNOT</b> at stake</span>
+              <span>Thief had the real key, sealed first, <b className="cm-proofstrip__zero">got 0 GNOT</b></span>
+              <span className="cm-mono">Blocks {PROOF_FIRST}–{PROOF_LAST}</span>
+            </span>
+            <span className="cm-proofstrip__go">See it on gno.land<ExternalLink size={13} aria-hidden /></span>
+          </a>
+          <p className="cm-hero__sub">Seal your account with one transaction. From then on your wallet key alone cannot take your vault coins out, not for a thief and not for a quantum computer. If a thief seals first, your seed phrase takes the account back.</p>
           <div className="cm-hero__doors">
-            <Link className="cm-btn cm-btn--primary" to="/practice"><span>Watch a theft get refused, no wallet</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
-            <Link className="cm-btn" to="/app/seal">Seal an account</Link>
+            <a className="cm-btn cm-btn--primary" href="#mainnet-proof"><span>See the Mainnet Proof</span><ArrowDown size={18} className="cm-go" aria-hidden /></a>
+            <Link className="cm-btn" to="/practice"><span>Try No-Wallet Practice (Onyx Testnet)</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
           </div>
           <div className="cm-hero__status">
-            <Tag kind={live.heightSource} title={live.heightSource === 'RECORDED' ? `Snapshot ${live.snapshotAt}` : 'Read from the RPC just now'} />
-            <span><b>{NETWORKS[net].label}</b>, block {live.height ? <b className="cm-num">{live.height.toLocaleString('en-US')}</b> : '…'}</span>
+            {live.heightSource === 'LIVE' && live.height
+              ? <><Tag kind="LIVE" title="Read from the RPC just now" /><span><b>{NETWORKS[net].label}</b>, block <b className="cm-num">{live.height.toLocaleString('en-US')}</b></span></>
+              : <><Tag kind="WAIT">Syncing…</Tag><span><b>{NETWORKS[net].label}</b>, reading the latest block</span></>}
           </div>
         </div>
         <div className="cm-hero__visual"><KeyPlate refused={refused} /></div>

@@ -5,7 +5,7 @@ Every claim here can be checked in a few minutes. Network: gno.land mainnet `gno
 ## One minute
 
 1. Run `node tools/verify/verify.mjs` (Node 18+, no install, read-only). It checks the source on chain, every mainnet transaction in [gno/MAINNET.md](gno/MAINNET.md), and that the thief's destination holds nothing. A `meaning` section also reads the live state through `vm/qeval` and `vm/qrender` (outflow 1 void and unpaid, the four seals and their kinds, account 3 at epoch 1, 64 registered keys, canary escrow of at least 10 GNOT and not demonstrated, the vault fully backed); a seal that is not final yet shows as WAIT, not FAIL.
-2. Open the [practice page](https://coalmine-drab.vercel.app/practice). No wallet; about 5 minutes. You play the thief and the owner on a test chain.
+2. Open the [practice page](https://coalmine-drab.vercel.app/practice). No wallet; about 3 to 4 minutes. You play the thief and the owner on a test chain.
 3. Read the [Hall of Thieves](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:thieves) on mainnet: the refused requests are on chain.
 
 ## The mainnet proof
@@ -34,7 +34,7 @@ The verifier looks each of these up by hash on `rpc.gno.land`. The thief's desti
 - A tested integration kit for other realms (a 23-line consumer that runs against the local registry, and a prompt to paste to an AI coding assistant): [INTEGRATE.md](INTEGRATE.md).
 
 **User appeal (20)**
-- One transaction seals an account; the seed phrase is never typed into the site. [Practice page](https://coalmine-drab.vercel.app/practice), no wallet, about 5 minutes.
+- One transaction seals an account; the seed phrase is never typed into the site. [Practice page](https://coalmine-drab.vercel.app/practice), no wallet, about 3 to 4 minutes.
 - A Hall of Thieves that names refused callers: [mainnet page](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalvault:thieves).
 - Single-file [offline page](web/public/coalmine-offline.html) for people who do not want to trust the site with their recovery words.
 - Costs are stated up front, including the ones that sting: [README, Cost](README.md#cost-measured), [SECURITY.md](SECURITY.md).
@@ -49,11 +49,11 @@ The verifier looks each of these up by hash on `rpc.gno.land`. The thief's desti
 - Every mainnet transaction, with gas: [gno/MAINNET.md](gno/MAINNET.md). 39 testnet transactions including the attacks we tried: [gno/V4_LIVE_TEST.md](gno/V4_LIVE_TEST.md).
 - Verifier: `node tools/verify/verify.mjs [--net onyx]`. Judges page in the app: https://coalmine-drab.vercel.app/judges.
 
-## Verifier, last run (16 December 2026)
+## Verifier, last run (17 December 2026)
 
 ```
 node tools/verify/verify.mjs            SUMMARY mainnet: 60 PASS, 0 FAIL, 0 SKIP, 1 WAIT
-node tools/verify/verify.mjs --net onyx SUMMARY onyx: 10 PASS, 0 FAIL, 2 SKIP
+node tools/verify/verify.mjs --net onyx SUMMARY onyx: 10 PASS, 0 FAIL, 3 SKIP
 ```
 
 The 2 skips on Onyx are the mainnet transaction table and the mainnet thief address. Exit code is 1 on any FAIL.

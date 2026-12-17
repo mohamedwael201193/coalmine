@@ -75,7 +75,7 @@ export function CommitState({ h }: { h: string }) {
   );
 }
 
-/** Live seal state of one address: who sealed it, when, how it ends. Used on the Seal, Vault, Renew and Take back pages. */
+/** Live seal state of one address: who sealed it, when, how it ends. Used on the Seal, Vault, Renew and Rescue pages. */
 export function SealState({ address, compact, children }: { address: string; compact?: boolean; children?: ReactNode }) {
   const { net } = useNet();
   const ok = GNO_ADDR_RE.test(address);

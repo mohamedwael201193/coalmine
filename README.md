@@ -23,7 +23,7 @@ Put coins in the Coalmine vault and seal your gno.land account to a second set o
 | | |
 |---|---|
 | Live app | https://coalmine-drab.vercel.app |
-| Try it with no wallet, about 5 minutes | https://coalmine-drab.vercel.app/practice |
+| Try it with no wallet, about 3 to 4 minutes | https://coalmine-drab.vercel.app/practice |
 | Page for judges | https://coalmine-drab.vercel.app/judges |
 | Check every claim | [JUDGES.md](JUDGES.md) |
 | Verifier | [`node tools/verify/verify.mjs`](tools/verify/verify.mjs) (Node 18+, no install, read-only; `--net onyx` for testnet) |
@@ -150,7 +150,7 @@ Taken from the live site on 17 December 2026.
 
 ## Use it
 
-- **Practice with no wallet** (testnet, about 5 minutes): https://coalmine-drab.vercel.app/practice. You play the thief and the owner. The relayer sends a few test GNOT to a throwaway account; it refuses mainnet.
+- **Practice with no wallet** (testnet, about 3 to 4 minutes): https://coalmine-drab.vercel.app/practice. You play the thief and the owner. The relayer sends a few test GNOT to a throwaway account; it refuses mainnet.
 - **Seal with Adena**: https://coalmine-drab.vercel.app/app/seal. One transaction; the site makes your 24 recovery words in the browser. If you would rather not, use the single-file [offline page](web/public/coalmine-offline.html): disconnect, then use that.
 - **Rescue** (a thief sealed first): https://coalmine-drab.vercel.app/app/rescue, or the Go tool in [tools/rescue](tools/rescue/README.md), which runs the whole flow from a terminal, offline until it sends. No website, ours included, sees your seed.
 - **Renew keys** (`Rotate`): https://coalmine-drab.vercel.app/app/renew
@@ -192,7 +192,7 @@ The signed message names the chain, the registry, the calling realm, the account
 | Rotate | 36M | 1.7 GNOT |
 | Register 1 / 64 / 128 keys | 30M / 223M / 419M | 0.45 / 1.26 / 2.2 GNOT |
 
-At 1 ugnot per 1,000 gas a seal costs about 0.02 GNOT in fees. The deposit is the chain's price for the bytes it stores. A seal stores about 15,700 bytes and nothing removes a seal, so treat the deposit as spent (the `coalseal` page on chain calls it "refundable-style" and "a few hundred bytes"; that text is wrong and, on mainnet, permanent).
+At 1 ugnot per 1,000 gas, the gas a seal uses is worth about 0.02 GNOT; the web app sets a 45M gas limit, so its fee is about 0.05 GNOT. The deposit is the chain's price for the bytes it stores. A seal stores about 15,700 bytes and nothing removes a seal, so treat the deposit as spent (the `coalseal` page on chain calls it "refundable-style" and "a few hundred bytes"; that text is wrong and, on mainnet, permanent).
 
 `coalkeys`, measured on Onyx with one one-time key each ([gno/SPEC_KEYS.md](gno/SPEC_KEYS.md)):
 
