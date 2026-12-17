@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { connectAdena, restoreAdena, restoreWithin, doCall, doSend, hasAdena, type CallResult, type WalletSession } from '../chain/adena';
+import { connectAdena, restoreAdena, restoreWithin, doCall, doSend, hasAdena, adenaChainId, type CallResult, type WalletSession } from '../chain/adena';
 import type { CallSpec } from '../chain/calls';
 import { useNet } from '../ui/NetContext';
 
@@ -20,6 +20,8 @@ interface Ctx {
   /** A plain GNOT transfer signed in Adena. */
   sendCoins: (to: string, ugnot: bigint) => Promise<CallResult>;
   installed: boolean;
+  /** Chain id Adena reports right now (for example gnoland-1), or null. */
+  adenaChain: string | null;
 }
 
 const C = createContext<Ctx | null>(null);
@@ -31,6 +33,18 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   // Adena injects window.adena after the page has rendered, so detect it reactively.
   const [installed, setInstalled] = useState<boolean>(hasAdena());
+  // The chain Adena itself is on, re-read every few seconds, so a switch made inside Adena is noticed.
+  const [adenaChain, setAdenaChain] = useState<string | null>(null);
+  useEffect(() => {
+    if (!installed) return;
+    let live = true;
+    const read = () => { void adenaChainId().then((c) => { if (live) setAdenaChain(c); }); };
+    read();
+    const t = window.setInterval(read, 3000);
+    window.addEventListener('focus', read);
+    document.addEventListener('visibilitychange', read);
+    return () => { live = false; window.clearInterval(t); window.removeEventListener('focus', read); document.removeEventListener('visibilitychange', read); };
+  }, [installed, session]);
   // Set once the silent restore has answered, or the RESTORE_MS bound has passed.
   const [checked, setChecked] = useState(false);
   useEffect(() => {
@@ -73,8 +87,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const restoring = !checked && !session;
   const v = useMemo(
-    () => ({ session, connecting, restoring, error, connect, disconnect, send, sendCoins, installed }),
-    [session, installed, connecting, restoring, error, connect, disconnect, send, sendCoins],
+    () => ({ session, connecting, restoring, error, connect, disconnect, send, sendCoins, installed, adenaChain }),
+    [session, installed, connecting, restoring, error, connect, disconnect, send, sendCoins, adenaChain],
   );
   return <C.Provider value={v}>{children}</C.Provider>;
 }

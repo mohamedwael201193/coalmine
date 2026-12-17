@@ -154,6 +154,8 @@ export function evalValues(t: string): string[] {
   for (const raw of t.split('\n')) {
     const line = raw.trim();
     if (!line) continue;
+    // An empty string is printed without quotes: ( string).
+    if (/^\(\s*string\)$/.test(line)) { out.push(''); continue; }
     const s = /^\("([\s\S]*)" string\)$/.exec(line);
     if (s) { try { out.push(JSON.parse(`"${s[1]}"`)); } catch { out.push(s[1]); } continue; }
     const n = /^\((-?\d+)(?: [a-z0-9]+)?\)$/.exec(line);
@@ -190,10 +192,13 @@ export async function sealStateWith(q: (expr: string) => Promise<string>, addr: 
     q(`SealInfo("${addr}")`), q(`Roots("${addr}")`), q(`Epoch("${addr}")`), q(`LeafMask("${addr}")`), q(`NextLeaf("${addr}")`),
   ]);
   const i = evalValues(info), r = evalValues(roots);
-  const kind = i[0] ?? '';
+  // A seal always has a known kind and a bind height above 0. Anything else (empty kind, block 0) is "not sealed".
+  const rawKind = (i[0] ?? '').trim();
+  const bound = /^(key|xpub|ancestor)$/.test(rawKind) && Number(i[1] ?? 0) > 0;
+  const kind = bound ? rawKind : '';
   return {
-    bound: kind !== '', kind, bindHeight: Number(i[1] ?? 0), finalHeight: Number(i[2] ?? 0), final: i[3] === 'true',
-    rootSha: r[0] ?? '', rootKec: r[1] ?? '', epoch: Number(evalValues(epoch)[0] ?? 0), leafMask: BigInt(evalValues(mask)[0] ?? '0'),
+    bound, kind, bindHeight: Number(i[1] ?? 0), finalHeight: Number(i[2] ?? 0), final: i[3] === 'true',
+    rootSha: bound ? r[0] ?? '' : '', rootKec: bound ? r[1] ?? '' : '', epoch: Number(evalValues(epoch)[0] ?? 0), leafMask: BigInt(evalValues(mask)[0] ?? '0'),
     nextLeaf: Number(evalValues(next)[0] ?? -1),
   };
 }

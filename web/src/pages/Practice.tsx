@@ -108,7 +108,8 @@ export default function Practice() {
   const cfg = useMemo(() => ({ rpc: TESTNET.rpc, namespace: NAMESPACE, relayerUrl: RELAYER_URL }), []);
   const [showSeed, setShowSeed] = useState(false);
   const [params] = useSearchParams();
-  const [pick, setPick] = useState<Scenario>(() => storyFrom(params.get('story')) ?? 'first');
+  const asked = storyFrom(params.get('story'));
+  const [pick, setPick] = useState<Scenario>(() => asked ?? 'first');
 
   useEffect(() => { document.title = 'Practice sealing | Coalmine'; }, []);
   useEffect(() => {
@@ -197,6 +198,15 @@ export default function Practice() {
 
             {r && s && (
               <>
+                {asked && asked !== s.scenario && !done && (
+                  <Notice role="status">
+                    <b>You opened the story &ldquo;{SCENARIO[asked].name}&rdquo;, but a run of &ldquo;{SCENARIO[s.scenario].name}&rdquo; is still in progress in this tab.</b>
+                    <div className="cm-act__go" style={{ marginTop: 10 }}>
+                      <button type="button" className="cm-btn cm-btn--primary cm-btn--sm" onClick={() => { r.cancel(); r.reset(asked); setShowSeed(false); runner.current = null; setPick(asked); tick(); }}>Start &ldquo;{SCENARIO[asked].name}&rdquo; with a new account</button>
+                      <span className="cm-muted">Or keep going with &ldquo;{SCENARIO[s.scenario].name}&rdquo; below.</span>
+                    </div>
+                  </Notice>
+                )}
                 <section className="cm-card" aria-labelledby="pr-acct">
                   <div className="cm-card__h"><h2 id="pr-acct">{SCENARIO[s.scenario].name}: your throwaway account</h2><Tag kind="WAIT">test coins only</Tag></div>
                   <div className="cm-card__pad cm-act">
@@ -277,7 +287,7 @@ export default function Practice() {
                 )}
                 <div className="cm-act__go">
                   {!done && ph?.kind === 'idle' && !r.isRunning && <button type="button" className="cm-btn cm-btn--primary" onClick={() => void r.run()}>Continue where you stopped<ArrowRight size={18} aria-hidden className="cm-go" /></button>}
-                  <button type="button" className="cm-btn" onClick={() => { r.reset(); setShowSeed(false); runner.current = null; tick(); }}>{done ? 'Practice again' : 'Start over with a new account'}</button>
+                  <button type="button" className="cm-btn" onClick={() => { r.reset(); setShowSeed(false); runner.current = null; tick(); }}>{done ? 'Practice again' : 'Start over: pick a story and a new account'}</button>
                   {!done && <span className="cm-muted">The old throwaway account and its test coins are left behind.</span>}
                 </div>
                 {s.address && <details className="cm-raw cm-card cm-card__pad"><summary className="cm-label" style={{ cursor: 'pointer' }}>Reproduce this with your own tools</summary><div className="cm-act" style={{ marginTop: 14 }}><Code text={`# every number above comes from these public queries on ${TESTNET.rpc}\nvm/qrender coalseal  account/${s.address}\nvm/qrender coalvault ai/account/${s.address}\nvm/qrender coalvault thieves`} /></div></details>}

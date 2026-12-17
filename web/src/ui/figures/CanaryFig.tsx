@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Box } from './Box';
 import { Figure } from './Figure';
 import { fitView, makeIso } from './iso';
@@ -18,8 +18,19 @@ export function CanaryFig({ n = 2, status, tag }: { n?: number; status: string; 
     setTries((x) => x + 1); setSing((s) => s + 1);
   };
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(); } };
+  // Draw the cage bars in, once, when the figure first scrolls into view.
+  const host = useRef<HTMLDivElement>(null);
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    const el = host.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setDrawn(true); return; }
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setDrawn(true); io.disconnect(); } }, { threshold: 0.3 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const bars = Array.from({ length: 9 }, (_, i) => 15 + i * 15);
   return (
+    <div ref={host} className={`cm-canaryfig ${drawn ? 'is-drawn' : ''}`}>
     <Figure n={n} name="The canary" tag={tag} hint="Press Sign for it" readout={tries ? `${tries} tries, no key exists, still singing` : status}
       actions={[{ label: 'Sign for it', onPress: press, go: true }]}>
       <svg viewBox={VIEW} className="fg__svg" role="group" aria-label="An isometric bird cage on a stand, with a key that tries to sign for the canary account">
@@ -28,17 +39,21 @@ export function CanaryFig({ n = 2, status, tag }: { n?: number; status: string; 
           front={<>
             <path className="fg-detail" d="M20 112 H130" />
             <g className={`fg-bird ${sing ? (sing % 2 ? 'is-sing-a' : 'is-sing-b') : ''}`}>
-              <path className="fg-birdbody" d="M50 108 C44 86 60 70 80 72 C90 58 108 60 110 74 C112 84 104 92 96 94 C98 104 88 112 72 112 Z" />
-              <path className="fg-birdbody" d="M50 108 L30 118 L44 102 Z" />
-              <path className="fg-beak" d="M110 72 l10 3 l-10 4 Z" />
-              <circle className="fg-eye" cx={100} cy={70} r={2.2} />
-              <path className="fg-detail" d="M64 92 C72 100 84 100 90 94" />
+              <ellipse className="fg-birdshadow" cx={76} cy={112.5} rx={30} ry={3} />
+              <path className="fg-birdtail" d="M52 96 L27 113 L34 116 L49 105 L41 118 L48 119 L59 104 Z" />
+              <path className="fg-birdbody" d="M50 104 C42 84 56 68 76 70 C84 56 106 58 108 72 C109 80 104 86 98 89 C102 100 92 112 74 112 C62 112 54 110 50 104 Z" />
+              <path className="fg-birdwing" d="M60 86 C66 80 82 80 88 88 C84 98 68 100 60 94 Z" />
+              <path className="fg-beak" d="M107 70 l11 3.5 l-11 4.5 Z" />
+              <circle className="fg-eye" cx={98} cy={69} r={2.3} />
+              <circle className="fg-eyeh" cx={98.8} cy={68.3} r={0.8} />
+              <path className="fg-birdleg" d="M70 111 v5 M80 111.5 v4.5" />
               <g className="fg-notes"><text x={116} y={52}>♪</text><text x={128} y={38}>♫</text><text x={108} y={30}>♪</text></g>
             </g>
-            {bars.map((x) => <line key={x} className="fg-bar" x1={x} y1={4} x2={x} y2={166} />)}
+            <path className="fg-rail" d="M6 112 H144" />
+            {bars.map((x, i) => <line key={x} className="fg-bar" pathLength={1} style={{ '--b': i } as React.CSSProperties} x1={x} y1={4} x2={x} y2={166} />)}
           </>}
-          side={<>{bars.map((x) => <line key={x} className="fg-bar" x1={x} y1={4} x2={x} y2={166} />)}</>}
-          top={<><circle className="fg-detail" cx={75} cy={75} r={22} /><circle className="fg-detail" cx={75} cy={75} r={4} /></>}
+          side={<>{bars.map((x, i) => <line key={x} className="fg-bar" pathLength={1} style={{ '--b': i } as React.CSSProperties} x1={x} y1={4} x2={x} y2={166} />)}</>}
+          top={<><circle className="fg-ring" cx={75} cy={75} r={22} /><circle className="fg-ring fg-ring--in" cx={75} cy={75} r={4} /></>}
         />
         <g className={`fg-press ${down ? 'is-down' : ''}`} role="button" tabIndex={0} aria-label="Sign for the canary account" onClick={press} onKeyDown={onKey}>
           <Box iso={iso} x={210} y={120} z={12} w={70} d={90} h={40} r={6} cls="fg-key fg-key--go"
@@ -46,5 +61,6 @@ export function CanaryFig({ n = 2, status, tag }: { n?: number; status: string; 
         </g>
       </svg>
     </Figure>
+    </div>
   );
 }

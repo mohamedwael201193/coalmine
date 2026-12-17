@@ -43,6 +43,24 @@ function MainnetNotice() {
   );
 }
 
+/** Adena can be switched to another chain while the app stays on its own. Say so, with one click to follow Adena. */
+function AdenaNetNotice() {
+  const w = useWallet();
+  const { net, setNet } = useNet();
+  const id = w.adenaChain ?? w.session?.chainId ?? null;
+  const adenaNet = id === NETWORKS.mainnet.chainId ? 'mainnet' : id === NETWORKS.testnet.chainId ? 'testnet' : null;
+  if (!w.installed || !adenaNet || adenaNet === net) return null;
+  const name = adenaNet === 'mainnet' ? 'Mainnet' : 'Onyx Testnet';
+  return (
+    <div style={{ marginBottom: 20 }}>
+      <Notice tone="warn" role="status">
+        <b>Adena is on {name} ({id}), but this app is showing {net === 'mainnet' ? 'Mainnet' : 'Onyx Testnet'}.</b> Balances and seals below are read from the app&rsquo;s network, not Adena&rsquo;s.{' '}
+        <button type="button" className="cm-btn cm-btn--sm" onClick={() => setNet(adenaNet)}>Switch app to {name}</button>
+      </Notice>
+    </div>
+  );
+}
+
 function useSection() {
   const { pathname } = useLocation();
   return SECTIONS.slice().reverse().find((s) => (s.match === '/app' ? pathname === '/app' || pathname === '/app/' : pathname.startsWith(s.match))) ?? SECTIONS[0];
@@ -143,6 +161,7 @@ function Shell() {
       <main className="cm-main" id="main">
         <div className="cm-main__inner">
           <MainnetNotice />
+          <AdenaNetNotice />
           {(
           <Suspense fallback={<div className="cm-grid"><Skeleton h={56} w="40%" /><Skeleton h={220} /></div>}>
             <Routes>

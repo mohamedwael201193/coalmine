@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { ArrowDown, ArrowRight } from 'lucide-react';
 import { Rise } from '../bits';
 import { useNet } from '../NetContext';
 import { KeyPlate } from './KeyPlate';
@@ -8,7 +9,7 @@ import type { useLive } from './useLive';
 
 export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
   const { net } = useNet();
-  const label = net === 'testnet' ? 'Onyx testnet' : 'Mainnet';
+  const label = net === 'testnet' ? 'Onyx testnet' : 'Gno.land Mainnet';
   const isLive = live.heightSource === 'LIVE' && !!live.height;
   return (
     <section className="cm-hero" data-dark aria-labelledby="hero-h">
@@ -27,10 +28,12 @@ export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
           <Rise as="h1" id="hero-h" immediate className="cm-display" text={'If your key leaks,\nsealed coins stay.'} />
           <p className="cm-hero__sub">Seal your Gno.land account once. Even a stolen key cannot empty your vault.</p>
           <div className="cm-hero__doors">
-            <a className="cm-btn cm-btn--primary" href="#mainnet-proof">See Mainnet proof</a>
+            <Link className="cm-btn cm-btn--primary" to="/app"><span>Open the app</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link>
             <Link className="cm-btn" to="/practice">Try without a wallet</Link>
           </div>
           <p className="cm-hero__meta">
+            <a className="cm-hero__proof" href="#mainnet-proof">See Mainnet proof <ArrowDown size={15} aria-hidden /></a>
+            <span className="cm-hero__sep" aria-hidden>·</span>
             <i className={isLive ? 'cm-pulse' : 'cm-eyebrow__dot cm-eyebrow__dot--wait'} aria-hidden />
             {isLive
               ? <span>Live · {label} block <b className="cm-num">{live.height!.toLocaleString('en-US')}</b></span>

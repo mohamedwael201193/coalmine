@@ -12,6 +12,7 @@ interface AdenaResponse<T = unknown> {
 interface AdenaApi {
   AddEstablish(name: string): Promise<AdenaResponse>;
   GetAccount(): Promise<AdenaResponse<{ address: string; chainId?: string; name?: string }>>;
+  GetNetwork?(): Promise<AdenaResponse<{ chainId?: string; chainName?: string } | string>>;
   SwitchNetwork(chainId: string): Promise<AdenaResponse>;
   DoContract(req: unknown): Promise<AdenaResponse<{ hash?: string; height?: string }>>;
 }
@@ -24,6 +25,21 @@ declare global {
 
 export function hasAdena(): boolean {
   return typeof window !== 'undefined' && !!window.adena;
+}
+
+/** The chain Adena is on right now, or null when Adena is missing or does not say. Read-only, never opens a popup. */
+export async function adenaChainId(): Promise<string | null> {
+  const a = window.adena;
+  if (!a) return null;
+  try {
+    if (typeof a.GetNetwork === 'function') {
+      const n = await a.GetNetwork();
+      const id = typeof n.data === 'string' ? n.data : n.data?.chainId;
+      if (id) return id;
+    }
+    const acc = await a.GetAccount();
+    return acc.data?.chainId ?? null;
+  } catch { return null; }
 }
 
 export interface WalletSession {

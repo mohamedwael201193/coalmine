@@ -10,6 +10,7 @@ import { useNet } from '../NetContext';
 import type { useLive } from './useLive';
 import { Backdrop, OptionalArt } from '../fx/Backdrop';
 import { HEX } from '../fx/palette';
+import { CanaryFig } from '../figures/CanaryFig';
 import { ThievesTable, type RecordedVoid } from '../../app/pages/Activity';
 import { PROOF_ACCOUNT, PROOF_OUTFLOW_URL, PROOF_THIEF_DEST } from './mainnetProof';
 
@@ -108,13 +109,9 @@ export function Canary({ live }: { live: Live }) {
           </div>
         </div>
         <div className="cm-canary">
-          <Reveal className="cm-card cm-card__pad cm-alarm">
-            <div className="cm-out__top" style={{ marginBottom: 14 }}><h3 className="cm-display cm-h3">How the alarm works</h3><Tag kind="ILLUSTRATION">How it works</Tag></div>
-            <ol className="cm-alarm__steps">
-              <li><b>Nobody holds the key.</b> The canary account was made so that no one knows its private key.</li>
-              <li><b>Anyone can add to the bounty.</b> The coins wait in escrow for whoever can sign for the account.</li>
-              <li><b>A signature means the curve broke.</b> Whoever signs collects the bounty, and the same signature raises the production vault's alarm on that block.</li>
-            </ol>
+          <Reveal className="cm-canary__fig">
+            <CanaryFig n={2} tag={<Tag kind="ILLUSTRATION" />}
+              status={v ? (v.demonstrated ? `Signed for at block ${v.tripHeight}` : 'Never signed for, read from chain') : 'Nobody holds this key'} />
           </Reveal>
           <Reveal className="cm-card cm-card__pad" delay={0.08}>
             <div className="cm-out__top" style={{ marginBottom: 18 }}><h3 className="cm-display cm-h3">The canary realm</h3>{v ? <Tag kind="LIVE" /> : <Tag kind="WAIT">{c?.state === 'not-deployed' ? 'Not deployed' : 'Checking'}</Tag>}</div>

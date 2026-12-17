@@ -97,7 +97,7 @@ export function v3SourceUrl(net: NetId, name: (typeof V3_REALM_NAMES)[number]): 
 }
 
 export function txUrl(net: NetId, hash: string): string {
-  const q = net === 'testnet' ? '?chainId=onyx-1' : '';
+  const q = net === 'testnet' ? '?chainId=onyx-1' : '?chainId=gnoland-1';
   return `${NETWORKS[net].explorer}/transactions/details${q ? q + '&' : '?'}txhash=${encodeURIComponent(hash)}`;
 }
 

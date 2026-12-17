@@ -24,8 +24,8 @@ export function Scenarios() {
           <p className="cm-lead">Your account key is one secret. A seal adds a second lock on the vault, with keys that a quantum computer cannot break. Whoever seals first holds it, and your seed phrase is the court of appeal.</p>
         </div>
         <div className="cm-two">
-          <Reveal className="cm-card cm-card__pad cm-out">
-            <div className="cm-out__top"><h3 className="cm-display cm-h3">You sealed first</h3><Tag kind="LIVE">Testnet practice</Tag></div>
+          <Reveal className="cm-card cm-card__pad cm-out cm-out--link">
+            <div className="cm-out__top"><h3 className="cm-display cm-h3"><Link className="cm-stretch" to="/practice?story=owner">You sealed first</Link></h3><Tag kind="LIVE">Testnet practice</Tag></div>
             <ol className="cm-steps-list">
               <li>You click once in your wallet. The page made 24 new recovery words for you.</li>
               <li>Your key leaks. The thief asks the vault for your coins. The vault says no and writes the thief into the Hall of Thieves.</li>
@@ -33,8 +33,8 @@ export function Scenarios() {
             </ol>
             <p style={{ margin: 0 }}><Link className="cm-btn cm-btn--primary cm-btn--sm" to="/practice?story=owner"><span>Watch it, no wallet</span><ArrowRight size={18} className="cm-go" aria-hidden /></Link></p>
           </Reveal>
-          <Reveal className="cm-card cm-card__pad cm-out" delay={0.08}>
-            <div className="cm-out__top"><h3 className="cm-display cm-h3">The thief sealed first</h3><Tag kind="LIVE">Testnet practice</Tag></div>
+          <Reveal className="cm-card cm-card__pad cm-out cm-out--link" delay={0.08}>
+            <div className="cm-out__top"><h3 className="cm-display cm-h3"><Link className="cm-stretch" to="/practice?story=thief">The thief sealed first</Link></h3><Tag kind="LIVE">Testnet practice</Tag></div>
             <ol className="cm-steps-list">
               <li>Your key leaked before you sealed. The thief seals your account with their own words.</li>
               <li>You prove you hold the wallet's seed phrase, which a key alone cannot do. That proof replaces the thief's seal while it is not final.</li>

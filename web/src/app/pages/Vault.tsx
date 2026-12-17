@@ -63,6 +63,7 @@ function Deposit() {
           <button type="button" className="cm-btn cm-btn--primary" disabled={!g.ok || !ok || tx.busy || (unsealed && !anyway)} onClick={() => tx.review(calls.deposit('vault', ug!, amt))}>Review<ArrowRight size={18} aria-hidden className="cm-go" /></button>
           <GateLine why={g.why} />
         </div>
+        <p className="cm-muted" style={{ margin: 0, fontSize: 14 }}>Gno.land locks a small storage deposit (about 0.32 GNOT) the first time an account writes to the vault. The chain returns it if that storage is ever freed.</p>
         {tx.node}
       </div>
     </section>

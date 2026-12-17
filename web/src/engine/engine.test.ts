@@ -252,6 +252,9 @@ describe('reading the registry', () => {
     expect(chain.evalValues('("key" string)\n(123 int64)\n(150 int64)\n(false bool)')).toEqual(['key', '123', '150', 'false']);
     expect(chain.evalValues('("" string)\n(0 int64)\n(0 int64)\n(false bool)')).toEqual(['', '0', '0', 'false']);
     expect(chain.evalValues('(18446744073709551615 uint64)')).toEqual(['18446744073709551615']);
+    // gno.land prints an empty string result without quotes.
+    expect(chain.evalValues('( string)\n(0 int64)\n(0 int64)\n(false bool)')).toEqual(['', '0', '0', 'false']);
+    expect(chain.evalValues('( string)\n( string)')).toEqual(['', '']);
     expect(chain.evalValues('(-1 int64)')).toEqual(['-1']);
   });
   it('reads the leaf mask', () => {
@@ -293,5 +296,41 @@ describe('texts between site and offline page', () => {
   it('escalate text round trips', () => {
     const e = escalateBundle(k, b.rootSha, b.rootKec, Uint8Array.from({ length: 32 }, () => 0x42));
     expect(decodeEscalate(encodeEscalate(e))).toEqual(e);
+  });
+
+  it('reads an unsealed account as not sealed, even when the empty kind comes back as ( string)', async () => {
+    const answers: Record<string, string> = {
+      SealInfo: '( string)\n(0 int64)\n(0 int64)\n(false bool)',
+      Roots: '( string)\n( string)',
+      Epoch: '(0 uint64)', LeafMask: '(0 uint64)', NextLeaf: '(-1 int64)',
+    };
+    const q = async (e: string) => answers[e.split('(')[0]];
+    const s = await chain.sealStateWith(q, 'g1ae4tram78uupm0zteed05hdq88f49sg52t5a26');
+    expect(s.bound).toBe(false);
+    expect(s.kind).toBe('');
+    expect(s.rootSha).toBe('');
+  });
+
+  it('reads an unsealed account as not sealed when the empty kind comes back as ("")', async () => {
+    const answers: Record<string, string> = {
+      SealInfo: '(\"\" string)\n(0 int64)\n(0 int64)\n(false bool)',
+      Roots: '(\"\" string)\n(\"\" string)',
+      Epoch: '(0 uint64)', LeafMask: '(0 uint64)', NextLeaf: '(-1 int64)',
+    };
+    const s = await chain.sealStateWith(async (e: string) => answers[e.split('(')[0]], 'g1x');
+    expect(s.bound).toBe(false);
+  });
+
+  it('still reads a real seal as sealed', async () => {
+    const answers: Record<string, string> = {
+      SealInfo: '(\"key\" string)\n(2321096 int64)\n(2342696 int64)\n(false bool)',
+      Roots: '(\"aa\" string)\n(\"bb\" string)',
+      Epoch: '(0 uint64)', LeafMask: '(0 uint64)', NextLeaf: '(0 int64)',
+    };
+    const s = await chain.sealStateWith(async (e: string) => answers[e.split('(')[0]], 'g1x');
+    expect(s.bound).toBe(true);
+    expect(s.kind).toBe('key');
+    expect(s.bindHeight).toBe(2321096);
+    expect(s.rootSha).toBe('aa');
   });
 });
