@@ -72,7 +72,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const connect = useCallback(async () => {
     setConnecting(true); setError(null);
-    try { setSession(await connectAdena(net)); } catch (e) { setError((e as Error).message); } finally { setConnecting(false); }
+    try {
+      const { note, ...ses } = await connectAdena(net);
+      setSession(ses);
+      if (note) setError(note);
+    } catch (e) { setError((e as Error).message); } finally { setConnecting(false); }
   }, [net]);
   const disconnect = useCallback(() => setSession(null), []);
   const send = useCallback(async (spec: CallSpec) => {

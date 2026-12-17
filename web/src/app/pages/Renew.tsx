@@ -54,7 +54,7 @@ export default function Renew() {
 
   return (
     <>
-      <PageHead title="Renew your keys" sub="A seal has 63 one-time spend keys. Each signs once. Renewing swaps them for a brand-new set made from new recovery words; key 63 is kept for this, so renewing always works." />
+      <PageHead title="Renew your keys" sub="A seal has 63 one-time spend keys. Each signs once. Renewing swaps them for a brand-new set made from new recovery words; the 64th key is reserved for this, so renewing always works." />
       {!addr ? <div className="cm-card cm-empty"><GateLine why="Signing needs the Adena wallet." /></div> : (
         <>
           <SealState address={addr} />

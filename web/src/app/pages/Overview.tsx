@@ -29,7 +29,7 @@ function Journey() {
   const now = steps.findIndex((x) => !x.done);
   return (
     <section className="cm-card cm-journey" aria-labelledby="j-h" style={{ '--n': steps.length } as React.CSSProperties}>
-      <div className="cm-card__h"><h2 id="j-h">{now < 0 ? 'Done: your key leaks, your coins stay' : `Next: ${steps[now].t.toLowerCase()}`}</h2><span className="cm-muted cm-num">{steps.filter((x) => x.done).length} of {steps.length} done</span></div>
+      <div className="cm-card__h"><h2 id="j-h">{now < 0 ? 'Done: your key leaks, your coins stay' : `Next: ${steps[now].t.charAt(0).toLowerCase()}${steps[now].t.slice(1)}`}</h2><span className="cm-muted cm-num">{steps.filter((x) => x.done).length} of {steps.length} done</span></div>
       <div className="cm-journey__bar" aria-hidden>{steps.map((x, i) => <i key={x.t} className={x.done ? 'is-done' : i === now ? 'is-now' : ''} />)}</div>
       <ol className="cm-journey__steps">
         {steps.map((x, i) => (
@@ -75,7 +75,7 @@ export default function Overview() {
         {(ov) => (
           <>
             <div className="cm-grid cm-grid--stats">
-              <Stat label="Quantum alarm" value={ov.tripped === undefined ? notInRender : ov.tripped ? 'Raised' : 'Quiet'} sub={ov.tripped ? `Raised at block ${ov.tripHeight ?? '?'}: someone signed for the canary` : 'Nobody has broken the canary key; withdrawals pay out normally'} />
+              <Stat label="Quantum alarm" value={ov.tripped === undefined ? notInRender : ov.tripped ? 'Raised' : 'Quiet'} sub={ov.tripped ? `Raised at block ${ov.tripHeight?.toLocaleString('en-US') ?? '?'}: someone signed for the canary` : 'Nobody has broken the canary key; withdrawals pay out normally'} />
               <Stat label="Held by the vault" value={g(ov.bankUgnot)} />
               <Stat label="Waiting to settle" value={g(ov.pendingUgnot)} />
               <Stat label="Fully backed" value={ov.backed === undefined ? notInRender : ov.backed ? 'Yes' : 'No'} sub={ov.liabilitiesUgnot !== undefined ? `Owed ${ugnotToGnot(ov.liabilitiesUgnot)} GNOT` : undefined} />

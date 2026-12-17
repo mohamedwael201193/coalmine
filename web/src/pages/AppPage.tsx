@@ -36,8 +36,9 @@ function MainnetNotice() {
   return (
     <div style={{ marginBottom: 20 }}>
       <Notice role="status">
-        <b>You are on mainnet. These are real GNOT.</b> The realms are not audited. A key seal becomes final after about 24 hours. Practice on testnet first.{' '}
-        <button type="button" className="cm-linkbtn" onClick={() => setNet('testnet')}>Switch to Testnet</button>
+        <b>You are on mainnet. These are real GNOT.</b> The realms are not audited. A key seal becomes final after about 24 hours.{' '}
+        <Link to="/practice">Try the free practice run first &rarr;</Link>{' '}
+        <button type="button" className="cm-linkbtn" onClick={() => setNet('testnet')}>or switch to Testnet</button>
       </Notice>
     </div>
   );

@@ -1,15 +1,16 @@
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'framer-motion';
-import { ArrowRight, Menu, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Brand } from './Brand';
 import { useNet } from './NetContext';
 
 const LINKS: [string, string][] = [
-  ['How it holds', '/#how'],
+  ['How it works', '/#how'],
   ['Hall of Thieves', '/#thieves'],
   ['Try it', '/practice'],
   ['For judges', '/judges'],
+  ['GitHub', 'https://github.com/mohamedwael201193/coalmine'],
 ];
 
 /** Site nav. Transparent over the coal hero, a white pill once the page scrolls. */
@@ -34,7 +35,7 @@ export function Nav({ dark = true }: { dark?: boolean }) {
         <div className="cm-nav__bar">
           <Link to="/" className="cm-nav__home" aria-label="Coalmine, home"><Brand /></Link>
           <nav className="cm-nav__links" aria-label="Site">
-            {LINKS.map(([l, h]) => (h.startsWith('/#') ? <a key={h} href={h}>{l}</a> : <Link key={h} to={h} aria-current={loc.pathname === h ? 'page' : undefined}>{l}</Link>))}
+            {LINKS.map(([l, h]) => (h.startsWith('http') ? <a key={h} href={h} target="_blank" rel="noreferrer noopener" className="cm-nav__ext">{l}<ArrowUpRight size={14} aria-hidden /></a> : h.startsWith('/#') ? <a key={h} href={h}>{l}</a> : <Link key={h} to={h} aria-current={loc.pathname === h ? 'page' : undefined}>{l}</Link>))}
           </nav>
           <div className="cm-nav__end">
             <button type="button" className="cm-nav__net" onClick={() => setNet(net === 'testnet' ? 'mainnet' : 'testnet')} aria-label={`Reading ${net}. Switch to ${net === 'testnet' ? 'mainnet' : 'testnet'}`}>
@@ -57,7 +58,7 @@ export function Nav({ dark = true }: { dark?: boolean }) {
             <nav aria-label="Site">
               {LINKS.map(([l, h], i) => (
                 <motion.div key={h} initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.12 + i * 0.05 }}>
-                  {h.startsWith('/#') ? <a className="cm-menu__link" href={h} onClick={() => setOpen(false)}>{l}</a> : <Link className="cm-menu__link" to={h}>{l}</Link>}
+                  {h.startsWith('http') ? <a className="cm-menu__link" href={h} target="_blank" rel="noreferrer noopener" onClick={() => setOpen(false)}>{l}</a> : h.startsWith('/#') ? <a className="cm-menu__link" href={h} onClick={() => setOpen(false)}>{l}</a> : <Link className="cm-menu__link" to={h}>{l}</Link>}
                 </motion.div>
               ))}
             </nav>

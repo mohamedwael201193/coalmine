@@ -4,7 +4,7 @@ Plain words: what Coalmine protects, from whom, and where it stops. Every number
 
 ## What is protected
 
-Coins held by a realm that asks the registry `coalseal`. Today that means `coalvault`, `coaltips` and `coalkeys`, and any realm of yours that calls `coalseal.IsBound` or `coalseal.Authorize` ([README](README.md#use-it-from-your-realm)).
+Coins held by a realm that asks the registry `coalseal`. Today that means `coalvault`, `coaltips` and `coalkeys`, and any realm of yours that calls `coalseal.IsBound` or `coalseal.Authorize` ([README](README.md#for-realm-authors)).
 
 From whom:
 

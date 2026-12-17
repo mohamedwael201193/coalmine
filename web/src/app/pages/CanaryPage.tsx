@@ -32,7 +32,7 @@ export default function CanaryPage() {
         {(c) => (
           <>
             <div className="cm-grid cm-grid--stats">
-              <Stat label="Status" value={c.demonstrated === undefined ? notInRender : c.demonstrated ? 'Sung' : 'Silent'} sub={c.demonstrated ? `At block ${c.tripHeight ?? '?'}; the production vault is tripped` : 'Nobody has signed for the challenge account'} />
+              <Stat label="Status" value={c.demonstrated === undefined ? notInRender : c.demonstrated ? 'Sung' : 'Silent'} sub={c.demonstrated ? `At block ${c.tripHeight?.toLocaleString('en-US') ?? '?'}; the production vault is tripped` : 'Nobody has signed for the challenge account'} />
               <Stat label="Bounty held" value={c.escrowUgnot === undefined ? notInRender : `${ugnotToGnot(c.escrowUgnot)} GNOT`} sub={c.funders !== undefined ? `From ${c.funders} funder${c.funders === 1 ? '' : 's'}` : undefined} />
               {c.paidOutUgnot !== undefined && <Stat label="Paid out" value={`${ugnotToGnot(c.paidOutUgnot)} GNOT`} sub={c.singer ? `To ${shorten(c.singer, 8, 6)}` : undefined} />}
             </div>

@@ -112,7 +112,7 @@ export function sealWithKey(rootSha: string, rootKec: string, K: number, wait: s
       { k: 'Final after', v: `${K.toLocaleString('en-US')} blocks (${wait})` },
       { k: 'Storage deposit', v: 'about 1.6 GNOT, locked as a storage deposit for the seal state', strong: true },
     ],
-    warning: 'This seals the account that signs it. For the first few hours it is provisional: if a thief with your key sealed it first, your seed phrase can still take it back. From the moment it lands, vaults that check coalseal refuse a normal-key withdrawal from this account.',
+    warning: `This seals the account that signs it. For ${wait} (until it is final) it is provisional: if a thief with your key sealed first, your seed phrase can still take it back. From the moment it lands, vaults that check coalseal refuse a normal-key withdrawal from this account.`,
   };
 }
 

@@ -67,7 +67,7 @@ export function WithdrawPanel({ consumer, addr, seal, balanceUgnot }: { consumer
     } catch (e) { setErr((e as Error).message); }
   };
 
-  if (seal.nextLeaf < 0 || left <= 0) return <Notice tone="err">All spend keys of this seal are used. Renew your keys first (Renew keys page); key 63 is kept for that.</Notice>;
+  if (seal.nextLeaf < 0 || left <= 0) return <Notice tone="err">All spend keys of this seal are used. Renew your keys first (Renew keys page); the 64th key is reserved for that.</Notice>;
   return (
     <div className="cm-act">
       <p style={{ margin: 0 }}>Balance you can withdraw: <b>{ugnotToGnot(balanceUgnot)} GNOT</b>. {left} spend key{left === 1 ? '' : 's'} left.</p>

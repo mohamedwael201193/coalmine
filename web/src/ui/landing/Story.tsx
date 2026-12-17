@@ -2,7 +2,7 @@ import { ArrowRight, ExternalLink, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { txUrl, NAMESPACE } from '../../chain/networks';
 import { Code, Reveal, Rise, Tag } from '../bits';
-import { ACTOR_WORD, PROOF_ACCOUNT_URL, PROOF_DISCLOSURE, PROOF_FIRST, PROOF_LAST, PROOF_OUTFLOW_URL, PROOF_STEPS } from './mainnetProof';
+import { ACCOUNT_CAPTION, ACTOR_WORD, PROOF_ACCOUNT_URL, PROOF_DISCLOSURE, PROOF_FIRST, PROOF_LAST, PROOF_OUTFLOW_URL, PROOF_STEPS } from './mainnetProof';
 
 export const SRC = {
   laws: 'https://github.com/gnolang/gno/blob/master/docs/LAWS.md',
@@ -87,7 +87,7 @@ export function MainnetRun() {
         <div className="cm-sec__head">
           <p className="cm-netchip"><i className="cm-pulse" aria-hidden />Mainnet · gnoland-1 · 16 Dec 2026</p>
           <Rise as="h2" id="run-h" className="cm-display cm-h2" text="The thief went first. The owner won." />
-          <p className="cm-lead">1.5 real GNOT at stake. The thief had the real key and sealed first. The seed-phrase proof threw the thief out in 11 blocks, under a minute.</p>
+          <p className="cm-lead">1.5 real GNOT at stake. The thief had the real key and sealed first. The seed-phrase proof threw the thief out in 11 blocks, under a minute. 100% on chain: no backend, relayer, oracle or keeper.</p>
         </div>
         <div className="cm-proofgrid">
           <Reveal className="cm-card cm-card__pad cm-proofgrid__tl"><ProofTimeline /></Reveal>
@@ -102,6 +102,7 @@ export function MainnetRun() {
               <Ext href={PROOF_ACCOUNT_URL}>The account on gno.land</Ext>
               <Ext href={PROOF_OUTFLOW_URL}>The voided request on gno.land</Ext>
             </p>
+            <p className="cm-disclose">{ACCOUNT_CAPTION}</p>
             <p className="cm-disclose">{PROOF_DISCLOSURE}</p>
           </Reveal>
         </div>

@@ -47,21 +47,56 @@ export interface WalletSession {
   chainId?: string;
 }
 
-export async function connectAdena(net: NetId): Promise<WalletSession> {
+/** How long a connect or network-switch popup may stay open before the button gives up waiting. */
+export const ADENA_POPUP_MS = 90_000;
+
+/**
+ * Waits for an Adena popup. Rejects after ms, or shortly after the page gets focus back once it had lost it
+ * (the popup was closed or left without an answer). A cancelled popup can never leave the button stuck.
+ */
+export function popupWithin<T>(p: Promise<T>, ms: number, cancelled: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let done = false, blurred = false;
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const w = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null;
+    const onBlur = () => { blurred = true; };
+    const onFocus = () => { if (blurred && !grace) grace = setTimeout(() => finish(() => reject(new Error(cancelled))), 2500); };
+    const t = setTimeout(() => finish(() => reject(new Error(cancelled))), ms);
+    function finish(fn: () => void) {
+      if (done) return;
+      done = true; clearTimeout(t); if (grace) clearTimeout(grace);
+      w?.removeEventListener('blur', onBlur); w?.removeEventListener('focus', onFocus);
+      fn();
+    }
+    w?.addEventListener('blur', onBlur); w?.addEventListener('focus', onFocus);
+    p.then((v) => finish(() => resolve(v)), (e) => finish(() => reject(e)));
+  });
+}
+
+export const CONNECT_CANCELLED = 'Connection cancelled in Adena. Press Connect Adena to try again.';
+
+export async function connectAdena(net: NetId, popupMs: number = ADENA_POPUP_MS): Promise<WalletSession & { note?: string }> {
   const a = window.adena;
   if (!a) throw new Error('Adena wallet not found. Install the Adena extension and reload.');
-  const est = await a.AddEstablish('Coalmine');
+  const est = await popupWithin(a.AddEstablish('Coalmine'), popupMs, CONNECT_CANCELLED);
   if (est.code !== 0 && est.status !== 'success' && !/already/i.test(est.message ?? '')) {
-    throw new Error(est.message ?? 'Adena refused the connection');
+    throw new Error(/reject|cancel|denied/i.test((est.type ?? '') + ' ' + (est.message ?? '')) ? CONNECT_CANCELLED : (est.message ?? 'Adena refused the connection'));
   }
-  const acc = await a.GetAccount();
+  const acc = await popupWithin(a.GetAccount(), 15_000, 'Adena did not return an account. Unlock Adena, then press Connect Adena again.');
   if (!acc.data?.address) throw new Error(acc.message ?? 'Adena did not return an account');
   const want = NETWORKS[net].chainId;
+  let note: string | undefined;
   if (acc.data.chainId && acc.data.chainId !== want) {
-    try { await a.SwitchNetwork(want); } catch { /* user may switch manually; checked again before signing */ }
+    const skipped = `Connected, but Adena stayed on ${acc.data.chainId}. Switch Adena to ${NETWORKS[net].label} (${want}) before you sign; this page notices the change.`;
+    try {
+      const sw = await popupWithin(a.SwitchNetwork(want), popupMs, skipped);
+      if (sw.code !== 0 && sw.status !== 'success') note = skipped;
+    } catch { note = skipped; }
   }
-  const again = await a.GetAccount();
-  return { address: again.data?.address ?? acc.data.address, chainId: again.data?.chainId ?? acc.data.chainId };
+  let again: AdenaResponse<{ address: string; chainId?: string }> | null = null;
+  try { again = await popupWithin(a.GetAccount(), 15_000, 'timeout'); } catch { again = null; }
+  const chainId = again?.data?.chainId ?? acc.data.chainId;
+  return { address: again?.data?.address ?? acc.data.address, chainId, ...(note && chainId !== want ? { note } : {}) };
 }
 
 /** Silent: returns the account only when this site is already established in Adena. */

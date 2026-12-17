@@ -34,10 +34,14 @@ export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
           <p className="cm-hero__meta">
             <a className="cm-hero__proof" href="#mainnet-proof">See Mainnet proof <ArrowDown size={15} aria-hidden /></a>
             <span className="cm-hero__sep" aria-hidden>·</span>
-            <i className={isLive ? 'cm-pulse' : 'cm-eyebrow__dot cm-eyebrow__dot--wait'} aria-hidden />
-            {isLive
-              ? <span>Live · {label} block <b className="cm-num">{live.height!.toLocaleString('en-US')}</b></span>
-              : <span>Syncing… · {label}</span>}
+            <span>100% on-chain, no backend</span>
+            <span className="cm-hero__sep" aria-hidden>·</span>
+            <span className="cm-hero__live">
+              <i className={isLive ? 'cm-pulse' : 'cm-eyebrow__dot cm-eyebrow__dot--wait'} aria-hidden />
+              {isLive
+                ? <span>Live · {label} block <b className="cm-num">{live.height!.toLocaleString('en-US')}</b></span>
+                : <span>Syncing… · {label}</span>}
+            </span>
           </p>
         </div>
         <div className="cm-hero__visual"><KeyPlate /></div>

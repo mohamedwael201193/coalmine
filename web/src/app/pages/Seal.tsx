@@ -98,7 +98,7 @@ export default function Seal() {
           <div className="cm-card__h"><h2 id="sl-words">1. Your 24 recovery words</h2>{roots ? <Tag kind="LIVE">Ready</Tag> : <Tag kind="WAIT">To do</Tag>}</div>
           <div className="cm-card__pad cm-act">
             <Notice>
-              <b>These words are new. They are not your wallet&rsquo;s seed phrase.</b> They make 64 one-time keys: 63 spend keys, and key 63 kept for renewing. Only those keys can move your sealed coins out of a vault.
+              <b>These words are new. They are not your wallet&rsquo;s seed phrase.</b> They make 64 one-time keys (63 for spending, plus the 64th reserved for renewing). Only those keys can move your sealed coins out of a vault.
               If you lose them after your seal is final, you lose the sealed coins. Keep them offline, apart from your wallet seed phrase.
             </Notice>
             {roots ? (

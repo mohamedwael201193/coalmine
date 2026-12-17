@@ -48,7 +48,7 @@ export function Now({ live }: { live: Live }) {
           <Reveal className="cm-card cm-card__pad cm-fig" delay={0.12}>
             {so ? <Tag kind="LIVE" /> : <Tag kind={live.seal.data?.state === 'not-deployed' ? 'PENDING' : 'WAIT'}>{live.seal.data?.state === 'not-deployed' ? 'Not deployed yet' : 'Checking'}</Tag>}
             <span className={`cm-fig__n ${so ? '' : 'cm-fig__n--word'}`}>{so?.sealed !== undefined ? <Count to={so.sealed} /> : live.seal.data?.state === 'not-deployed' ? 'Opens on deploy' : '\u2026'}</span>
-            <span className="cm-fig__k">Accounts sealed</span>
+            <span className="cm-fig__k">{net === 'mainnet' ? 'Test accounts sealed on Mainnet' : 'Accounts sealed'}</span>
             <p className="cm-fig__s">{vo?.thieves !== undefined ? `${vo.thieves} refused withdrawals in the Hall of Thieves` : 'read from the registry'}</p>
           </Reveal>
           <Reveal className="cm-card cm-card__pad cm-fig" delay={0.18}>
@@ -111,7 +111,7 @@ export function Canary({ live }: { live: Live }) {
         <div className="cm-canary">
           <Reveal className="cm-canary__fig">
             <CanaryFig n={2} tag={<Tag kind="ILLUSTRATION" />}
-              status={v ? (v.demonstrated ? `Signed for at block ${v.tripHeight}` : 'Never signed for, read from chain') : 'Nobody holds this key'} />
+              status={v ? (v.demonstrated ? `Signed for at block ${v.tripHeight?.toLocaleString('en-US') ?? 'not shown'}` : 'Never signed for, read from chain') : 'Nobody holds this key'} />
           </Reveal>
           <Reveal className="cm-card cm-card__pad" delay={0.08}>
             <div className="cm-out__top" style={{ marginBottom: 18 }}><h3 className="cm-display cm-h3">The canary realm</h3>{v ? <Tag kind="LIVE" /> : <Tag kind="WAIT">{c?.state === 'not-deployed' ? 'Not deployed' : 'Checking'}</Tag>}</div>
@@ -119,7 +119,7 @@ export function Canary({ live }: { live: Live }) {
               <dl className="cm-kv">
                 <dt>Bounty in escrow</dt><dd><b>{v.escrowUgnot !== undefined ? `${ugnotToGnot(v.escrowUgnot)} GNOT` : 'Not shown'}</b></dd>
                 <dt>Funders</dt><dd>{v.funders ?? 'Not shown'}</dd>
-                <dt>Status</dt><dd>{v.demonstrated ? <span className="cm-verdict cm-verdict--thief">Signed for at block {v.tripHeight}</span> : <span className="cm-verdict cm-verdict--held">Never signed for</span>}</dd>
+                <dt>Status</dt><dd>{v.demonstrated ? <span className="cm-verdict cm-verdict--thief">Signed for at block {v.tripHeight?.toLocaleString('en-US') ?? 'not shown'}</span> : <span className="cm-verdict cm-verdict--held">Never signed for</span>}</dd>
                 <dt>Account</dt><dd className="cm-mono">{v.address ? shorten(v.address, 12, 8) : 'Not shown'}</dd>
               </dl>
             ) : (
@@ -251,6 +251,9 @@ export function Footer() {
           <div>
             <h2>Read the source</h2>
             <ul>
+              <li><a href="https://github.com/mohamedwael201193/coalmine" target="_blank" rel="noreferrer noopener">Source code (MIT)</a></li>
+              <li><a href="https://github.com/mohamedwael201193/coalmine#readme" target="_blank" rel="noreferrer noopener">README</a></li>
+              <li><a href="https://github.com/mohamedwael201193/coalmine/blob/main/SECURITY.md" target="_blank" rel="noreferrer noopener">Threat model (SECURITY.md)</a></li>
               <li><a href={realmSourceUrl(net, 'seal')} target="_blank" rel="noreferrer noopener">coalseal (the registry)</a></li>
               <li><a href={realmSourceUrl(net, 'vault')} target="_blank" rel="noreferrer noopener">coalvault (vault)</a></li>
               <li><a href={realmSourceUrl(net, 'tips')} target="_blank" rel="noreferrer noopener">coaltips (smallest consumer)</a></li>

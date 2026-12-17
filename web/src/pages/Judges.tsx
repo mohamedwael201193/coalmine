@@ -11,7 +11,7 @@ import { readCommands } from '../chain/checks';
 import { NETWORKS, NAMESPACE, REALM_KEYS, realmPath, realmSourceUrl, realmUrl, txUrl, v3SourceUrl, CHAIN_PARAMS } from '../chain/networks';
 import { useSealOverview, useVaultOverview, useCanary, useRealmPing } from '../chain/queries';
 import { IMPORT_SNIPPET, ProofStamp, ProofTimeline } from '../ui/landing/Story';
-import { PROOF_ACCOUNT_URL, PROOF_DISCLOSURE, PROOF_FIRST, PROOF_LAST, PROOF_OUTFLOW_URL } from '../ui/landing/mainnetProof';
+import { ACCOUNT_CAPTION, ON_CHAIN_ONLY, PROOF_ACCOUNT_URL, PROOF_DISCLOSURE, PROOF_FIRST, PROOF_LAST, PROOF_OUTFLOW_URL } from '../ui/landing/mainnetProof';
 import { PROOFS } from '../data/proofs';
 import { shorten } from '../lib/format';
 
@@ -75,6 +75,7 @@ export default function Judges() {
             <p className="cm-netchip"><i className="cm-pulse" aria-hidden />Live on gno.land Mainnet (gnoland-1)</p>
             <h1 id="j-h" className="cm-display cm-h1" style={{ fontSize: 'clamp(2.2rem, 4.6vw, 3.8rem)', margin: 0 }}>Verify it yourself.</h1>
             <p className="cm-lead" style={{ maxWidth: '46rem', margin: 0 }}>Start with the mainnet proof below. Every claim has a transaction, a command, a source file or a check in your browser.</p>
+            <p style={{ margin: '6px 0 0' }}><a className="cm-btn cm-btn--sm" href="https://github.com/mohamedwael201193/coalmine" target="_blank" rel="noreferrer noopener"><span>Code and docs</span><ExternalLink size={14} aria-hidden /></a></p>
           </div>
         </section>
 
@@ -94,9 +95,15 @@ export default function Judges() {
                 <a href={PROOF_ACCOUNT_URL} target="_blank" rel="noreferrer noopener">The account on gno.land<ExternalLink size={13} aria-hidden /></a>
                 <a href={PROOF_OUTFLOW_URL} target="_blank" rel="noreferrer noopener">The voided request on gno.land<ExternalLink size={13} aria-hidden /></a>
               </p>
+              <p className="cm-muted" style={{ margin: 0, fontSize: 14 }}>{ACCOUNT_CAPTION}</p>
             </section>
 
             <div className="cm-jfacts">
+              <section className="cm-card cm-card__pad cm-jonchain" style={{ display: 'grid', gap: 10, alignContent: 'start' }} aria-labelledby="j-onchain">
+                <div className="cm-row" style={{ gap: 8 }}><Tag kind="LIVE">Mainnet</Tag></div>
+                <h2 id="j-onchain" style={{ margin: 0, font: '650 19px/1.3 var(--cm-body)' }}>100% on chain. No backend.</h2>
+                <p className="cm-muted" style={{ margin: 0 }}>{ON_CHAIN_ONLY}</p>
+              </section>
               <section className="cm-card cm-card__pad" style={{ display: 'grid', gap: 12, alignContent: 'start' }} aria-labelledby="j-verify">
                 <h2 id="j-verify" style={{ margin: 0, font: '650 19px/1.3 var(--cm-body)' }}>One command checks all of it</h2>
                 <Code text="node tools/verify/verify.mjs" />
@@ -105,7 +112,7 @@ export default function Judges() {
               <section className="cm-card cm-card__pad cm-jstats" aria-labelledby="j-tests">
                 <h2 id="j-tests" style={{ margin: 0, font: '650 19px/1.3 var(--cm-body)' }}>Tests and mutation score</h2>
                 <dl>
-                  <div><dt>Tests passing</dt><dd>398</dd><span>240 Gno, 54 Go, 104 web</span></div>
+                  <div><dt>Tests passing</dt><dd>407</dd><span>240 Gno, 54 Go, 113 web</span></div>
                   <div><dt>Mutants run</dt><dd>930</dd><span>nine packages, none sampled</span></div>
                   <div><dt>Mutation score</dt><dd>99.7%</dd><span>866 of 869 killed</span></div>
                 </dl>
@@ -174,7 +181,7 @@ export default function Judges() {
                     <thead><tr><th scope="col">Call</th><th scope="col">v4 (gas used)</th><th scope="col">v3 testnet (measured on Onyx)</th></tr></thead>
                     <tbody>{GAS.map(([a, b, c]) => (<tr key={a}><th scope="row" style={{ fontWeight: 500 }}>{a}</th><td className="cm-num">{b}</td><td className="cm-num">{c}</td></tr>))}</tbody>
                   </table></div>
-                  <div className="cm-card__foot"><span className="cm-muted">v4 figures are the gas the node reports as used by each v4 transaction on Onyx (gno/V4_LIVE_TEST.md, 2026-12-16), and where marked, by transactions on mainnet. One correction: the coalseal home page on chain says a seal leaves a small refundable-style deposit for a few hundred bytes; a seal really stores about 15.7 KB, about 1.2 to 1.6 GNOT, and nothing returns it. The deployed text cannot be changed. The gas limits in the app are the highest measured values plus 30 percent, except Register of coalkeys, which is a fixed 120M until it is measured. v3 figures are measured on Onyx (gno/V3_LIVE_TEST.md). Windows on {NETWORKS[net].label}: key seal final after {P.K.toLocaleString('en-US')} blocks, seed proof after {P.D2.toLocaleString('en-US')}, settle delay {P.W.toLocaleString('en-US')}, commit age {P.N}.</span></div>
+                  <div className="cm-card__foot"><span className="cm-muted">v4 figures are the gas the node reports as used by each v4 transaction on Onyx (gno/V4_LIVE_TEST.md, 2026-12-16), and where marked, by transactions on mainnet. One correction: the coalseal home page on chain says a seal leaves a small refundable-style deposit for a few hundred bytes; a seal really stores about 15.7 KB, about 1.2 to 1.6 GNOT, and nothing returns it. The deployed text cannot be changed. The gas limits in the app are the highest measured values plus 30 percent, except Register of coalkeys, which asks 36M plus 4.1M per key (measured: 222.6M used for 64 keys). v3 figures are measured on Onyx (gno/V3_LIVE_TEST.md). Windows on {NETWORKS[net].label}: key seal final after {P.K.toLocaleString('en-US')} blocks, seed proof after {P.D2.toLocaleString('en-US')}, settle delay {P.W.toLocaleString('en-US')}, commit age {P.N}.</span></div>
                 </section>
               )}
 

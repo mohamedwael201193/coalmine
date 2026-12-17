@@ -8,11 +8,14 @@
 
 Put coins in the Coalmine vault and seal your gno.land account to a second set of keys that a quantum computer cannot break. After the seal, the account's ordinary private key moves nothing in any realm that asks the registry: the request is refused and the caller is written into the Hall of Thieves. Coins leave only on a one-time, hash-based signature. Sealing is **one transaction from your wallet**, plus 24 new recovery words to write down; your seed phrase is not used, shown or typed anywhere to seal. It stays in the drawer as the court of appeal, for the day someone else seals your account before you do. Live on **gno.land mainnet** (`gnoland-1`) and on the Onyx testnet.
 
+> **100% on chain, no backend.** The Mainnet realms run fully on chain: no backend, relayer, oracle, or keeper. The only server is a testnet-only faucet for the no-wallet /practice run, and it refuses mainnet.
+
 <p align="center">
   <a href="https://github.com/mohamedwael201193/coalmine/actions/workflows/ci.yml"><img alt="ci" src="https://img.shields.io/github/actions/workflow/status/mohamedwael201193/coalmine/ci.yml?label=ci"></a>
   <a href="LICENSE"><img alt="license MIT" src="https://img.shields.io/badge/license-MIT-ffcf33"></a>
   <a href="gno/MAINNET.md"><img alt="mainnet gnoland-1" src="https://img.shields.io/badge/mainnet-gnoland--1-1d7349"></a>
-  <img alt="tests 398 passing on 17 Dec" src="https://img.shields.io/badge/tests_(17_Dec)-398_passing-1d7349">
+  <img alt="tests 407 passing on 17 Dec" src="https://img.shields.io/badge/tests_(17_Dec)-407_passing-1d7349">
+  <img alt="backend: none" src="https://img.shields.io/badge/backend-none-1d7349">
   <img alt="verifier: 60 checks pass, 0 fail" src="https://img.shields.io/badge/verifier-60_PASS_0_FAIL-1d7349">
   <img alt="no admin key" src="https://img.shields.io/badge/admin_key-none-101214">
   <a href="https://github.com/gnolang/gno/issues/6642"><img alt="gnolang/gno#6642" src="https://img.shields.io/badge/upstream-gnolang%2Fgno%236642-101214"></a>
@@ -209,9 +212,9 @@ At 1 ugnot per 1,000 gas, the gas a seal uses is worth about 0.02 GNOT; the web 
 |---|---|---|
 | Gno, 9 packages | `gno test -v .` in each package, count of `--- PASS` | **240** (filetests included) |
 | Go, `tools/rescue` | `go test ./... -v`, count of `--- PASS` | **54** (0 failed) |
-| Web | `cd web && npx vitest run` | **104** in 12 files |
+| Web | `cd web && npx vitest run` | **113** in 13 files |
 
-Gno, per package: lamport2 12, bip32proof 42, sealcore 49, vaultcore4 22, coalseal 36, coalvault 25, coaltips 15, coalkeys 27, coalcanary3 12. Total across the three suites: 398.
+Gno, per package: lamport2 12, bip32proof 42, sealcore 49, vaultcore4 22, coalseal 36, coalvault 25, coaltips 15, coalkeys 27, coalcanary3 12. Total across the three suites: 407.
 
 ### Mutation testing
 

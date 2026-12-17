@@ -1,6 +1,6 @@
 # For judges
 
-Every claim here can be checked in a few minutes. Network: gno.land mainnet `gnoland-1`, namespace `g1ae4tram78uupm0zteed05hdq88f49sg52t5a26` (called `A` below).
+Every claim here can be checked in a few minutes. Source: https://github.com/mohamedwael201193/coalmine. The mainnet realms run fully on chain: no backend, relayer, oracle, or keeper (the only server is a testnet-only faucet for the no-wallet practice run, and it refuses mainnet). Network: gno.land mainnet `gnoland-1`, namespace `g1ae4tram78uupm0zteed05hdq88f49sg52t5a26` (called `A` below).
 
 ## One minute
 
@@ -14,12 +14,13 @@ Account [`g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf`](https://gno.land/r/g1ae4tra
 
 | Block | What happened | Tx |
 |---|---|---|
-| 2321941 | Owner deposits 1.5 GNOT, no seal yet | `tl3eohxvzZ4v/vByL4KF1OKW6o+kyaf3laLwNYW2seI=` |
-| 2321942 | Thief, with the real key, requests all of it | `j2cktEtgIdT1oBVNauzFfE1Ax6+0Nbr9DTYtsSyN6Os=` |
-| 2321943 | Thief seals the account to the thief's keys | `pUnsS/8wzetSgW7pN8GpCcsOwXAObgKwLg8P2na/MdU=` |
-| 2321952 | Owner's seed proof replaces the thief's seal | `OeX7KXsG1e1OZ0ObXHVFYoFyhST3uVR2OvmkQNgXxbs=` |
-| 2321953 | Thief's request is void, 0 paid | `B2xe8mBp7lKsA+JU9MFMFvFFM4JPxzYxCjPlceIZduc=` |
-| 2323155 | Owner moves all 1.5 GNOT out with a one-time key | `6TbkF4LKntu82EROhKvDKXS7781k0b3Wy6BqtrF+EHo=` |
+| 2,321,941 | Owner deposits 1.5 GNOT, no seal yet | `tl3eohxvzZ4v/vByL4KF1OKW6o+kyaf3laLwNYW2seI=` |
+| 2,321,942 | Thief, with the real key, requests all of it | `j2cktEtgIdT1oBVNauzFfE1Ax6+0Nbr9DTYtsSyN6Os=` |
+| 2,321,943 | Thief seals the account to the thief's keys | `pUnsS/8wzetSgW7pN8GpCcsOwXAObgKwLg8P2na/MdU=` |
+| 2,321,944 | Owner commits to a seed proof (reveals nothing yet) | `4xdIEvqOWf0D1U/z9PO04BLL1023gPrWs6P86HS/7f8=` |
+| 2,321,952 | Owner's seed proof replaces the thief's seal | `OeX7KXsG1e1OZ0ObXHVFYoFyhST3uVR2OvmkQNgXxbs=` |
+| 2,321,953 | Thief's request is void, 0 paid | `B2xe8mBp7lKsA+JU9MFMFvFFM4JPxzYxCjPlceIZduc=` |
+| 2,323,155 | Owner moves all 1.5 GNOT out with a one-time key | `6TbkF4LKntu82EROhKvDKXS7781k0b3Wy6BqtrF+EHo=` |
 
 The verifier looks each of these up by hash on `rpc.gno.land`. The thief's destination `g1exu0fp83jnuaxen8rznry32zqawd8dcxq7j0as` has received nothing.
 
@@ -40,7 +41,7 @@ The verifier looks each of these up by hash on `rpc.gno.land`. The thief's desti
 - Costs are stated up front, including the ones that sting: [README, Cost](README.md#cost-measured), [SECURITY.md](SECURITY.md).
 
 **Creativity (20)**
-- Answers the first item of gno.land's own quantum roadmap ([LAWS.md](https://github.com/gnolang/gno/blob/master/docs/LAWS.md)): `coalseal` is the commit of 64 Lamport keys, `coalkeys` is the register ([README](README.md#why-this-exists)). On mainnet, 64 test keys signed in with one signature: block 2323203, tx `4zVyOmtpdwJmbLUTcb3/gUI4rvMWO5TE5FilH4pBE/w=`.
+- Answers the first item of gno.land's own quantum roadmap ([LAWS.md](https://github.com/gnolang/gno/blob/master/docs/LAWS.md)): `coalseal` is the commit of 64 Lamport keys, `coalkeys` is the register ([README](README.md#why-it-matters)). On mainnet, 64 test keys signed in with one signature: block 2,323,203, tx `4zVyOmtpdwJmbLUTcb3/gUI4rvMWO5TE5FilH4pBE/w=`.
 - The open question there, "what stops a thief who has the key from registering first?", is answered with the seed phrase as the court of appeal, shown live above.
 - `coalcanary3`: an account whose key nobody can know; if someone signs for it, the vault locks itself ([README](README.md#how-it-works)).
 
@@ -56,7 +57,7 @@ node tools/verify/verify.mjs            SUMMARY mainnet: 60 PASS, 0 FAIL, 0 SKIP
 node tools/verify/verify.mjs --net onyx SUMMARY onyx: 10 PASS, 0 FAIL, 3 SKIP
 ```
 
-The 2 skips on Onyx are the mainnet transaction table and the mainnet thief address. Exit code is 1 on any FAIL.
+The 3 skips on Onyx are the mainnet transaction table, the mainnet thief address, and the state-meaning checks of the mainnet accounts. Exit code is 1 on any FAIL.
 
 ## Test counts
 
@@ -64,7 +65,7 @@ The 2 skips on Onyx are the mainnet transaction table and the mainnet thief addr
 |---|---|---|
 | Gno, 9 packages | from `gno/`, each package: `gno test -v .`, count `--- PASS` lines | 240 (lamport2 12, bip32proof 42, sealcore 49, vaultcore4 22, coalseal 36, coalvault 25, coaltips 15, coalkeys 27, coalcanary3 12) |
 | Go, `tools/rescue` | `go test ./... -v`, count `--- PASS` lines | 54 passed, 0 failed |
-| Web | `cd web && npx vitest run` | 104 tests in 12 files passed |
+| Web | `cd web && npx vitest run` | 113 tests in 13 files passed |
 
 ## Honest limits
 

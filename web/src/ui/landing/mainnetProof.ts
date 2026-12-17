@@ -24,4 +24,10 @@ export const PROOF_STEPS: ProofStep[] = [
 
 export const ACTOR_WORD: Record<ProofActor, string> = { owner: 'Owner', thief: 'Thief', vault: 'Vault' };
 
+/** Why the account page on gno.land reads "refused 0". */
+export const ACCOUNT_CAPTION = 'The account page shows refused 0 because the thief’s request was voided by the seed proof, not refused. Spent by signature: 1.5 GNOT.';
+
+/** The one sentence on what runs where. */
+export const ON_CHAIN_ONLY = 'The Mainnet realms run fully on chain: no backend, relayer, oracle, or keeper. The only server is a testnet-only faucet for the no-wallet /practice run, and it refuses mainnet.';
+
 export const PROOF_DISCLOSURE = 'Honest note: we played both roles, owner and thief. The account, the key, the GNOT and every transaction are real and on mainnet.';
