@@ -72,9 +72,9 @@ export function ProofTimeline({ compact = false }: { compact?: boolean }) {
 
 export function ProofStamp() {
   return (
-    <div className="cm-stamp" role="img" aria-label="0 GNOT paid to the thief">
-      <span className="cm-stamp__n">0 GNOT</span>
-      <span className="cm-stamp__k">paid to thief</span>
+    <div className="cm-proofstamp" role="img" aria-label="0 GNOT paid to the thief">
+      <span className="cm-proofstamp__n">0 GNOT</span>
+      <span className="cm-proofstamp__k">paid to thief</span>
     </div>
   );
 }

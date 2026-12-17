@@ -6,7 +6,7 @@ import { Tag } from '../bits';
  * The hero object: a private key printed on a key tag that hangs in public, and a signature from it hitting a wall.
  * The bytes are BIP-32 test vector 1, public spec data. It is a picture of a leaked key, tagged Illustration.
  */
-export function KeyPlate({ refused }: { refused: React.ReactNode }) {
+export function KeyPlate() {
   const pairs = useMemo(() => TV1.masterPrivHex.match(/../g) ?? [], []);
   return (
     <div className="cm-tagplate">
@@ -26,7 +26,7 @@ export function KeyPlate({ refused }: { refused: React.ReactNode }) {
           <i className="cm-attempt__tok" />
           <span className="cm-stamp cm-attempt__stamp">Refused</span>
         </div>
-        <div className="cm-attempt__cap"><span>A signature from this key, sent to a sealed vault</span>{refused}</div>
+        <p className="cm-attempt__cap">Leaked key signature → refused on-chain</p>
       </div>
     </div>
   );

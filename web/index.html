@@ -12,25 +12,15 @@
     <meta property="og:image" content="/og.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <style>
-      html, body { margin: 0; background: #e4e8e0; }
-      #boot { position: fixed; inset: 0; z-index: 100; background: #101214; color: #eef1ec; font: 16px/1.6 system-ui, sans-serif; display: grid; align-content: center; padding: 0 clamp(20px, 6vw, 96px); transition: opacity .25s ease; }
-      #boot.is-app { background: #e4e8e0; align-content: start; padding: 0; }
-      #boot.is-app .b-hero { display: none; }
-      #boot .b-bar { display: none; height: 60px; background: #101214; }
-      #boot.is-app .b-bar { display: block; }
-      #boot h1 { margin: 0; font: 720 clamp(2.6rem, 7vw, 5.6rem)/0.98 'Arial Narrow', system-ui, sans-serif; letter-spacing: -0.025em; max-width: 12ch; }
-      #boot p { margin: 18px 0 0; color: #aab2ab; font-size: 1.15rem; max-width: 36rem; }
+      /* First paint: a plain charcoal canvas on the home page (light ground on app pages). No text, so nothing flashes before React mounts. */
+      html, body { margin: 0; background: #0e0f10; }
+      #boot { position: fixed; inset: 0; z-index: 100; background: #0e0f10; transition: opacity .25s ease; }
+      #boot.is-app { background: #e4e8e0; }
       #boot.is-gone { opacity: 0; pointer-events: none; }
     </style>
   </head>
   <body>
-    <div id="boot" aria-hidden="true">
-      <div class="b-bar"></div>
-      <div class="b-hero">
-        <h1>If your key leaks, sealed coins stay.</h1>
-        <p>Seal your account with one transaction. From then on your wallet key alone cannot take your vault coins out, not for a thief and not for a quantum computer. If a thief seals first, your seed phrase takes the account back.</p>
-      </div>
-    </div>
+    <div id="boot" aria-hidden="true"></div>
     <script>if (location.pathname !== '/') document.getElementById('boot').className = 'is-app';</script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

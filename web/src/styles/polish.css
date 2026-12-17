@@ -51,9 +51,9 @@ b.cm-proofstrip__zero { color: var(--cm-canary); }
 .cm-proof-links a { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
 .cm-disclose { margin: 0; padding: 10px 14px; border-left: 3px solid var(--cm-canary); background: var(--cm-canary-soft); color: var(--cm-ink); font-size: 15px; border-radius: 0 var(--cm-r-ctl) var(--cm-r-ctl) 0; }
 
-.cm-stamp { display: grid; justify-items: center; gap: 2px; padding: 16px 18px; border: 3px solid var(--cm-thief); border-radius: 14px; color: var(--cm-thief); background: var(--cm-surface); transform: rotate(-2.5deg); box-shadow: inset 0 0 0 3px var(--cm-surface), inset 0 0 0 5px var(--cm-thief); text-align: center; }
-.cm-stamp__n { font: 800 clamp(2.2rem, 4vw, 3rem)/1 var(--cm-display); font-stretch: 110%; letter-spacing: -0.02em; }
-.cm-stamp__k { font: 750 14px/1.3 var(--cm-body); letter-spacing: 0.12em; text-transform: uppercase; }
+.cm-proofstamp { display: grid; justify-items: center; gap: 2px; padding: 16px 18px; border: 3px solid var(--cm-thief); border-radius: 14px; color: var(--cm-thief); background: var(--cm-surface); transform: rotate(-2.5deg); box-shadow: inset 0 0 0 3px var(--cm-surface), inset 0 0 0 5px var(--cm-thief); text-align: center; }
+.cm-proofstamp__n { font: 800 clamp(2.2rem, 4vw, 3rem)/1 var(--cm-display); font-stretch: 110%; letter-spacing: -0.02em; }
+.cm-proofstamp__k { font: 750 14px/1.3 var(--cm-body); letter-spacing: 0.12em; text-transform: uppercase; }
 
 /* Timeline */
 .cm-tl { list-style: none; margin: 0; padding: 0; display: grid; position: relative; }
@@ -175,7 +175,7 @@ b.cm-proofstrip__zero { color: var(--cm-canary); }
 .cm-jhead { padding-top: calc(var(--cm-nav-h) + 36px); padding-bottom: 40px; }
 .cm-jproof { display: grid; gap: 18px; border-top: 4px solid var(--cm-held); }
 .cm-jproof__head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center; }
-@media (max-width: 640px) { .cm-jproof__head { grid-template-columns: 1fr; } .cm-jproof__head .cm-stamp { justify-self: start; } }
+@media (max-width: 640px) { .cm-jproof__head { grid-template-columns: 1fr; } .cm-jproof__head .cm-proofstamp { justify-self: start; } }
 .cm-jfacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 @media (max-width: 860px) { .cm-jfacts { grid-template-columns: 1fr; } }
 .cm-jstats { display: grid; gap: 12px; align-content: start; }
@@ -223,3 +223,27 @@ b.cm-proofstrip__zero { color: var(--cm-canary); }
 }
 
 @media (max-width: 560px) { .cm-hero { padding-bottom: 28px; } .cm-hero__copy { gap: 14px; } }
+
+/* ---------- Hero v2: one eyebrow, one headline, one line, two buttons ---------- */
+.cm-hero__copy { gap: 0; justify-items: start; }
+.cm-eyebrow { display: inline-flex; align-items: center; gap: 9px; margin: 0 0 26px; padding: 6px 14px 6px 12px; border-radius: var(--cm-r-pill); background: rgba(255, 207, 51, 0.1); color: var(--cm-canary); font: 600 15px/1.4 var(--cm-body); text-decoration: none; white-space: nowrap; transition: background 0.2s var(--cm-ease); }
+.cm-eyebrow:hover { background: rgba(255, 207, 51, 0.18); }
+.cm-eyebrow__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cm-held-on-coal); flex: none; box-shadow: 0 0 0 3px rgba(111, 212, 156, 0.18); }
+.cm-eyebrow__dot--wait { background: var(--cm-canary); box-shadow: none; }
+.cm-hero .cm-eyebrow + h1 { margin: 0; line-height: 1.02; }
+.cm-hero__sub { margin: 26px 0 0; font-size: 18px; line-height: 1.5; color: #dfe4dc; max-width: 30rem; }
+.cm-hero__doors { margin-top: 36px; gap: 14px; }
+.cm-hero__doors .cm-btn { min-height: 50px; padding-inline: 26px; font-size: 16px; }
+.cm-hero__meta { display: inline-flex; align-items: center; gap: 9px; margin: 28px 0 0; font-size: 14px; color: var(--cm-on-coal-mute); }
+.cm-hero__meta b { color: var(--cm-on-coal); font-weight: 600; }
+.cm-attempt__cap { margin: 0; font-size: 14px; color: var(--cm-on-coal-mute); justify-content: center; text-align: center; }
+@media (max-width: 860px) {
+  .cm-hero__copy { gap: 0; }
+}
+@media (max-width: 560px) {
+  .cm-eyebrow { white-space: normal; font-size: 14px; margin-bottom: 20px; padding: 6px 12px 6px 10px; max-width: 100%; }
+  .cm-hero__sub { margin-top: 18px; font-size: 17px; }
+  .cm-hero__doors { margin-top: 28px; flex-direction: row; }
+  .cm-hero__doors .cm-btn { width: auto; flex: 1 1 0; padding-inline: 12px; font-size: 15px; }
+  .cm-hero__meta { margin-top: 22px; }
+}
