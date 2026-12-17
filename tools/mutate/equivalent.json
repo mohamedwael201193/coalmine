@@ -47,5 +47,26 @@
   "113": "The equal case already returned true on the line above, so '<' and '<=' agree.",
   "116": "A key of length 0 or over maxKeyLen reaches IsRegisteredDigest, which refuses length 0 and lengths over maxKeyLen via validEntry.",
   "119": "len(key) < 0 never happens; length 0 is refused by IsRegisteredDigest."
+ },
+ "r/coalcanary3": {
+  "0": "derive(): the loop returns at the first counter that lands on the curve (S1 ctr is small); the bound 256 vs <=256 only matters if no point is found in 256 tries (probability ~2^-256), which then panics either way.",
+  "1": "derive(): 257 instead of 256 tries only changes the unreachable no-point-found case (probability ~2^-256).",
+  "2": "derive(): 255 instead of 256 tries only changes the unreachable no-point-found case (probability ~2^-256); the stored S1 counter is far below 255.",
+  "7": "lessThan: inside the branch a[i] != b[i], so a[i] < b[i] and a[i] <= b[i] are the same."
+ },
+ "p/bip32proof": {
+  "44": "VerifyECDSA: the range check is a fast-path; r = 0 would need a curve point with x = 0 (there is none), so the final x == r fails anyway.",
+  "45": "VerifyECDSA: the range check is a fast-path; r >= n: x is reduced below n before the comparison, so x == r can never hold.",
+  "46": "VerifyECDSA: the range check is a fast-path; s = 0: scInv(0) = 0, so u1 = u2 = 0, R is infinity and the signature is refused anyway. (s >= n would alias s - n only for s < 2^256 - n, about 2^129, which a valid signature has with probability about 2^-127.)",
+  "91": "feLess: inside the branch a[i] != b[i], so a[i] < b[i] and a[i] <= b[i] agree.",
+  "129": "gEntry: the corrupt-table check fires only if the compiled-in base64 table constant is malformed, which the table tests (TestGTableEntries, TestMulGWSignedDigitEdges) would already catch.",
+  "133": "gEntry: the same unreachable corrupt-table panic; the constant is fixed and fully exercised by TestGTableEntries.",
+  "135": "mulGW: after window 63 the carry is at most 1, so a 66th window (j = 65) has digit 0 and adds nothing.",
+  "140": "mulGW: digit 8 as +8*2^(4j) or as -8*2^(4j) with a carry of 16*2^(4j) is the same point, so the result is identical.",
+  "142": "mulGW: same as above, digit 8 handled as -8 plus carry gives the same k*G.",
+  "147": "mulPoint: with k = 0 or q at infinity the loop below also ends at infinity, so the early return only saves work (TestMulPointDegenerate checks both).",
+  "202": "Sum512 length field: a 9th byte would hold bitlen >> 64, which is 0 for a uint64.",
+  "203": "Sum512 length field: a 10th byte would hold bitlen >> 72 = 0 for a uint64 (and write one byte before the length field, which is already zero padding).",
+  "204": "Sum512 length field: the 8th length byte is nonzero only for inputs of 2^56 bits = 8 PiB; impossible here."
  }
 }

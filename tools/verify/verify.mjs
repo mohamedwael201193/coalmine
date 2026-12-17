@@ -10,6 +10,9 @@
 //             height (when the table gives one), and succeeded. Mainnet only.
 // 3. State:   the thief's destination holds 0 ugnot; coalvault renders. Mainnet only
 //             for the destination check (the address is a mainnet one).
+// 4. Meaning: read-only vm/qeval and vm/qrender calls that check what the chain state
+//             MEANS (outflow 1 void and unpaid, the four seals, the canary escrow, the
+//             key count, the vault backed). Mainnet only (the accounts are mainnet ones).
 // Exit code 1 on any FAIL.
 
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -167,6 +170,103 @@ async function checkState() {
 }
 let renderHead = [];
 
+// ---------------------------------------------------------------- 4. meaning
+const REALM = (n) => `gno.land/r/${NS}/${n}`;
+const ACCOUNTS = {
+  1: { addr: 'g1xme3scj3q5kgwj7f2tz7lkkpec4j7r300g637h', kind: 'key' },
+  2: { addr: 'g10slpt6ytpsmcauvyvcp8hg8krce89uqenj94wr', kind: 'xpub' },
+  3: { addr: 'g14fvejyq9vt8fgmkm4z2anc7tzy4adztdewyjrf', kind: 'xpub' },
+  4: { addr: 'g1r6snqj7aallq0wgsx8z0ez89j7etc0798905ma', kind: 'ancestor' },
+};
+// vm/qeval prints one "(value type)" per return value, e.g. ("xpub" string) or (true bool).
+function evalVals(buf) {
+  const out = [];
+  for (const m of buf.toString('utf8').matchAll(/^\((.*) (string|bool|int64|int|uint64|address)\)$/gm)) {
+    const [, v, t] = m;
+    out.push(t === 'string' ? v.replace(/^"|"$/g, '') : t === 'bool' ? v === 'true' : t === 'address' ? v : Number(v));
+  }
+  return out;
+}
+async function ev(realm, expr) {
+  const r = await query('vm/qeval', `${REALM(realm)}.${expr}`);
+  if (r.err) throw new Error(r.err.slice(0, 80));
+  const v = evalVals(r.data);
+  if (!v.length) throw new Error(`cannot parse: ${r.data.toString('utf8').slice(0, 60)}`);
+  return v;
+}
+const gnot = (u) => `${u / 1e6} GNOT`;
+async function meaning(item, fn) {
+  try { const [ok, note] = await fn(); add('meaning', item, ok === 'pending' ? 'WAIT' : ok ? 'PASS' : 'FAIL', note); }
+  catch (e) { add('meaning', item, 'FAIL', `rpc error: ${e.message}`); }
+}
+
+async function checkMeaning() {
+  if (netName !== 'mainnet') { add('meaning', 'state meaning checks', 'SKIP', 'mainnet accounts; use --net mainnet'); return; }
+  const stat = await (await fetch(`${net.rpc}/status`)).json();
+  const now = Number(stat.result.sync_info.latest_block_height);
+  let ai = null;
+  try { ai = JSON.parse((await query('vm/qrender', `${REALM('coalvault')}:ai`)).data.toString('utf8')); } catch { /* each check reports it */ }
+  const needAi = () => { if (!ai) throw new Error('coalvault :ai render unavailable'); return ai; };
+
+  await meaning('coalvault outflow 1 is void', async () => {
+    const r = await query('vm/qrender', `${REALM('coalvault')}:outflow/1`);
+    if (r.err) throw new Error(r.err);
+    const t = r.data.toString('utf8');
+    const status = (t.match(/\| Status \| (\w+) \|/) || [])[1];
+    const reason = (t.match(/\| Reason \| (.*?) \|/) || [])[1];
+    return [status === 'void', `status ${status}, reason "${reason}"`];
+  });
+  await meaning('coalvault outflow 1 paid 0', async () => {
+    const a = needAi();
+    const o = a.recent_outflows.find((x) => x.id === 1);
+    if (!o) throw new Error('outflow 1 not in the recent list');
+    const settled = a.recent_outflows.filter((x) => x.status === 'settled').reduce((s, x) => s + x.amount, 0);
+    const covered = a.totals.outflows === a.recent_outflows.length; // the list holds every outflow
+    return [o.status === 'void' && covered && a.totals.paid_out === settled,
+      `outflow 1 asked ${gnot(o.amount)}, status ${o.status}; vault paid out ${a.totals.paid_out} ugnot in total = the ${settled} ugnot of the settled outflows, so 0 for outflow 1`];
+  });
+  const seal = {};
+  for (const [n, a] of Object.entries(ACCOUNTS)) {
+    await meaning(`account ${n} ${a.addr.slice(0, 10)}… has a ${a.kind} seal`, async () => {
+      const [kind, bindH, finalH, final] = await ev('coalseal', `SealInfo("${a.addr}")`);
+      const epoch = (await ev('coalseal', `Epoch("${a.addr}")`))[0];
+      seal[n] = { kind, bindH, finalH, final, epoch };
+      return [kind === a.kind, `kind ${kind}, bound at ${bindH}, final from ${finalH}, final ${final}, epoch ${epoch}`];
+    });
+  }
+  await meaning('account 3 is at epoch 1 (rotated at block 2333330)', async () => {
+    const ep = (await ev('coalseal', `Epoch("${ACCOUNTS[3].addr}")`))[0];
+    return [ep === 1, `epoch ${ep}`];
+  });
+  await meaning('account 1 key seal is final', async () => {
+    const [kind, , finalH, final] = await ev('coalseal', `SealInfo("${ACCOUNTS[1].addr}")`);
+    // A seal becomes final K blocks after it was bound. Before that block it is a valid seal but not final yet:
+    // reported as WAIT (not a failure) with the blocks left; it turns PASS by itself, and FAILs if the chain
+    // is past the final block while the realm still says not final.
+    if (kind !== 'key') return [false, `kind ${kind}`];
+    if (final === true) return [true, `kind key, final (final from block ${finalH}, chain at ${now})`];
+    if (now < finalH) return ['pending', `kind key, NOT final yet: final from block ${finalH}, chain at ${now}, ${finalH - now} blocks left`];
+    return [false, `chain at ${now} is past block ${finalH} but the realm says final=false`];
+  });
+  await meaning('coalcanary3 escrow >= 10 GNOT', async () => {
+    const e = (await ev('coalcanary3', 'Escrow()'))[0];
+    return [e >= 10_000_000, `escrow ${gnot(e)}`];
+  });
+  await meaning('coalcanary3 Demonstrated() is false', async () => {
+    const d = (await ev('coalcanary3', 'Demonstrated()'))[0];
+    return [d === false, `Demonstrated ${d}`];
+  });
+  await meaning('coalkeys KeyCount(account 3) == 64', async () => {
+    const k = (await ev('coalkeys', `KeyCount("${ACCOUNTS[3].addr}")`))[0];
+    return [k === 64, `KeyCount ${k}`];
+  });
+  await meaning('coalvault fully backed (bank >= owed)', async () => {
+    const t = needAi().totals;
+    return [t.backed === true && t.bank_ugnot >= t.liabilities,
+      `bank ${gnot(t.bank_ugnot)} >= owed ${gnot(t.liabilities)} (free ${gnot(t.balances)} + pending ${gnot(t.pending)}), backed ${t.backed}`];
+  });
+}
+
 // ---------------------------------------------------------------- run
 let height = '?';
 try {
@@ -179,6 +279,7 @@ await checkSource();
 if (netName === 'mainnet') await checkTxs();
 else add('tx', 'gno/MAINNET.md', 'SKIP', 'mainnet transactions; use --net mainnet');
 await checkState();
+await checkMeaning();
 
 const w = Math.max(...rows.map((r) => r.item.length));
 console.log('');
@@ -193,5 +294,5 @@ if (renderHead.length) {
 }
 const count = (s) => rows.filter((r) => r.status === s).length;
 const fails = count('FAIL');
-console.log(`\nSUMMARY ${netName}: ${count('PASS')} PASS, ${fails} FAIL, ${count('SKIP')} SKIP`);
+console.log(`\nSUMMARY ${netName}: ${count('PASS')} PASS, ${fails} FAIL, ${count('SKIP')} SKIP` + (count('WAIT') ? `, ${count('WAIT')} WAIT (not final yet, not a failure)` : ''));
 process.exit(fails ? 1 : 0);

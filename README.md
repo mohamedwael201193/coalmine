@@ -215,7 +215,7 @@ Gno, per package: lamport2 12, bip32proof 33, sealcore 49, vaultcore4 22, coalse
 
 ### Mutation testing
 
-Every mutant of six packages was run, none sampled ([tools/mutate/README.md](tools/mutate/README.md)): **623 mutants, 579 killed, 7 do not compile, 34 equivalent (each with a written reason), 3 untestable** (session-key guards that `gno test` cannot create). Score **99.5%** (579 of 582). Zero real survivors: every survivor of the first run got a test.
+Every mutant of nine packages was run, none sampled ([tools/mutate/README.md](tools/mutate/README.md)): **930 mutants, 866 killed, 10 do not compile, 51 equivalent (each with a written reason), 3 untestable** (session-key guards that `gno test` cannot create). Score **99.7%** (866 of 869). Zero real survivors: every survivor got a test or a written reason.
 
 ### On chain
 
