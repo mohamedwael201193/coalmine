@@ -1,13 +1,13 @@
 # Provenance: when the Coalmine code was on chain
 
-This file lists every package the deployer `g1ae4tram78uupm0zteed05hdq88f49sg52t5a26` submitted (`MsgAddPackage`) on gno.land mainnet and on the Onyx testnet, with block height, block time (UTC, the header time of that block), path and transaction hash. It was generated on 2026-12-16 from the public indexers (`indexer.gno.land`, `indexer.onyx.testnets.gno.land`, GraphQL `getTransactions` filtered to `add_package`, `getBlocks` for the time), and the first row of each chain was re-checked against the node RPC (`/block?height=`: same time).
+This file lists the Coalmine packages the deployer `g1ae4tram78uupm0zteed05hdq88f49sg52t5a26` submitted (`MsgAddPackage`) on gno.land mainnet and on the Onyx testnet, with block height, block time (UTC, the header time of that block), path and transaction hash. It was generated on 2026-12-16 from the public indexers (`indexer.gno.land`, `indexer.onyx.testnets.gno.land`, GraphQL `getTransactions` filtered to `add_package`, `getBlocks` for the time), and the first row of each chain was re-checked against the node RPC (`/block?height=`: same time).
 
 ## What this proves, and what it does not
 
 - It proves: a package with that path was submitted by that address in a successful transaction at that height, and the block carries that time. Chain history is append-only, so the code was on chain at least from that time. Anyone can repeat it: `curl "https://rpc.gno.land/tx?hash=0x<hex of the hash>"` and `curl "https://rpc.gno.land/block?height=<height>"`.
-- It proves the order: a path that appears here at height H was not on this chain before H. A package of the same name that is deployed later appears as a separate row with its own height.
-- It does not prove who the person behind the address is, that the code at a given height is the same as the code in this repository today (use `node tools/verify/verify.mjs` for that: it compares the deployed source file by file), or that the idea is novel. The earliest Onyx rows are unrelated experiments from the same account; they show the account existed and deployed before the Coalmine code, nothing more.
-- Later versions replace earlier ones under a new path or name (for example `lamport` then `lamport2`); the table lists them all. Times in `gno/MAINNET.md` are written in a local time zone one hour ahead of the UTC times here.
+- It shows the order in which versions went up. A path can appear more than once when it was submitted again.
+- It does not prove who the person behind the address is, that the code at a given height is the same as the code in this repository today (use `node tools/verify/verify.mjs` for that: it compares the deployed source file by file), or that the idea is novel. 
+- Later versions replace earlier ones under a new path or name (for example `lamport` then `lamport2`); the table lists them all. Times here are when each package was submitted; `gno/MAINNET.md` lists when it was enabled, about an hour later on mainnet. Both are UTC.
 
 ## Mainnet (gnoland-1): 15 packages
 
@@ -32,38 +32,12 @@ First deploy: block 2297335, 2026-12-15 05:53:23 UTC. Last listed: block 2322270
 | 15 | 2322270 | 2026-12-16 08:42:09 | [`r/A/coalkeys`](https://gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/coalkeys) | `4eLkc0fT7QR+pEWxy207+/UcKDsM6k/UMzHZtr8GOIM=` |
 
 `A` = `g1ae4tram78uupm0zteed05hdq88f49sg52t5a26`.
-## Onyx testnet: 52 packages
+## Onyx testnet: 26 Coalmine deploys
 
-First deploy: block 1750833, 2026-12-10 05:44:14 UTC. Last listed: block 1897223, 2026-12-16 08:40:22 UTC.
+First Coalmine deploy: block 1865042, 2026-12-14 23:17:52 UTC. Last listed: block 1897223, 2026-12-16 08:40:22 UTC. The same account deployed 26 unrelated experiments between 10 and 14 December; they are not Coalmine and are left out here, so numbering starts at 27.
 
 | # | height | time (UTC) | package | transaction hash |
 |---|---|---|---|---|
-| 1 | 1750833 | 2026-12-10 05:44:14 | [`r/A/arena`](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/arena) | `u2cezMsIBSODTmgoWuJjXBnjTssjaX5FTldlZSl0/gg=` |
-| 2 | 1750835 | 2026-12-10 05:44:24 | [`r/A/hello`](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/hello) | `b7u6CCjjRgdSn9Bjayk6VNx2pUaHGqLXBll36/GVO3U=` |
-| 3 | 1750836 | 2026-12-10 05:44:28 | [`r/A/tft`](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/tft) | `hhvUsiV7WKu0O7ReimtbgLHRFQ+cLMLUBptBZ/J2Xto=` |
-| 4 | 1750837 | 2026-12-10 05:44:31 | [`r/A/defect`](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/defect) | `rEAYZLlLGFdP3mmqjfpei5uYsTTf5FXixKQPcDLgqPc=` |
-| 5 | 1750838 | 2026-12-10 05:44:34 | [`r/A/fnstrat`](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/fnstrat) | `VRLdOfnsL4W9b4yc+ad6BPWVZkgka+Op6r0N/qMR3wc=` |
-| 6 | 1750839 | 2026-12-10 05:44:38 | [`r/A/bad`](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/bad) | `MwTaZX2MgtqL9S2D80Msb5bX0S92We+LAQ2A1nOdyyA=` |
-| 7 | 1762216 | 2026-12-10 17:13:17 | [`p/A/tbl`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/tbl) | `8J+ov98QM0hwEncZuAEjyg1xUT+4IAQU6Yt4hD1Df8Q=` |
-| 8 | 1762217 | 2026-12-10 17:13:21 | [`p/A/r01ante`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/r01ante) | `mVHwrBXGIZ9LNOHlGOiKJOnNAFOZc2kUM0gzHLq7IvA=` |
-| 9 | 1762219 | 2026-12-10 17:13:28 | [`p/A/r06nilmap`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/r06nilmap) | `fkxcGmnhnTx+l8gzwB8KQsJ/ZE9Vy6Kk7tOAT/0bML0=` |
-| 10 | 1762221 | 2026-12-10 17:13:35 | [`r/A/mini`](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/mini) | `yoJJO+POTlAmafdJhfBzsV8nExIgtVWXePh56qEI01o=` |
-| 11 | 1767082 | 2026-12-10 21:57:37 | [`r/A/ctxprobe`](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/ctxprobe) | `SGhhHzLd4NlUn9poJyrZsQ66R7WbqADsLuU13D7cHDQ=` |
-| 12 | 1767101 | 2026-12-10 21:58:41 | [`p/A/p2law`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/p2law) | `zcA3ywoA5EmEufpSpr3qEII8hRLyvkCHsY2THPViPL0=` |
-| 13 | 1767102 | 2026-12-10 21:58:44 | [`r/A/p2eng`](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/p2eng) | `M//p9u/3xo4saZZ2Byrg/2VzVUCmsRoYbowg2OQC/os=` |
-| 14 | 1767103 | 2026-12-10 21:58:48 | [`r/A/p2reg`](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/p2reg) | `l33NZl0HNchOVIMIr8CBECkF281XiWh/WY/pdugJvHI=` |
-| 15 | 1767174 | 2026-12-10 22:02:59 | [`p/A/aolaw`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/aolaw) | `Jd7fZiQaVfqR2vF6RkMAbxFnJl+QJyXx3oyKtJV67rA=` |
-| 16 | 1767175 | 2026-12-10 22:03:02 | [`p/A/aoleader`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/aoleader) | `TDGCsfKsMJkTN73zuPxxJoH6moZrrwDw5dEl/pBySzE=` |
-| 17 | 1767176 | 2026-12-10 22:03:05 | [`p/A/aoflat`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/aoflat) | `xkDQKzVISiNIf69zqfVRX2i5aYcFJVNy3U2AIFPWJOU=` |
-| 18 | 1767177 | 2026-12-10 22:03:09 | [`p/A/aorobin`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/aorobin) | `moSq6+uXebFfujWnwPl+p23i5UkUDgL/MgHLJcc/+5M=` |
-| 19 | 1767178 | 2026-12-10 22:03:12 | [`p/A/aosenior`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/aosenior) | `kUIdPIsEiTpozho9HTHnVqVDI9c1gY+mq0Y1EhJR9gs=` |
-| 20 | 1767180 | 2026-12-10 22:03:19 | [`p/A/aonewgrant`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/aonewgrant) | `mh+85lDneTsjVT1xmcpMGBHfeo5ICOQdyL5trIpHZco=` |
-| 21 | 1767181 | 2026-12-10 22:03:22 | [`p/A/aoaitariff`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/aoaitariff) | `9JFlIRbnVF6TSyNZrHmqYDRjIj1v53mAxgCWh3M1Y1g=` |
-| 22 | 1767182 | 2026-12-10 22:03:26 | [`p/A/aofair137`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/aofair137) | `IBia8jCwbDTFk5u7qaR3dxn+nk3aX3674a9r6YCes0M=` |
-| 23 | 1767183 | 2026-12-10 22:03:29 | [`p/A/aosteady`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/aosteady) | `vEccMRIqsxrYEV0YjeR7TekP2T2iaui06s7Ad5LrVUA=` |
-| 24 | 1767184 | 2026-12-10 22:03:32 | [`p/A/aoquiet`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/aoquiet) | `1fk50jOYgsU+OzSDkSqEFBkI1rr9bQK5HWCIKFXJNS8=` |
-| 25 | 1767221 | 2026-12-10 22:05:44 | [`r/A/aleprobe`](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/aleprobe) | `JZRTrr2XTjAI/J6GoiMpPyzpLapYUzs/Lg8DAsG8yQA=` |
-| 26 | 1767534 | 2026-12-10 22:23:53 | [`r/A/aleprobe2`](https://onyx.testnets.gno.land/r/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/aleprobe2) | `Z32yX1E5u6XFNXSePUjKrzCHiB4RJhGaWxuwuT3rCU8=` |
 | 27 | 1865042 | 2026-12-14 23:17:52 | [`p/A/lamport`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/lamport) | `k5jdgwSVdrE4VLZ0UEX6M9GT/gmUQ68777FnzkYFHrE=` |
 | 28 | 1865044 | 2026-12-14 23:17:59 | [`p/A/keyproof`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/keyproof) | `9zNWSWAxgHdtvr/IMQA7qx1OImDqS+Vc9PuBLbg+erg=` |
 | 29 | 1865368 | 2026-12-14 23:39:54 | [`p/A/vaultcore`](https://onyx.testnets.gno.land/p/g1ae4tram78uupm0zteed05hdq88f49sg52t5a26/vaultcore) | `QngTWYwmCDn2MHB6mJlBC13TIseIEq55ZWP0MWgyGaw=` |
@@ -95,7 +69,7 @@ First deploy: block 1750833, 2026-12-10 05:44:14 UTC. Last listed: block 1897223
 
 ## Where the current Coalmine packages first appear
 
-The nine packages the verifier compares (`gno/`): `p/lamport2`, `p/bip32proof`, `p/sealcore`, `p/vaultcore4`, `r/coalseal`, `r/coalvault`, `r/coaltips`, `r/coalkeys`, `r/coalcanary3`. Their mainnet rows are in the first table. The mainnet deploys start on 2026-12-15 (block 2297335); the same account was building the earlier versions of these packages on Onyx from 2026-12-14 (block 1865042, `lamport`) and had deployed unrelated test packages there from 2026-12-10.
+The nine packages the verifier compares (`gno/`): `p/lamport2`, `p/bip32proof`, `p/sealcore`, `p/vaultcore4`, `r/coalseal`, `r/coalvault`, `r/coaltips`, `r/coalkeys`, `r/coalcanary3`. Their mainnet rows are in the first table. The mainnet deploys start on 2026-12-15 (block 2297335); the same account was building the earlier versions of these packages on Onyx from 2026-12-14 (block 1865042, `lamport`).
 
 ## Re-check it yourself
 

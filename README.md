@@ -12,8 +12,8 @@ Put coins in the Coalmine vault and seal your gno.land account to a second set o
   <a href="https://github.com/mohamedwael201193/coalmine/actions/workflows/ci.yml"><img alt="ci" src="https://img.shields.io/github/actions/workflow/status/mohamedwael201193/coalmine/ci.yml?label=ci"></a>
   <a href="LICENSE"><img alt="license MIT" src="https://img.shields.io/badge/license-MIT-ffcf33"></a>
   <a href="gno/MAINNET.md"><img alt="mainnet gnoland-1" src="https://img.shields.io/badge/mainnet-gnoland--1-1d7349"></a>
-  <img alt="tests 375 passing on 17 Dec" src="https://img.shields.io/badge/tests_(17_Dec)-375_passing-1d7349">
-  <img alt="verifier 49 of 49" src="https://img.shields.io/badge/verifier-49_PASS_0_FAIL-1d7349">
+  <img alt="tests 398 passing on 17 Dec" src="https://img.shields.io/badge/tests_(17_Dec)-398_passing-1d7349">
+  <img alt="verifier: 60 checks pass, 0 fail" src="https://img.shields.io/badge/verifier-60_PASS_0_FAIL-1d7349">
   <img alt="no admin key" src="https://img.shields.io/badge/admin_key-none-101214">
   <a href="https://github.com/gnolang/gno/issues/6642"><img alt="gnolang/gno#6642" src="https://img.shields.io/badge/upstream-gnolang%2Fgno%236642-101214"></a>
 </p>
@@ -59,7 +59,7 @@ node tools/verify/verify.mjs
 Node 18 or newer, nothing to install, read-only. It compares every source file on chain with the file in `gno/` (9 packages), looks up the seven v4 package submissions and the eight v3 ones, replays every transaction in the [mainnet table](gno/MAINNET.md) by hash on `rpc.gno.land`, checks that the thief's destination holds nothing, and renders the vault page. Exit code 1 on any FAIL. Last run, 17 December 2026:
 
 ```
-SUMMARY mainnet: 49 PASS, 0 FAIL, 0 SKIP
+SUMMARY mainnet: 60 PASS, 0 FAIL, 0 SKIP, 1 WAIT
 ```
 
 ### A thief went first, and got nothing
@@ -207,11 +207,11 @@ At 1 ugnot per 1,000 gas a seal costs about 0.02 GNOT in fees. The deposit is th
 
 | Suite | Command | Passed |
 |---|---|---|
-| Gno, 9 packages | `gno test -v .` in each package, count of `--- PASS` | **217** (plus 4 attack filetests) |
+| Gno, 9 packages | `gno test -v .` in each package, count of `--- PASS` | **240** (filetests included) |
 | Go, `tools/rescue` | `go test ./... -v`, count of `--- PASS` | **54** (0 failed) |
 | Web | `cd web && npx vitest run` | **104** in 12 files |
 
-Gno, per package: lamport2 12, bip32proof 33, sealcore 49, vaultcore4 22, coalseal 36, coalvault 25, coaltips 11, coalkeys 27, coalcanary3 2. Total across the three suites: 375.
+Gno, per package: lamport2 12, bip32proof 42, sealcore 49, vaultcore4 22, coalseal 36, coalvault 25, coaltips 15, coalkeys 27, coalcanary3 12. Total across the three suites: 398.
 
 ### Mutation testing
 
@@ -223,7 +223,7 @@ Every mutant of nine packages was run, none sampled ([tools/mutate/README.md](to
 |---|---|
 | Mainnet transactions in the run table | 23 ([gno/MAINNET.md](gno/MAINNET.md)), plus 3 failed `Escalate` attempts that paid their fees and are described there |
 | Packages and realms on chain, identical to the repo | 9, file by file (verifier section `source`) |
-| Verifier result | `SUMMARY mainnet: 49 PASS, 0 FAIL, 0 SKIP` |
+| Verifier result | `SUMMARY mainnet: 60 PASS, 0 FAIL, 0 SKIP, 1 WAIT` (17 December; the WAIT is test account 1, whose key seal turns final at block 2,342,696) |
 | Canary bounty | 10 GNOT, block 2,334,182 |
 | Windows (mainnet) | key seal final after 21,600 blocks (23.4 h at the measured 3.9 s per block); seed proof final after 1,200 blocks (78 min); vault delay 1,200 blocks |
 | Testnet transactions, attacks included | 39 ([gno/V4_LIVE_TEST.md](gno/V4_LIVE_TEST.md)) |
@@ -275,7 +275,7 @@ node tools/verify/verify.mjs --net onyx
 | The xpub rule | `SealWithXpub` publishes the account's extended public key. `Escalate` publishes the hardened `m/44'/118'` parent private key of every Cosmos-type account of that seed | With one leaked key an xpub opens the other addresses of the same wallet account, so move those first; after `Escalate`, move everything. A normal one-click seal reveals neither. **Never export or share your account's xpub**: some wallets offer it as a harmless watch-only export, but here it is part of the appeal, and a thief who has both your ordinary key and your xpub can make the same seed proof you can |
 | One-time keys come from 24 new recovery words | They are independent of the wallet seed | Lose the 24 recovery words and a final seal cannot be spent. Nobody can reset it, us included |
 | Storage is paid up front | The chain charges for the bytes it stores | A seal stores about 15.7 KB, costs about 1.2 to 1.6 GNOT of deposit and nothing removes it. The on-chain `coalseal` home text says "a small refundable-style storage deposit for the few hundred bytes it stores"; that is wrong, and the package is immutable on mainnet, so the text stays. This README and the app state the true figures |
-| Self-reviewed, not third-party audited | Three adversarial review rounds during the build found real holes; each one is fixed and kept as a test with the attack reversed ([gno/BUILD_V4.md](gno/BUILD_V4.md)) | That is our own process, not an audit. On top of it: mutation testing at 99.5% ([tools/mutate](tools/mutate/README.md)), a 10 GNOT public bounty on the canary, and a read-only verifier anyone can run. Treat mainnet as you would unaudited code |
+| Self-reviewed, not third-party audited | Three adversarial review rounds during the build found real holes; each one is fixed and kept as a test with the attack reversed ([gno/BUILD_V4.md](gno/BUILD_V4.md)) | That is our own process, not an audit. On top of it: mutation testing at 99.7% ([tools/mutate](tools/mutate/README.md)), a 10 GNOT public bounty on the canary, and a read-only verifier anyone can run. Treat mainnet as you would unaudited code |
 
 ### If your key leaks: what to do
 
@@ -286,7 +286,7 @@ node tools/verify/verify.mjs --net onyx
 
 ## Who built it, and the history
 
-Built by DEVMO ([mohamedwael201193](https://github.com/mohamedwael201193)) for the Gnome Tavern hackathon. The design decisions, mainnet runs and submission are DEVMO's; AI coding assistants helped write and review code and docs, and some early commits carry an assistant as author. This repository starts on 15 December 2026 with commits that bring in work done earlier in the hackathon window in a local copy, whose history was not kept. Superseded versions v1 to v3 are in [legacy/](legacy/); v3 is still on chain.
+Built by DEVMO ([mohamedwael201193](https://github.com/mohamedwael201193)) for the Gnome Tavern hackathon. The design decisions, mainnet runs and submission are DEVMO's; AI coding assistants helped write and review code and docs, and some early commits carry an assistant as author. This repository starts on 15 December 2026 with commits that bring in work done earlier in the hackathon window in a local copy, whose history was not kept. Superseded versions v1 to v3 are in [legacy/](legacy/); v3 is still on chain. Dated deploy transactions, from the first Coalmine package on 14 December, are in [gno/PROVENANCE.md](gno/PROVENANCE.md).
 
 ## License
 
