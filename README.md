@@ -47,9 +47,8 @@ Put coins in the Coalmine vault and seal your gno.land account to a second set o
 7. [Numbers](#numbers)
 8. [Run and test locally](#run-and-test-locally)
 9. [Security model: design choices and trade-offs](#security-model-design-choices-and-trade-offs)
-10. [Closest projects](#closest-projects)
-11. [Who built it, and the history](#who-built-it-and-the-history)
-12. [License](#license)
+10. [Who built it, and the history](#who-built-it-and-the-history)
+11. [License](#license)
 
 ## Proof in 60 seconds
 
@@ -94,7 +93,7 @@ Coalmine is a working candidate for that protocol, both halves of it (shared wit
 
 It also answers a question the roadmap leaves open: **if registering only needs the current key, what stops a thief who has that key from registering first?** The roadmap's neighbour, [PR #6537](https://github.com/gnolang/gno/pull/6537), points at the answer: "account safety comes from a seed-based recovery fork, not a new key type."
 
-**Why Lamport and not SLH-DSA?** Lamport signatures are hash-only, so a realm can verify one in pure Gno with `sha256` and `keccak` today, the registry can count each one-time key as used, and the signed message can name the chain, realm, account and key number. SLH-DSA is a fine scheme and is not what this project verifies on chain; `coalkeys` registers public keys of any scheme under a seal so the two can sit side by side.
+**Why Lamport?** Lamport signatures are hash-only, so a realm can verify one in pure Gno with `sha256` and `keccak` today, the registry can count each one-time key as used, and the signed message can name the chain, realm, account and key number. `coalkeys` registers public keys of any other scheme under a seal.
 
 ## How it works
 
@@ -284,18 +283,6 @@ node tools/verify/verify.mjs --net onyx
 2. **Not sealed yet, and the account still has gas:** seal now (`SealWithKey`), then answer any thief's seal with `SealWithXpub` from the account itself. Send both right away; a sweeper bot may empty the account.
 3. **The thief keeps the account empty:** from any other wallet, send `Commit`, then `Escalate` a few blocks later. The account itself sends nothing. This publishes the parent private key of every Cosmos-type account of that seed, so move all of them afterwards. Tested on mainnet, account 4 in [gno/MAINNET.md](gno/MAINNET.md).
 4. **Either way, act within about 24 hours** of the thief's seal. [tools/watch](tools/watch) can push the alert to your phone.
-
-## Closest projects
-
-| | What it does | Signed by / how you recover | If a thief with the key acts first |
-|---|---|---|---|
-| [RootLatch](https://github.com/HuydZzz/RootLatch) | registers two roots over 64 Lamport keys | the account's current key | its README describes no way back |
-| [Sequoia](https://github.com/UranusLin/sequoia) | registers SLH-DSA identities | the account's current key (it also has identities with no account) | its README describes no way back |
-| [Lockr](https://github.com/Fanreza/lockr) | passkey smart accounts | recovery by trusted guardians after a 24 h timelock | not examined here |
-| [Cachet](https://github.com/mrnetwork0001/cachet) | sends GNOT to an email address | email-triggered recovery vault with a 1 to 30 day delay | not examined here |
-| **Coalmine** | registers two roots over 64 Lamport keys on an account you already have | the account's current key, and the seed phrase as the appeal | the thief's seal is provisional, and the seed phrase replaces it |
-
-Lockr and Cachet start from different accounts (a passkey account, an email address) and recover through people or an inbox; Coalmine seals the ordinary account and recovers from the seed phrase alone. We did not run their code. Their keys could live next to ours: `coalkeys` registers a public key of any scheme under a seal.
 
 ## Who built it, and the history
 
