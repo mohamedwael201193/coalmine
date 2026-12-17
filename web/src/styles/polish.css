@@ -267,6 +267,6 @@ b.cm-proofstrip__zero { color: var(--cm-canary); }
 .cm-hero__proof, .cm-hero__meta > span:not(.cm-hero__sep) { white-space: nowrap; }
 @media (max-width: 420px) { .cm-hero__sep { display: none; } .cm-hero__meta { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 8px 9px; } .cm-hero__proof { grid-column: 1 / -1; justify-self: start; } }
 
-.cm-hero__live { display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; }
+.cm-hero__live { display: inline-flex; flex-basis: 100%; align-items: center; gap: 9px; white-space: nowrap; }
 @media (max-width: 420px) { .cm-hero__meta { grid-template-columns: 1fr; } }
 .cm-sec.cm-jhead { padding-top: calc(var(--cm-nav-h, 72px) + 28px); }

@@ -35,7 +35,6 @@ export function Hero({ live }: { live: ReturnType<typeof useLive> }) {
             <a className="cm-hero__proof" href="#mainnet-proof">See Mainnet proof <ArrowDown size={15} aria-hidden /></a>
             <span className="cm-hero__sep" aria-hidden>·</span>
             <span>100% on-chain, no backend</span>
-            <span className="cm-hero__sep" aria-hidden>·</span>
             <span className="cm-hero__live">
               <i className={isLive ? 'cm-pulse' : 'cm-eyebrow__dot cm-eyebrow__dot--wait'} aria-hidden />
               {isLive
